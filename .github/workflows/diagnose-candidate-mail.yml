@@ -1,0 +1,69 @@
+name: Diagnose Candidate Acknowledgement Mail (read-only)
+
+on:
+  workflow_dispatch: {}   # Run from: repo -> Actions tab -> this workflow -> "Run workflow"
+
+jobs:
+  diagnose:
+    # Read-only, same self-hosted runner the deploy workflow uses. Nothing here sends a mail to a
+    # candidate, changes a setting, restarts the app or prints a secret (no passwords, no mail bodies).
+    runs-on: self-hosted
+
+    steps:
+      - name: Deployed commit
+        working-directory: /opt/arielhr
+        run: git log -1 --format='%H  %cd  %s'
+        shell: bash
+        continue-on-error: true
+
+      - name: Application log lines about the application-received mail (last 7 days)
+        run: |
+          echo "--- 'not sent' errors (these name the exact reason) ---"
+          journalctl -u arielhr --since "7 days ago" --no-pager 2>&1 | grep -i "portal mail" | cut -c1-400 | tail -40
+          echo "--- mail / SMTP related lines ---"
+          journalctl -u arielhr --since "7 days ago" --no-pager 2>&1 | grep -iE "smtp|authentication|mail server|SMTPAuth|Connection refused.*(25|465|587)" | cut -c1-300 | tail -30
+        shell: bash
+        continue-on-error: true
+
+      - name: Settings that decide whether the mail is sent, and any automation that replaces it
+        working-directory: /opt/arielhr
+        run: |
+          source venv/bin/activate
+          python manage.py shell -c "
+          from recruitment.models import RecruitmentGeneralSetting as R
+          print('RecruitmentGeneralSetting rows (company, candidate_self_tracking, send_candidate_portal_mail):')
+          for r in R.objects.all():
+              print(' ', r.company_id_id if hasattr(r, 'company_id_id') else r.company_id, r.candidate_self_tracking, r.send_candidate_portal_mail)
+          from recruitment.portal_mail import automation_sends_it
+          print('A switched-on mail automation already sends this mail:', automation_sends_it())
+          from recruitment.models import Candidate
+          last = list(Candidate.objects.order_by('-pk')[:5])
+          print('Last 5 candidates (id, has email, created):', [(c.pk, bool(c.email), str(getattr(c, 'created_at', ''))[:16]) for c in last])
+          "
+        shell: bash
+        continue-on-error: true
+
+      - name: Mail server in use (secrets hidden) and recent mail log (counts only)
+        working-directory: /opt/arielhr
+        run: |
+          source venv/bin/activate
+          python manage.py shell -c "
+          from django.conf import settings
+          print('EMAIL_BACKEND:', settings.EMAIL_BACKEND)
+          from base.models import DynamicEmailConfiguration as C
+          for c in C.objects.all():
+              print('mail server:', {'host': c.host, 'port': c.port, 'use_tls': c.use_tls, 'use_ssl': c.use_ssl, 'username_set': bool(c.username), 'password_set': bool(c.password), 'from_email': c.from_email, 'is_primary': c.is_primary, 'company': getattr(c, 'company_id_id', None)})
+          from base.models import EmailLog
+          from django.utils import timezone
+          from datetime import timedelta
+          since = timezone.now() - timedelta(days=7)
+          qs = EmailLog.objects.filter(created_at__gte=since)
+          print('EmailLog rows, last 7 days:', qs.count())
+          from django.db.models import Count
+          mine = qs.filter(subject__startswith='We received your application')
+          print('Application-received mails by status (sent / failed):', list(mine.values_list('status').annotate(n=Count('pk'))))
+          print('Newest 5 (status, created):', [(m.status, str(m.created_at)[:16]) for m in mine.order_by('-created_at')[:5]])
+          print('All mails by status, last 7 days:', list(qs.values_list('status').annotate(n=Count('pk'))))
+          "
+        shell: bash
+        continue-on-error: true
