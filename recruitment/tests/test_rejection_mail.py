@@ -73,10 +73,23 @@ class RejectionMailTests(IsolatedTestCase):
         self.reject(self.candidate(email=""))
         self.assertEqual(len(mail.outbox), 0)
 
-    def test_an_automation_that_owns_the_mail_means_no_second_mail(self):
-        # switched on: it sends; switched off: an admin chose not to send - either way, not this
-        with mock.patch.object(rejection_mail, "automation_owns_it", return_value=True):
-            self.reject(self.candidate())
+    def test_a_switched_on_automation_does_not_silence_the_built_in_mail(self):
+        with mock.patch("base.mail_helpers.automation_sends", return_value=True):
+            with self.assertLogs("base.mail_helpers", level="WARNING"):
+                self.reject(self.candidate())
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_the_same_person_is_not_mailed_the_rejection_twice_in_a_row(self):
+        from base.models import EmailLog
+
+        candidate = self.candidate()
+        self.reject(candidate)
+        self.assertEqual(len(mail.outbox), 1)
+        EmailLog.objects.create(
+            subject=mail.outbox[0].subject, from_email="a@b.com", to=str([candidate.email]), body="x", status="sent"
+        )
+        mail.outbox.clear()
+        rejection_mail.send_rejection_mail(candidate)
         self.assertEqual(len(mail.outbox), 0)
 
     def test_a_failing_mail_server_does_not_break_the_rejection(self):

@@ -24,9 +24,11 @@ logger = logging.getLogger(__name__)
 
 def automation_sends(model_path, trigger=None, to_recipient=None):
     """
-    True while an ACTIVE mail automation already sends this mail, so the built-in
-    version must stay quiet and nobody gets it twice. When no such automation is
-    switched on (none exists, or it was turned off) the built-in mail is sent.
+    True while an ACTIVE mail automation is set up to send this same mail.
+
+    The built-in mails do NOT stay quiet for it any more (they used to, and a switched-on automation that
+    never fired then left applicants with no mail at all): they always send, and
+    ``warn_if_automation_overlaps`` only notes the overlap in the log. This is still how that overlap is found.
 
     The match is by what the automation watches - ``model_path`` such as
     "recruitment.models.Candidate", the optional ``trigger`` ("on_create" or
@@ -49,6 +51,45 @@ def automation_sends(model_path, trigger=None, to_recipient=None):
             mail_to__regex=r"(^|[\[\s'\",])%s($|[\]\s'\",])" % re.escape(to_recipient)
         )
     return queryset.exists()
+
+
+def warn_if_automation_overlaps(model_path, what, trigger=None, to_recipient=None):
+    """
+    Built-in mails always send. If a switched-on automation is set up to send the same mail, a person
+    may get it twice, so say so in the log (never raises, never stops the mail).
+    """
+    try:
+        if automation_sends(model_path, trigger=trigger, to_recipient=to_recipient):
+            logger.warning(
+                "A mail automation for %s is switched on as well as the built-in '%s' mail: "
+                "people may get it twice. Switch the automation off to keep only the built-in mail.",
+                model_path, what,
+            )
+    except Exception:  # a log note must never stop a mail
+        logger.exception("Could not check for an overlapping mail automation")
+
+
+def sent_recently(subject, email, minutes=10):
+    """
+    True when a mail with this exact subject already went to ``email`` in the last few minutes (from the mail log).
+    Stops one event from mailing the same person twice in a row; a later, real repeat is not blocked.
+    """
+    import re
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from base.models import EmailLog
+
+    wanted = (email or "").strip().lower()
+    if not wanted:
+        return False
+    rows = EmailLog.objects.filter(
+        subject=subject, status="sent", to__icontains=wanted,
+        created_at__gte=timezone.now() - timedelta(minutes=minutes),
+    ).values_list("to", flat=True)[:20]
+    # the log keeps the address list as text: match the whole address, not a longer one that contains it
+    return any(wanted in re.findall(r"[^\s'\",\[\]<>]+@[^\s'\",\[\]<>]+", (to or "").lower()) for to in rows)
 
 
 def run_in_background(func, *args, **kwargs):

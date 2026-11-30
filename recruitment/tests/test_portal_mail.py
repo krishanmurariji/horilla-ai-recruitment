@@ -96,11 +96,36 @@ class PortalMailTests(IsolatedTestCase):
             candidate.save()
         self.assertEqual(len(mail.outbox), 1)
 
-    def test_a_mail_automation_that_already_sends_it_is_not_doubled(self):
+    def test_a_switched_on_automation_does_not_silence_the_built_in_mail(self):
+        # an automation that never fires used to leave applicants with no mail at all
         self.settings_row()
-        with mock.patch.object(portal_mail, "automation_sends_it", return_value=True):
-            self.apply()
+        with mock.patch("base.mail_helpers.automation_sends", return_value=True):
+            with self.assertLogs("base.mail_helpers", level="WARNING") as logged:
+                self.apply()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertTrue(any("switched on as well as the built-in" in line for line in logged.output))
+
+    def test_the_same_person_is_not_mailed_twice_in_a_row(self):
+        from base.models import EmailLog
+
+        self.settings_row()
+        candidate = self.apply()
+        self.assertEqual(len(mail.outbox), 1)
+        subject = mail.outbox[0].subject
+        EmailLog.objects.create(subject=subject, from_email="a@b.com", to=str([candidate.email]), body="x", status="sent")
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            portal_mail.send_portal_mail(candidate)
         self.assertEqual(len(mail.outbox), 0)
+
+    def test_a_mail_to_a_longer_address_does_not_block_this_one(self):
+        from base.mail_helpers import sent_recently
+        from base.models import EmailLog
+
+        EmailLog.objects.create(subject="S", from_email="a@b.com", to="['xjane@example.com']", body="x", status="sent")
+        self.assertFalse(sent_recently("S", "jane@example.com"))
+        self.assertTrue(sent_recently("S", "xjane@example.com"))
+        self.assertFalse(sent_recently("S", ""))
 
     def test_a_failing_mail_server_does_not_break_the_application(self):
         self.settings_row()
