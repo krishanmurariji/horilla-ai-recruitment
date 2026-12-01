@@ -1,0 +1,21 @@
+{% extends "index.html" %}
+{% load i18n %}
+{% block content %}
+<div class="p-4 max-w-xl">
+  <a href="{% url 'ol-list' %}" class="text-sm">&larr; {% trans "Back" %}</a>
+  <h1 class="text-xl font-bold my-4">
+    {% if instance %}{% trans "Edit Location" %}{% else %}{% trans "New Location" %}{% endif %}
+  </h1>
+  <form method="post">
+    {% csrf_token %}
+    {% for field in form %}
+      <div class="mb-4">
+        <label class="block text-sm font-semibold mb-1">{{ field.label }}</label>
+        {{ field }}
+        {% for err in field.errors %}<p class="text-xs text-red-600 mt-1">{{ err }}</p>{% endfor %}
+      </div>
+    {% endfor %}
+    <button class="oh-btn oh-btn--secondary" type="submit">{% trans "Save" %}</button>
+  </form>
+</div>
+{% endblock %}

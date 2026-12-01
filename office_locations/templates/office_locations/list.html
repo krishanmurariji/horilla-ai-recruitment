@@ -1,0 +1,37 @@
+{% extends "index.html" %}
+{% load i18n %}
+{% block content %}
+<div class="p-4">
+  <div class="flex items-center justify-between mb-5">
+    <h1 class="text-xl font-bold">{% trans "Office Locations" %}</h1>
+    {% if perms.office_locations.add_officelocation %}
+      <a class="oh-btn oh-btn--secondary" href="{% url 'ol-new' %}">{% trans "Add Location" %}</a>
+    {% endif %}
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    {% for loc in locations %}
+    <div class="bg-white rounded-md border border-[#ebebeb] p-5">
+      <h3 class="font-semibold">{{ loc.name }}</h3>
+      <p class="text-sm text-dark-400">{{ loc.city }}</p>
+      {% if loc.address %}<p class="text-xs mt-1">{{ loc.address }}</p>{% endif %}
+      {% if loc.is_headquarters %}<span class="text-[10px] font-bold uppercase">{% trans "Headquarters" %}</span>{% endif %}
+      <div class="flex gap-2 mt-3">
+        {% if perms.office_locations.change_officelocation %}
+          <a class="oh-btn oh-btn--light-bkg oh-btn--x-small" href="{% url 'ol-edit' loc.pk %}">{% trans "Edit" %}</a>
+        {% endif %}
+        {% if perms.office_locations.delete_officelocation %}
+          <form method="post" action="{% url 'ol-delete' loc.pk %}"
+                onsubmit="return confirm('Delete this location?');">
+            {% csrf_token %}
+            <button class="oh-btn oh-btn--light-danger oh-btn--x-small">{% trans "Delete" %}</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+    {% empty %}
+      <p class="text-sm text-dark-400">{% trans "No locations yet." %}</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

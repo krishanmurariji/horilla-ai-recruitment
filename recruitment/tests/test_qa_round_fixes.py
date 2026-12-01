@@ -2,7 +2,7 @@
 Fixes from a manual QA round:
 
 * switching "Publish in LinkedIn" off now takes the live posts down
-* a built-in mail stays quiet only while a SWITCHED-ON automation sends the same mail
+* a switched-on automation that sends the same mail is detected (and noted in the log); the built-in mail still sends
 * the onboarding job-profile dropdowns depend on each other and never end in a server error
 * the Reporting Manager / Buddy mails go out at Finish Configuration even when the portal link
   was sent first
@@ -164,13 +164,16 @@ class DocumentMailsFollowTheAutomationTests(IsolatedTestCase):
         self.assertTrue(result)
         sent.assert_called_once()
 
-    def test_mail_is_skipped_while_the_automation_is_on(self):
+    def test_mail_still_goes_out_while_the_automation_is_on_and_the_overlap_is_logged(self):
+        # a switched-on automation no longer silences the built-in mail (one that never fired left people with nothing)
         make_automation("Document Request Genrated", "recruitment.models.CandidateDocumentRequest")
-        result, sent = self.requested()
-        self.assertFalse(result)
-        sent.assert_not_called()
+        with self.assertLogs("base.mail_helpers", level="WARNING") as logged:
+            result, sent = self.requested()
+        self.assertTrue(result)
+        sent.assert_called_once()
+        self.assertTrue(any("switched on as well as the built-in" in line for line in logged.output))
 
-    def test_mail_comes_back_when_the_automation_is_switched_off(self):
+    def test_mail_goes_out_quietly_when_the_automation_is_switched_off(self):
         make_automation("Document Request Genrated", "recruitment.models.CandidateDocumentRequest", active=False)
         result, sent = self.requested()
         self.assertTrue(result)
@@ -186,13 +189,24 @@ class DocumentMailsFollowTheAutomationTests(IsolatedTestCase):
         self.assertTrue(automation_sends_it())
         self.assertTrue(automation_owns_it())
 
-    def test_resignation_and_exit_mails_use_the_same_rule(self):
-        from offboarding.mailers import notify_exit_initiated, notify_manager_of_resignation
+    def test_resignation_and_exit_overlaps_are_noted_in_the_log_not_silenced(self):
+        from base.mail_helpers import warn_if_automation_overlaps
 
         make_automation("Resignation", "offboarding.models.ResignationLetter")
         make_automation("Exit", "offboarding.models.OffboardingEmployee")
-        self.assertFalse(notify_manager_of_resignation(object()))
-        self.assertEqual(notify_exit_initiated(object(), None), 0)
+        for model, what in (
+            ("offboarding.models.ResignationLetter", "resignation submitted"),
+            ("offboarding.models.OffboardingEmployee", "exit initiated"),
+        ):
+            with self.assertLogs("base.mail_helpers", level="WARNING") as logged:
+                warn_if_automation_overlaps(model, what)
+            self.assertIn(model, logged.output[0])
+
+    def test_no_note_is_made_when_no_automation_overlaps(self):
+        from base.mail_helpers import warn_if_automation_overlaps
+
+        with self.assertNoLogs("base.mail_helpers", level="WARNING"):
+            warn_if_automation_overlaps("offboarding.models.ResignationLetter", "resignation submitted")
 
 
 # ---------------------------------------------------- 3. job profile dropdowns

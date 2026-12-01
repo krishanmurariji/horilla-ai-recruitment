@@ -8,9 +8,9 @@ It is built in - nobody has to create a mail template or a mail automation. The 
 the one the mail template has always had: one version for someone rejected after an
 interview, another for someone rejected at application stage.
 
-If a mail automation that mails candidates on rejection is switched on (set up earlier by
-hand), it keeps being the sender and this stays quiet, so a candidate is never mailed twice.
-Turn that automation off and this mail takes over.
+This mail is always sent. A mail automation that also mails candidates on rejection does not silence it
+(an automation that never fired once left people with nothing): the overlap is only noted in the log, and
+the same person is not mailed twice within a few minutes. Turn such an automation off to keep only this one.
 """
 
 import logging
@@ -19,6 +19,7 @@ from django.utils.html import escape
 from django.utils.translation import gettext as _
 
 from base.backends import ConfiguredEmailBackend
+from base.mail_helpers import sent_recently, warn_if_automation_overlaps
 from base.mail_letterhead import build_letterhead_email
 
 logger = logging.getLogger(__name__)
@@ -105,14 +106,17 @@ def send_rejection_mail(candidate):
     rejection is already saved by the time this runs.
     """
     try:
-        if not candidate.email or automation_owns_it():
+        if not candidate.email:
             return False
+        warn_if_automation_overlaps("recruitment.models.RejectedCandidate", "rejection", trigger="on_create")
         job = _job_title(candidate)
         subject = (
             _("Update on your application for %(job)s") % {"job": job}
             if job
             else _("Update on your application")
         )
+        if sent_recently(subject, candidate.email):
+            return False
         message = build_letterhead_email(
             subject=subject,
             content_html=rejection_mail_content(candidate),

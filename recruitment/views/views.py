@@ -4021,6 +4021,14 @@ def generate_interview_meeting(interview, request):
                 link.meeting.duration if link else 60
             ),
         )
+        from horilla.horilla_middlewares import _thread_locals
+
+        from recruitment.interview_resume import resume_for_invite
+
+        # the candidate's resume goes on the invitation mail that shares the meeting link (new events only)
+        _thread_locals.event_attachments = (
+            resume_for_invite(interview.candidate_id) if meeting_id is None else None
+        )
         try:
             meeting, created = OutlookMeeting.objects.update_or_create(
                 id=meeting_id,
@@ -4045,6 +4053,8 @@ def generate_interview_meeting(interview, request):
         except Exception as e:
             logger.error(f"Error creating/updating Teams Meeting: {e}")
             return {"error": str(e), "status": 500}
+        finally:
+            _thread_locals.event_attachments = None
 
     # default: google_meet
     if not django_apps.is_installed("horilla_meet"):

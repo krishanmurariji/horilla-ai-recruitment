@@ -10,8 +10,9 @@ only takes effect while Application Tracking is also on, the same rule the setti
 stated. The setting that counts is the one of the candidate's recruitment's company; a
 setting that is not tied to a company is the fallback.
 
-If a mail automation that sends this same mail is still switched on (set up earlier by hand),
-it keeps being the sender and this stays quiet, so a candidate never gets it twice.
+This mail is always sent. A mail automation that sends the same mail does not silence it any more (an
+automation that never fired once left every applicant with nothing): the overlap is only noted in the log,
+and the same person is not mailed twice within a few minutes.
 """
 
 import logging
@@ -20,7 +21,7 @@ from django.utils.html import escape
 from django.utils.translation import gettext as _
 
 from base.backends import ConfiguredEmailBackend
-from base.mail_helpers import action_button, greeting, paragraph
+from base.mail_helpers import action_button, greeting, paragraph, sent_recently, warn_if_automation_overlaps
 from base.mail_letterhead import build_letterhead_email
 
 logger = logging.getLogger(__name__)
@@ -114,8 +115,9 @@ def send_portal_mail(candidate, link=None):
     try:
         if not candidate.email or not portal_mail_enabled(candidate):
             return False
-        if automation_sends_it():
-            return False
+        warn_if_automation_overlaps(
+            "recruitment.models.Candidate", "application received", trigger="on_create", to_recipient="get_email"
+        )
         link = link or portal_link()
         job = _job_title(candidate)
         subject = (
@@ -123,6 +125,8 @@ def send_portal_mail(candidate, link=None):
             if job
             else _("We received your application")
         )
+        if sent_recently(subject, candidate.email):
+            return False
         message = build_letterhead_email(
             subject=subject,
             content_html=portal_mail_content(candidate, link),
