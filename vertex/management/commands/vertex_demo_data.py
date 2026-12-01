@@ -202,6 +202,9 @@ class Command(BaseCommand):
                     "reporting_manager_id": people[manager] if manager else None,
                 },
             )
+        # reload the people: the copies above hold a work-information record cached before the manager was set,
+        # and the appraisals read the reporting manager from it
+        people = {username: Employee.objects.get(pk=employee.pk) for username, employee in people.items()}
         # senior designations exist for the promotions
         eng = department("Engineering")
         for name in SENIOR_POSITIONS:

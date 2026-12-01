@@ -133,6 +133,19 @@ class DemoDataContentTests(IsolatedTestCase):
         )
         self.assertEqual(values(Goal.objects, "status"), {"not_started", "in_progress", "completed", "cancelled"})
 
+    def test_every_appraisal_has_its_reporting_manager_who_can_evaluate_it(self):
+        from vertex import access
+
+        reporting = {a.employee.employee_user_id.username: a for a in Appraisal.objects.filter(stage="self_submitted")}
+        self.assertTrue(reporting)
+        for appraisal in Appraisal.objects.select_related("employee__employee_work_info"):
+            expected = appraisal.employee.get_reporting_manager()
+            self.assertEqual(appraisal.manager, expected, appraisal)
+        pm = Employee.objects.get(employee_user_id__username="vx.pm").employee_user_id
+        waiting = Appraisal.objects.filter(stage="self_submitted", manager__employee_user_id=pm)
+        self.assertTrue(waiting.exists())
+        self.assertTrue(all(access.can_evaluate(pm, appraisal) for appraisal in waiting))
+
     def test_goal_weights_never_exceed_100_in_a_cycle(self):
         from collections import defaultdict
 
