@@ -97,12 +97,10 @@ def notify_manager_of_resignation(letter):
     has already been saved by the time this runs, so a mail problem must not
     turn into an error for the employee.
     """
-    from base.mail_helpers import automation_sends
+    from base.mail_helpers import warn_if_automation_overlaps
     from horilla.access import VIEW, managers_for
 
-    if automation_sends("offboarding.models.ResignationLetter"):
-        # a switched-on mail automation already sends this mail
-        return False
+    warn_if_automation_overlaps("offboarding.models.ResignationLetter", "resignation submitted")
     sent = False
     recipients = list(managers_for(letter.employee_id, "resignation", VIEW))
     chosen = list(letter.notify_employees.all()) if letter.pk else []
@@ -281,11 +279,9 @@ def notify_exit_initiated(letter, initiator):
     Returns how many mails went out. Never raises - the exit is already saved,
     so a mail problem must not turn into an error for whoever clicked.
     """
-    from base.mail_helpers import automation_sends
+    from base.mail_helpers import warn_if_automation_overlaps
 
-    if automation_sends("offboarding.models.OffboardingEmployee"):
-        # a switched-on mail automation already sends this mail
-        return 0
+    warn_if_automation_overlaps("offboarding.models.OffboardingEmployee", "exit initiated")
     sent = 0
     try:
         recipients = exit_initiated_recipients(letter, initiator)

@@ -18,7 +18,7 @@ from django.utils.translation import gettext as _
 
 from base.mail_helpers import (
     action_button,
-    automation_sends,
+    warn_if_automation_overlaps,
     greeting,
     info_card,
     paragraph,
@@ -55,9 +55,7 @@ def notify_candidate_document_requested(candidate, doc_request, upload_link=None
     """
     if not candidate.email:
         return False
-    if automation_sends("recruitment.models.CandidateDocumentRequest"):
-        # a switched-on mail automation already sends this mail
-        return False
+    warn_if_automation_overlaps("recruitment.models.CandidateDocumentRequest", "document requested")
     content = (
         greeting(candidate.name)
         + paragraph(escape(_("We need a document from you to continue with your onboarding.")))
@@ -134,9 +132,7 @@ def request_creator_email(doc_request):
 
 def notify_document_submitted(document, open_link):
     """Tell whoever made the request that the candidate has submitted the document."""
-    if automation_sends("recruitment.models.CandidateDocument"):
-        # a switched-on mail automation already sends this mail
-        return False
+    warn_if_automation_overlaps("recruitment.models.CandidateDocument", "document submitted")
     doc_request = document.document_request_id
     candidate = document.candidate_id
     if doc_request is None or candidate is None:

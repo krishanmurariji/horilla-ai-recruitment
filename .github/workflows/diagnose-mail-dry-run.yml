@@ -1,0 +1,87 @@
+name: Diagnose Application Mail - dry run (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_email:
+        description: "Optional: your own address. ONE test acknowledgement mail is sent to it (and only to it). Leave empty to only build the mail and not send."
+        required: false
+        default: ""
+
+jobs:
+  dry-run:
+    # Runs the same steps the "application received" mail runs, one at a time, and prints the exact
+    # error if one fails. Nothing is changed. No candidate is created or mailed. A mail is sent only to the
+    # test address typed above (if any). No password, mail body or candidate address is printed.
+    runs-on: self-hosted
+
+    steps:
+      - name: Step by step, as the application-received mail runs it
+        working-directory: /opt/arielhr
+        env:
+          TEST_EMAIL: ${{ github.event.inputs.test_email }}
+        run: |
+          source venv/bin/activate
+          cat > "$RUNNER_TEMP/dry.py" <<'PY'
+          import os, traceback
+          from django.db.models.signals import post_save
+
+          def mask(e):
+              e = e or ""
+              return (e[:2] + "***@" + e.split("@")[-1]) if "@" in e else "(none)"
+
+          def step(name):
+              print("\n== " + name)
+
+          step("1. Is the built-in receiver connected to Candidate saves in this process?")
+          from recruitment.models import Candidate
+          names = [getattr(r, "__name__", str(r)) for r in post_save._live_receivers(Candidate)[0]]
+          print("receivers on Candidate post_save:", names)
+          print("built-in acknowledgement receiver present:", "send_portal_mail_to_new_candidate" in names)
+
+          step("2. What the built-in mail checks before it sends")
+          from recruitment import portal_mail as pm
+          cand = Candidate.objects.order_by("-pk").first()
+          print("newest candidate:", cand.pk if cand else None, "| has email:", bool(cand and cand.email), "| address:", mask(cand.email if cand else ""))
+          print("setting asks for the mail (company, then global):", pm.portal_mail_enabled(cand) if cand else None)
+          print("a switched-on automation owns the mail (built-in stays quiet):", pm.automation_sends_it())
+
+          step("3. Build the mail exactly as send_portal_mail does (no sending)")
+          msg = None
+          try:
+              from base.backends import ConfiguredEmailBackend
+              from base.mail_letterhead import build_letterhead_email
+              backend = ConfiguredEmailBackend()
+              print("from address:", backend.dynamic_from_email_with_display_name)
+              link = pm.portal_link()
+              print("portal link:", link)
+              job = pm._job_title(cand)
+              msg = build_letterhead_email(
+                  subject="We received your application" + (" for " + job if job else ""),
+                  content_html=pm.portal_mail_content(cand, link),
+                  to=cand.email, tag_label="Recruitment", team_label="Recruitment Team",
+                  company=pm._company_of(cand), from_email=backend.dynamic_from_email_with_display_name,
+              )
+              print("BUILT OK. html length:", len(msg.alternatives[0][0]), "| attachments:", len(msg.attachments))
+          except Exception:
+              print("BUILD FAILED - this is the error the app swallows:")
+              traceback.print_exc()
+
+          step("4. Optional: send ONE test mail to the address typed into the workflow")
+          test = os.environ.get("TEST_EMAIL", "").strip()
+          if not test:
+              print("no test address given - nothing sent")
+          elif msg is None:
+              print("mail could not be built - nothing sent")
+          else:
+              try:
+                  msg.to = [test]
+                  result = msg.send()
+                  print("sent to", mask(test), "-> backend returned", result)
+              except Exception:
+                  print("SEND FAILED:")
+                  traceback.print_exc()
+          PY
+          python manage.py shell < "$RUNNER_TEMP/dry.py" 2>&1 | grep -v "RuntimeWarning\|warnings.warn\|FutureWarning\|objects imported\|could not be automatically\|HistoricalPayslip\|HistoricalContract"
+        shell: bash
+        continue-on-error: true
