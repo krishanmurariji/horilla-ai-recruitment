@@ -7,6 +7,7 @@ from django.utils.translation import gettext_lazy as _
 
 from employee.models import Employee
 from vertex.forms import CALL_AGENDA_LIMIT, CALL_TITLE_LIMIT, ModelForm, cap_text, clean_email_list
+from vertex.widgets import StarRatingWidget
 from vertex.models import (
     CodeReview,
     MeetingMinute,
@@ -128,7 +129,7 @@ class ProjectReviewForm(_RatingsMixin, forms.ModelForm):
         ]
         widgets = {
             **{f: forms.Textarea(attrs={"rows": 2}) for f in ("strengths", "observations", "action_items")},
-            **{f: forms.NumberInput(attrs={"min": 1, "max": 5, "placeholder": "1 to 5"}) for f in ("delivery_rating", "ownership_rating", "collaboration_rating")},
+            **{f: StarRatingWidget() for f in ("delivery_rating", "ownership_rating", "collaboration_rating")},
         }
 
 
@@ -146,7 +147,7 @@ class CodeReviewForm(_RatingsMixin, forms.ModelForm):
         ]
         widgets = {
             **{f: forms.Textarea(attrs={"rows": 2}) for f in ("strengths", "observations", "blockers", "action_items")},
-            **{f: forms.NumberInput(attrs={"min": 1, "max": 5, "placeholder": "1 to 5"}) for f in ("code_quality_rating", "architecture_rating", "testing_rating")},
+            **{f: StarRatingWidget() for f in ("code_quality_rating", "architecture_rating", "testing_rating")},
         }
 
 

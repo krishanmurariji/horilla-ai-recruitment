@@ -31,12 +31,16 @@
     </div>
   </div>
 
+  {% comment %}
+    Hidden for now (misleading: counts every cycle ever, and "Completed by manager" includes released ones).
+    Bring back with a cycle filter. The numbers are still built by analytics.completion().
   <div class="vx-stats">
     <div class="vx-card vx-stat"><span class="vx-label">{% trans "Appraisals" %}</span><b>{{ report.completion.total }}</b></div>
     <div class="vx-card vx-stat"><span class="vx-label">{% trans "Completed by manager" %}</span><b>{{ report.completion.completed }}</b></div>
     <div class="vx-card vx-stat"><span class="vx-label">{% trans "Still pending" %}</span><b>{{ report.completion.pending }}</b></div>
     <div class="vx-card vx-stat"><span class="vx-label">{% trans "Completion rate" %}</span><b>{{ report.completion.rate }}%</b></div>
   </div>
+  {% endcomment %}
 
   <div class="vx-charts">
     <div class="vx-card vx-card--pad"><h2 class="vx-section-title">{% trans "Rating distribution" %}</h2><div class="vx-chartbox"><canvas id="chartRatings"></canvas></div></div>

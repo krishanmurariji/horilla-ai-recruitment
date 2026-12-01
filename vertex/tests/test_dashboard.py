@@ -136,6 +136,26 @@ class OverviewTests(DashboardBase):
             page = self.login(employee).get(reverse("vertex-overview"))
             self.assertEqual(page.status_code, 200, employee)
             self.assertContains(page, "Overview")
+
+    def test_the_numbers_on_the_overview_are_not_links(self):
+        # the cards, the "waiting on you" rows and the upcoming calls are for reading, not for clicking through
+        from datetime import timedelta
+
+        from vertex.models import ProjectCall
+
+        self.goal(self.dev, 40)
+        self.appraise(self.dev, None, stage=AppraisalStage.SELF_PENDING)
+        project = make_project("DASH5")
+        join(project, self.dev)
+        ProjectCall.objects.create(
+            project=project, title="Sync", scheduled_at=timezone.now() + timedelta(days=1), duration_minutes=30
+        )
+        page = self.login(self.dev).get(reverse("vertex-overview"))
+        self.assertContains(page, "My goals")
+        self.assertContains(page, "Self assessments to complete")
+        self.assertContains(page, "Sync")
+        for linked in ('<a class="vx-card vx-stat', '<a class="vx-item"'):
+            self.assertNotContains(page, linked)
         # the analytics link is only for people who can open it
         self.assertContains(self.login(self.hr).get(reverse("vertex-overview")), reverse("vertex-analytics"))
         self.assertNotContains(self.login(self.dev).get(reverse("vertex-overview")), reverse("vertex-analytics"))

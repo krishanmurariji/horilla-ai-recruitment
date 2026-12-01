@@ -315,7 +315,7 @@ class AwkwardInputTests(HardeningBase):
         records = self.records("plain")
         records["goal"].delete()
         client = self.login(self.admin)
-        base = {"employee": self.dev.pk, "title": "G", "category": "c", "target_date": "2027-06-30"}
+        base = {"employee": self.dev.pk, "title": "G", "category": "Leadership", "target_date": "2027-06-30"}
         for weight in ("0", "101", "-3", "abc", "1e2"):
             client.post(reverse("vertex-goal-new"), {**base, "weightage": weight}, **HX)
         client.post(reverse("vertex-goal-new"), {**base, "weightage": "10", "target_date": "2027-13-45"}, **HX)

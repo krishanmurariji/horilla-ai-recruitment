@@ -288,10 +288,14 @@ class VertexRegressionTests(VertexTestBase):
     def test_review_outcome_ratings_are_limited_in_the_form(self):
         from vertex.forms_reviews import CodeReviewForm, ProjectReviewForm
 
-        html = str(ProjectReviewForm()["delivery_rating"])
-        self.assertIn('min="1"', html)
-        self.assertIn('max="5"', html)
-        self.assertIn('max="5"', str(CodeReviewForm()["testing_rating"]))
+        # ratings are clickable stars: exactly the values 1 to 5 can be chosen, never 0 or 6
+        for html in (str(ProjectReviewForm()["delivery_rating"]), str(CodeReviewForm()["testing_rating"])):
+            self.assertIn("vx-stars", html)
+            for value in range(1, 6):
+                self.assertIn(f'value="{value}"', html)
+            self.assertNotIn('value="0"', html)
+            self.assertNotIn('value="6"', html)
+            self.assertNotIn('type="number"', html)
 
 
 class ToastTests(VertexTestBase):

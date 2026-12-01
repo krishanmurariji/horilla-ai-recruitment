@@ -1,0 +1,22 @@
+{% comment %}
+  Styles for vertex/widgets.py (star rating, score slider). Included by the Vertex design system
+  and by the modal form, so the widgets look the same on a page and in a modal.
+{% endcomment %}
+<style>
+  .vx-stars { display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; gap: .15rem; }
+  .vx-stars input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+  .vx-stars label { font-size: 1.9rem; line-height: 1; margin: 0 !important; cursor: pointer; color: #d1d5db; transition: color .12s, transform .12s; user-select: none; }
+  .vx-stars label:hover, .vx-stars label:hover ~ label, .vx-stars input:checked ~ label { color: #f5a623; }
+  .vx-stars label:hover { transform: scale(1.15); }
+  .vx-stars input:focus-visible + label { outline: 2px solid var(--vx-primary, var(--vm-primary, #E54F38)); outline-offset: 2px; border-radius: 4px; }
+
+  .vx-score { display: flex; align-items: center; gap: .8rem; }
+  .vx-score.vx-score.vx-score input[type=range][data-name][id][min] { -webkit-appearance: none; appearance: none; flex: 1; width: auto !important; height: 10px !important; min-height: 10px !important; padding: 0 !important; border: 0 !important; border-radius: 999px !important; cursor: pointer;
+    background: linear-gradient(to right, var(--vx-primary, var(--vm-primary, #E54F38)) var(--p, 0%), #e5e7eb var(--p, 0%)) !important; box-shadow: none !important; }
+  .vx-score.vx-score.vx-score:not(.is-set) input[type=range][data-name][id][min] { background: #e5e7eb !important; }
+  .vx-score input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 3px solid var(--vx-primary, var(--vm-primary, #E54F38)); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+  .vx-score input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--vx-primary, var(--vm-primary, #E54F38)); }
+  .vx-score:not(.is-set) input[type=range]::-webkit-slider-thumb { border-color: #9ca3af; }
+  .vx-score output { min-width: 2.6rem; text-align: center; font-weight: 700; font-size: .9rem; padding: .15rem .5rem; border-radius: 999px; background: var(--vx-primary-soft, var(--vm-soft, #FEF6F5)); color: var(--vx-primary-ink, var(--vm-ink, #AC3B2A)); }
+  .vx-score:not(.is-set) output { background: #f1f3f6; color: #9ca3af; }
+</style>

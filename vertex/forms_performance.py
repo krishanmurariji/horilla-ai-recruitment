@@ -10,6 +10,7 @@ from django.utils.translation import gettext_lazy as _
 
 from employee.models import Employee
 from vertex import performance
+from vertex.widgets import ScoreSliderWidget
 from vertex.forms import ModelForm
 from vertex.models import (
     Feedback,
@@ -100,7 +101,7 @@ class FeedbackForm(ModelForm):
             self.fields[f"score_{category.key}"] = forms.IntegerField(
                 required=False, min_value=0, max_value=100, label=_("Score (0 to 100)"),
                 initial=current.score if current and not current.not_applicable else None,
-                widget=forms.NumberInput(attrs={"min": 0, "max": 100, "placeholder": "0 to 100"}),
+                widget=ScoreSliderWidget(),
             )
             if category.can_be_na:
                 self.fields[f"na_{category.key}"] = forms.BooleanField(
@@ -111,9 +112,9 @@ class FeedbackForm(ModelForm):
                 widget=forms.TextInput(attrs={"placeholder": _("Evidence or example (optional)")}),
             )
             self.vm_sections[f"score_{category.key}"] = f"{category.name}|{category.factors}"
-            self.cols[f"score_{category.key}"] = 3
-            self.cols[f"na_{category.key}"] = 3
-            self.cols[f"comment_{category.key}"] = 6 if category.can_be_na else 9
+            self.cols[f"score_{category.key}"] = 5 if category.can_be_na else 6
+            self.cols[f"na_{category.key}"] = 2
+            self.cols[f"comment_{category.key}"] = 5 if category.can_be_na else 6
         # keep the competency blocks after the free-text fields and before the submit switch
         order = list(self.Meta.fields)
         for category in performance.CATEGORIES:
