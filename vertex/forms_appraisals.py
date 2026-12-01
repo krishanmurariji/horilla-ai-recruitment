@@ -8,7 +8,7 @@ from django import forms
 from django.utils.translation import gettext_lazy as _
 
 from employee.models import Employee
-from vertex import access
+from vertex import access, learning
 from vertex.forms import ModelForm
 from vertex.models import (
     Appraisal,
@@ -167,6 +167,17 @@ class GoalForm(ModelForm):
             cycles = AppraisalCycle.objects.filter(pk=self.instance.cycle_id) | cycles
         self.fields["cycle"].queryset = cycles.distinct()
         self.fields["cycle"].empty_label = _("No cycle")
+        # the category is picked, not typed: the names are the ones Suggest training knows, so a match is guaranteed
+        names = sorted(learning.mapping()["goal"])
+        current = (self.instance.category or "").strip()
+        if current and current not in names:
+            names.append(current)  # an older goal keeps its own wording instead of silently losing it
+        self.fields["category"] = forms.ChoiceField(
+            required=False, label=_("Category (KRA)"), initial=current,
+            choices=[("", _("No category"))] + [(name, name) for name in names],
+            widget=forms.Select(attrs={"class": "oh-select oh-select-2 select2-hidden-accessible"}),
+            help_text=_("Used to suggest training when the progress of a category stays low."),
+        )
         if self.instance.pk:
             self.fields["employee"].disabled = True
 

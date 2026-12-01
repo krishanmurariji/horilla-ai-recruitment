@@ -6,8 +6,6 @@
   .vx-dash { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); align-items: start; }
   .vx-stat--alert { border-left-color: var(--vx-bad); }
   .vx-stat--small b { font-size: 1.05rem; line-height: 1.5; margin-top: .45rem; }
-  a.vx-stat { text-decoration: none; color: var(--vx-text); }
-  a.vx-stat:hover { border-color: var(--vx-primary); }
   .vx-stat small { color: var(--vx-muted); font-size: .74rem; }
   .vx-count-pill { background: var(--vx-primary-soft); color: var(--vx-primary-ink); border-radius: 999px; font-weight: 700; font-size: .8rem; padding: .1rem .65rem; }
   .vx-split { display: flex; flex-direction: column; gap: .55rem; }
@@ -35,11 +33,11 @@
   {% if cards %}
   <div class="vx-stats">
     {% for card in cards %}
-      <a class="vx-card vx-stat{% if card.alert %} vx-stat--alert{% endif %}{% if card.small %} vx-stat--small{% endif %}" href="{{ card.url }}">
+      <div class="vx-card vx-stat{% if card.alert %} vx-stat--alert{% endif %}{% if card.small %} vx-stat--small{% endif %}">
         <span class="vx-label"><ion-icon name="{{ card.icon }}" style="vertical-align:-2px"></ion-icon> {{ card.label }}</span>
         <b>{{ card.value }}</b>
         {% if card.hint %}<small>{{ card.hint }}</small>{% endif %}
-      </a>
+      </div>
     {% endfor %}
   </div>
   {% endif %}
@@ -48,7 +46,7 @@
     <div class="vx-card vx-card--pad">
       <h2 class="vx-section-title">{% trans "Waiting on you" %}</h2>
       {% for row in pending %}
-        <a class="vx-item" href="{{ row.url }}"><div class="vx-item__body"><div class="vx-item__title">{{ row.label }}</div></div><span class="vx-count-pill">{{ row.count }}</span></a>
+        <div class="vx-item"><div class="vx-item__body"><div class="vx-item__title">{{ row.label }}</div></div><span class="vx-count-pill">{{ row.count }}</span></div>
       {% empty %}
         <p class="vx-empty">{% trans "Nothing is waiting on you." %}</p>
       {% endfor %}
@@ -74,7 +72,7 @@
     <div class="vx-card vx-card--pad">
       <h2 class="vx-section-title">{% trans "Upcoming calls" %}</h2>
       {% for call in calls %}
-        <a class="vx-item" href="{{ call.project.get_absolute_url }}?tab=calls"><div class="vx-item__body"><div class="vx-item__title">{{ call.title }}</div><div class="vx-item__sub">{{ call.project.name }} &middot; {{ call.scheduled_at|date:"j M, H:i" }}</div></div></a>
+        <div class="vx-item"><div class="vx-item__body"><div class="vx-item__title">{{ call.title }}</div><div class="vx-item__sub">{{ call.project.name }} &middot; {{ call.scheduled_at|date:"j M, H:i" }}</div></div></div>
       {% empty %}
         <p class="vx-empty">{% trans "No calls are scheduled." %}</p>
       {% endfor %}

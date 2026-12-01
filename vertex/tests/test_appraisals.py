@@ -323,11 +323,36 @@ class AppraisalFlowTests(AppraisalBase):
 class GoalTests(AppraisalBase):
     def goal_data(self, employee, **extra):
         data = {
-            "employee": employee.pk, "title": "Ship billing", "category": "Delivery", "weightage": "40",
+            "employee": employee.pk, "title": "Ship billing", "category": "Project Delivery", "weightage": "40",
             "target_date": "2027-06-30", "description": "End to end.",
         }
         data.update(extra)
         return data
+
+    def test_the_category_is_a_dropdown_of_the_names_suggest_training_knows(self):
+        from vertex import learning
+        from vertex.forms_appraisals import GoalForm
+
+        form = GoalForm()
+        values = [value for value, _label in form.fields["category"].choices]
+        self.assertEqual(values[0], "")
+        self.assertEqual(sorted(values[1:]), sorted(learning.mapping()["goal"]))
+
+    def test_a_typed_category_that_is_not_in_the_list_is_refused(self):
+        response = self.login(self.manager).post(
+            reverse("vertex-goal-new"), self.goal_data(self.dev, category="Delivery"), **HX
+        )
+        self.assertEqual(Goal.objects.count(), 0)
+        self.assertContains(response, "Select a valid choice")
+
+    def test_an_older_goal_keeps_its_own_category_in_the_edit_form(self):
+        from vertex.forms_appraisals import GoalForm
+
+        goal = Goal.objects.create(
+            employee=self.dev, title="Old", category="Old wording", weightage=10, target_date=date(2027, 6, 1)
+        )
+        values = [value for value, _label in GoalForm(instance=goal).fields["category"].choices]
+        self.assertIn("Old wording", values)
 
     def test_manager_assigns_a_goal_to_a_report_and_the_report_is_told(self):
         self.login(self.manager).post(reverse("vertex-goal-new"), self.goal_data(self.dev), **HX)

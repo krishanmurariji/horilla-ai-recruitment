@@ -13,13 +13,22 @@
     .status-rejected { border-left: 3.4px solid #dc2626 !important; border-radius: 4px 0 0 4px; }
     .status-paid { border-left: 3.4px solid #16a34a !important; border-radius: 4px 0 0 4px; }
 </style>
+<style>
+    .vx-stats--compact { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .7rem; margin-bottom: .4rem; }
+    .vx-stats--compact .vx-stat { padding: .7rem .9rem; display: flex; align-items: center; gap: .75rem; border-left-width: 4px; }
+    .vx-stats--compact .vx-stat__icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 1.15rem; background: var(--vx-primary-soft); color: var(--vx-primary-ink); flex-shrink: 0; }
+    .vx-stats--compact .vx-stat b { font-size: 1.15rem; margin: 0; }
+    .vx-stats--compact .vx-stat .vx-label { font-size: .66rem; line-height: 1.3; }
+    .vx-stat--info { border-left-color: var(--vx-info) !important; } .vx-stat--warn { border-left-color: var(--vx-warn) !important; }
+    .vx-stat--ok { border-left-color: var(--vx-ok) !important; } .vx-stat--brand { border-left-color: var(--vx-primary) !important; }
+</style>
 <div class="oh-wrapper" style="padding-bottom:0">
-  <div class="vx-chips" style="margin:0 0 .25rem;gap:.6rem;flex-wrap:wrap">
-    <span class="vx-chip">{% trans "Expenses" %}: <b>{{ summary.expense_count }}</b></span>
-    <span class="vx-chip">{% trans "Waiting for approval" %}: <b>{{ summary.pending_count }}</b></span>
-    <span class="vx-chip">{% trans "Paid" %}: <b>{{ summary.paid_count }}</b></span>
-    <span class="vx-chip">{% trans "Total" %}: <b>&#8377;{{ summary.total_amount|default:0 }}</b></span>
-    <span class="vx-chip">{% trans "Paid amount" %}: <b>&#8377;{{ summary.paid_amount|default:0 }}</b></span>
+  <div class="vx-stats vx-stats--compact">
+    <div class="vx-card vx-stat vx-stat--info"><span class="vx-stat__icon"><ion-icon name="receipt-outline"></ion-icon></span><div><span class="vx-label">{% trans "Expenses" %}</span><b>{{ summary.expense_count }}</b></div></div>
+    <div class="vx-card vx-stat vx-stat--warn"><span class="vx-stat__icon"><ion-icon name="hourglass-outline"></ion-icon></span><div><span class="vx-label">{% trans "Waiting for approval" %}</span><b>{{ summary.pending_count }}</b></div></div>
+    <div class="vx-card vx-stat vx-stat--ok"><span class="vx-stat__icon"><ion-icon name="checkmark-done-outline"></ion-icon></span><div><span class="vx-label">{% trans "Paid" %}</span><b>{{ summary.paid_count }}</b></div></div>
+    <div class="vx-card vx-stat vx-stat--brand"><span class="vx-stat__icon"><ion-icon name="wallet-outline"></ion-icon></span><div><span class="vx-label">{% trans "Total" %}</span><b>&#8377;{{ summary.total_amount|default:0 }}</b></div></div>
+    <div class="vx-card vx-stat vx-stat--ok"><span class="vx-stat__icon"><ion-icon name="cash-outline"></ion-icon></span><div><span class="vx-label">{% trans "Paid amount" %}</span><b>&#8377;{{ summary.paid_amount|default:0 }}</b></div></div>
   </div>
 </div>
 <div hx-get="{% url 'vertex-expense-nav' %}?{{request.GET.urlencode}}" hx-trigger="load"></div>
