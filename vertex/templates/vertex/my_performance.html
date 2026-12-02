@@ -87,7 +87,7 @@
       <h2 class="vx-section-title">{% trans "Promotions" %}</h2>
       {% for p in promotions %}
         <div class="vx-item vx-item--block" style="margin-bottom:.6rem">
-          <div style="font-weight:600">{{ p.current_designation|default:"-" }} &rarr; {{ p.proposed_position.job_position }}</div>
+          <div style="font-weight:600">{% if p.proposed_position %}{{ p.current_designation|default:"-" }} &rarr; {{ p.proposed_position.job_position }}{% else %}{% trans "Salary revision" %}{% endif %}</div>
           <div class="vx-item__sub">{% trans "Completed" %} {{ p.completed_at|date:"j M Y" }}</div>
         </div>
       {% endfor %}

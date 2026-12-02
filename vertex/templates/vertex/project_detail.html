@@ -52,7 +52,7 @@
 
   .pw-update { border: 1px solid var(--vx-border); border-left-width: 4px; border-radius: 12px; padding: 1rem 1.2rem; background: var(--vx-surface); }
   .pw-update + .pw-update { margin-top: .85rem; }
-  .pw-update--on_track { border-left-color: var(--vx-ok); } .pw-update--at_risk { border-left-color: var(--vx-warn); } .pw-update--blocked { border-left-color: var(--vx-bad); }
+  .pw-update--on_track { border-left-color: var(--vx-ok); } .pw-update--at_risk { border-left-color: var(--vx-warn); } .pw-update--blocked { border-left-color: var(--vx-bad); } .pw-update--completed { border-left-color: var(--vx-info); }
   .pw-update__head { display: flex; gap: .7rem; align-items: center; margin-bottom: .75rem; }
   .pw-update__head img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
   .pw-update__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .9rem 1.5rem; }
@@ -338,7 +338,7 @@
             <img src="{{ s.employee.get_avatar }}" alt="">
             <div style="flex:1">
               <div style="font-weight:600;font-size:.9rem">{{ s.employee.get_full_name }}</div>
-              <div class="vx-item__sub">{{ s.update_date|date:"D, j M Y" }}{% if not status_business_view %} &middot; {{ s.hours_spent }}h{% endif %}</div>
+              <div class="vx-item__sub">{{ s.update_date|date:"D, j M Y" }}{% if not status_business_view %} &middot; {{ s.hours_spent }}h ({{ s.billable_hours }}b / {{ s.non_billable_hours }}nb){% endif %}</div>
             </div>
             {{ s.get_status_html }}
           </div>
@@ -387,14 +387,14 @@
             <div class="vx-bubble">
               <div class="vx-bubble__who">{{ c.author.get_full_name|default:"-" }}</div>
               <div>{{ c.message|linebreaksbr }}</div>
-              <div class="vx-bubble__when">{{ c.created_at|date:"j M Y, H:i" }}</div>
+              <div class="vx-bubble__when">{{ c.created_at|date:"j M Y, H:i" }}{% if c.hours %} &middot; {{ c.hours }}h {% trans "logged" %}{% endif %}</div>
             </div>
           </div>
         {% empty %}<div class="vx-empty" style="margin-bottom:1rem"><ion-icon name="chatbubbles-outline"></ion-icon>{% trans "No comments yet. Start the conversation below." %}</div>{% endfor %}
         <form method="post" action="{% url 'vertex-comment-add' project.pk %}" class="vx-inline-form vx-composer">
           {% csrf_token %}
           {{ comment_form.message }}
-          <div class="vx-composer__bar"><span class="vx-muted">{% trans "Visible to the delivery team and business stakeholders." %}</span><button type="submit" class="oh-btn oh-btn--secondary"><ion-icon name="send-outline" class="me-1"></ion-icon>{% trans "Post comment" %}</button></div>
+          <div class="vx-composer__bar"><span class="vx-muted">{% trans "Visible to the delivery team and business stakeholders." %}</span><label class="vx-muted" style="margin:0 .6rem 0 auto;display:inline-flex;align-items:center;gap:.35rem">{% trans "Hours" %} <span style="width:4.5rem">{{ comment_form.hours }}</span></label><button type="submit" class="oh-btn oh-btn--secondary"><ion-icon name="send-outline" class="me-1"></ion-icon>{% trans "Post comment" %}</button></div>
         </form>
       </div>
     {% endif %}

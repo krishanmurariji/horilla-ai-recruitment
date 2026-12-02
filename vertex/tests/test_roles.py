@@ -279,17 +279,17 @@ class WorkflowAsEachUserTests(RoleMatrixBase):
 
     def test_developers_submit_only_for_their_projects_and_see_only_their_own_list(self):
         self.post("dev", reverse("vertex-status-new"),
-                  {"project": self.project.pk, "update_date": date.today().isoformat(), "hours_spent": 6,
+                  {"project": self.project.pk, "update_date": date.today().isoformat(), "billable_hours": 6, "non_billable_hours": 0,
                    "status": "on_track", "work_completed": "Fixed bugs"}, hx=True)
         self.assertEqual(StatusUpdate.objects.get().employee, self.people["dev"])
         self.post("dev", reverse("vertex-status-new"),
-                  {"project": self.other.pk, "update_date": date.today().isoformat(), "hours_spent": 6,
+                  {"project": self.other.pk, "update_date": date.today().isoformat(), "billable_hours": 6, "non_billable_hours": 0,
                    "status": "on_track", "work_completed": "Not my project"}, hx=True)
         self.assertEqual(StatusUpdate.objects.count(), 1)
         self.assertContains(self.get("dev", reverse("vertex-status-list"), hx=True), "Fixed bugs")
         self.assertNotContains(self.get("dev2", reverse("vertex-status-list"), hx=True), "Fixed bugs")
         self.post("biz", reverse("vertex-status-new"),
-                  {"project": self.project.pk, "update_date": date.today().isoformat(), "hours_spent": 1,
+                  {"project": self.project.pk, "update_date": date.today().isoformat(), "billable_hours": 1, "non_billable_hours": 0,
                    "status": "on_track", "work_completed": "Business typed this"}, hx=True)
         self.assertEqual(StatusUpdate.objects.count(), 1)
 

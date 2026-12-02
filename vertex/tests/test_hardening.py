@@ -197,7 +197,7 @@ class StrangerTests(HardeningBase):
         client.post(reverse("vertex-expense-approve", args=[expense.pk]), {"note": "x"}, **HX)
         client.post(
             reverse("vertex-appraisal-self", args=[records["appraisal"].pk]),
-            {"self_rating": "5", "self_comments": "x"}, **HX,
+            {**{f"rating_{i}": "5" for i in range(4)}, "overall_comments": "x"}, **HX,
         )
         for obj in (expense, goal, promotion, records["appraisal"]):
             obj.refresh_from_db()
@@ -268,7 +268,7 @@ class RepeatedActionTests(HardeningBase):
         appraisal.stage = AppraisalStage.RELEASED
         appraisal.final_rating = Decimal("4.0")
         appraisal.save()
-        data = {"manager_rating": "2", "manager_comments": "late edit"}
+        data = {**{f"rating_{i}": "2" for i in range(8)}, "overall_comments": "late edit"}
         self.login(self.admin).post(reverse("vertex-appraisal-manager", args=[appraisal.pk]), data, **HX)
         appraisal.refresh_from_db()
         self.assertEqual(appraisal.stage, AppraisalStage.RELEASED)

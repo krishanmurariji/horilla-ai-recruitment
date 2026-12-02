@@ -109,6 +109,7 @@ class PromotionsList(HorillaListView):
     def columns(self):
         return [
             (_("Employee"), "get_employee_name"),
+            (_("Type"), "get_type_html"),
             (_("Designation"), "get_designation_display"),
             (_("Stage"), "get_stage_html"),
             (_("Recommended by"), "get_recommender_name"),

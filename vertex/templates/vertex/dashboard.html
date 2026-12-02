@@ -4,33 +4,158 @@
 {% include "vertex/_vx.html" %}
 <style>
   .vx-dash { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); align-items: start; }
+  .vx-split3 { display: grid; gap: 1rem; margin-top: 1rem; align-items: start; grid-template-columns: 1fr; }
+  @media (min-width: 992px) { .vx-split3 { grid-template-columns: 2fr 1fr; } }
+  .vx-split3--single { grid-template-columns: 1fr !important; }
   .vx-stat--alert { border-left-color: var(--vx-bad); }
   .vx-stat--small b { font-size: 1.05rem; line-height: 1.5; margin-top: .45rem; }
   .vx-stat small { color: var(--vx-muted); font-size: .74rem; }
+  .vx-tile { display: flex; justify-content: space-between; align-items: center; gap: .8rem; }
+  .vx-tile__icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 1.25rem; flex-shrink: 0; background: var(--vx-primary-soft); color: var(--vx-primary-ink); }
+  .vx-tone--info { border-left-color: var(--vx-info) !important; } .vx-tone--info .vx-tile__icon { background: #e8f0fe; color: var(--vx-info); }
+  .vx-tone--brand { border-left-color: var(--vx-primary) !important; }
+  .vx-tone--warn { border-left-color: var(--vx-warn) !important; } .vx-tone--warn .vx-tile__icon { background: #fef3c7; color: var(--vx-warn); }
+  .vx-tone--danger { border-left-color: var(--vx-bad) !important; } .vx-tone--danger .vx-tile__icon { background: #fee2e2; color: var(--vx-bad); }
+  .vx-tone--good { border-left-color: var(--vx-ok) !important; } .vx-tone--good .vx-tile__icon { background: #dcfce7; color: var(--vx-ok); }
   .vx-count-pill { background: var(--vx-primary-soft); color: var(--vx-primary-ink); border-radius: 999px; font-weight: 700; font-size: .8rem; padding: .1rem .65rem; }
   .vx-split { display: flex; flex-direction: column; gap: .55rem; }
   .vx-split__row { display: flex; align-items: center; gap: .6rem; font-size: .82rem; }
   .vx-split__row > span:first-child { width: 6.5rem; color: var(--vx-muted); }
   .vx-split__row .vx-meter { flex: 1; }
   .vx-split__row b { width: 2rem; text-align: right; }
-  .vx-empty { color: var(--vx-muted); font-size: .85rem; margin: 0; }
+  .vx-empty { color: var(--vx-muted); font-size: .85rem; margin: 0; padding: .4rem 0; }
+  .vx-hrow { display: flex; align-items: center; gap: .9rem; padding: .7rem 1.1rem; border-top: 1px solid var(--vx-border); }
+  .vx-hrow:first-child { border-top: 0; }
+  .vx-hrow__code { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; font-size: .68rem; background: var(--vx-primary-soft); color: var(--vx-primary-ink); flex-shrink: 0; letter-spacing: .02em; }
+  .vx-hrow__body { min-width: 0; flex: 1; }
+  .vx-hrow__name { font-weight: 600; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vx-hrow__sub { color: var(--vx-muted); font-size: .76rem; }
+  .vx-hpill { font-size: .7rem; font-weight: 700; border-radius: 999px; padding: .12rem .65rem; }
+  .vx-hpill--green { background: #dcfce7; color: #15803d; } .vx-hpill--amber { background: #fef3c7; color: #b45309; } .vx-hpill--red { background: #fee2e2; color: #b91c1c; }
+  .vx-occ { display: flex; flex-direction: column; align-items: center; gap: .9rem; }
+  .vx-occ__chart { position: relative; width: 190px; height: 190px; }
+  .vx-occ__legend { width: 100%; display: flex; flex-direction: column; gap: .4rem; }
+  .vx-occ__row { display: flex; align-items: center; gap: .55rem; font-size: .84rem; }
+  .vx-occ__row i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .vx-occ__row span { flex: 1; color: var(--vx-muted); } .vx-occ__row b { font-weight: 700; }
+  .vx-attn { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); padding: .2rem 0; }
+  .vx-attn__card { border: 1px solid var(--vx-border); border-radius: 12px; padding: .9rem 1rem; background: var(--vx-surface); }
+  .vx-attn__n { font-size: 1.9rem; font-weight: 800; color: var(--vx-primary); line-height: 1.1; }
+  .vx-attn__t { margin: .25rem 0 0; font-weight: 600; font-size: .86rem; }
+  .vx-attn__d { color: var(--vx-muted); font-size: .74rem; }
+  .vx-feed { display: flex; flex-direction: column; gap: .85rem; }
+  .vx-feed__item { display: flex; gap: .7rem; }
+  .vx-feed__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--vx-primary); margin-top: .4rem; flex-shrink: 0; }
+  .vx-feed__t { font-weight: 600; font-size: .86rem; } .vx-feed__d { color: var(--vx-muted); font-size: .76rem; } .vx-feed__w { color: var(--vx-faint); font-size: .7rem; }
   .vx-rules { width: 100%; border-collapse: collapse; font-size: .84rem; }
   .vx-rules th { text-align: left; font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: var(--vx-faint); padding: .4rem .6rem; }
   .vx-rules td { padding: .45rem .6rem; border-top: 1px solid var(--vx-border); vertical-align: top; }
   .vx-rules td:first-child { color: var(--vx-muted); white-space: nowrap; }
   details.vx-card summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
+  .vx-me__title { margin: 1.4rem 0 .6rem; }
 </style>
 <div class="oh-wrapper">
 <div class="vx-page">
   <div class="vx-header">
     <div>
       <h1 class="vx-h1">{% trans "Overview" %}</h1>
-      <p class="vx-sub">{% trans "Your numbers, what is waiting on you and how the projects you can see are doing." %}</p>
+      <p class="vx-sub">{% trans "Here's what's happening across your workspace today." %}</p>
     </div>
     {% if can_analytics %}<a class="oh-btn oh-btn--light" href="{% url 'vertex-analytics' %}"><ion-icon name="stats-chart-outline" class="me-1"></ion-icon>{% trans "Talent analytics" %}</a>{% endif %}
   </div>
 
+  {# the four numbers at the top, by kind of person #}
+  <div class="vx-stats">
+    {% for stat in stats %}
+      <div class="vx-card vx-stat vx-tone--{{ stat.tone }}">
+        <div class="vx-tile">
+          <div>
+            <span class="vx-label">{{ stat.label }}</span>
+            <b>{{ stat.value }}</b>
+            {% if stat.hint %}<small>{{ stat.hint }}</small>{% endif %}
+          </div>
+          <span class="vx-tile__icon"><ion-icon name="{{ stat.icon }}"></ion-icon></span>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+
+  {% if projects_health is not None %}
+  <div class="vx-split3">
+    <div class="vx-card" style="overflow:hidden">
+      <div style="padding:1rem 1.1rem .6rem"><h2 class="vx-section-title" style="margin:0">{% trans "Project health" %}</h2><p class="vx-sub" style="margin:.15rem 0 0">{% trans "Status and missing-update signals across your projects" %}</p></div>
+      {% for row in projects_health %}
+        <div class="vx-hrow">
+          <span class="vx-hrow__code">{{ row.code|slice:":4" }}</span>
+          <div class="vx-hrow__body">
+            <div class="vx-hrow__name">{{ row.name }}</div>
+            <div class="vx-hrow__sub">{% if row.status != "active" %}{{ row.status|capfirst }}{% elif row.missing %}{{ row.missing }} {% if row.missing == 1 %}{% trans "missing update today" %}{% else %}{% trans "missing updates today" %}{% endif %}{% else %}{% trans "All updates in" %}{% endif %}</div>
+          </div>
+          <span class="vx-hpill vx-hpill--{{ row.health }}">{{ row.health_label }}</span>
+        </div>
+      {% empty %}
+        <div style="padding:0 1.1rem 1rem"><p class="vx-empty">{% trans "No projects to show. Projects you can access will appear here." %}</p></div>
+      {% endfor %}
+      {% if projects_more %}<div class="vx-hrow"><span class="vx-sub" style="margin:0">+ {{ projects_more }} {% trans "more projects" %}</span></div>{% endif %}
+    </div>
+
+    {% if occupancy %}
+    <div class="vx-card vx-card--pad">
+      <h2 class="vx-section-title">{% trans "Resource occupancy" %}</h2>
+      <p class="vx-sub" style="margin:-.3rem 0 .8rem">{% trans "Allocation across the organisation" %}</p>
+      <div class="vx-occ">
+        <div class="vx-occ__chart"><canvas id="vxOccupancy"></canvas></div>
+        <div class="vx-occ__legend">
+          {% for row in occupancy %}<div class="vx-occ__row"><i style="background:{{ row.colour }}"></i><span>{{ row.bucket }}</span><b>{{ row.count }}</b></div>{% endfor %}
+        </div>
+      </div>
+    </div>
+    {% else %}
+    <div class="vx-card vx-card--pad">
+      <h2 class="vx-section-title">{% trans "Upcoming" %}</h2>
+      {% for item in upcoming %}
+        <div class="vx-item"><div class="vx-item__body"><div class="vx-item__title">{{ item.title }}</div><div class="vx-item__sub">{{ item.kind }} &middot; {{ item.detail }} &middot; {{ item.when|date:"j M, H:i" }}</div></div></div>
+      {% empty %}<p class="vx-empty">{% trans "Nothing scheduled. Upcoming calls and reviews will appear here." %}</p>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="vx-split3{% if activity is None and not occupancy %} vx-split3--single{% endif %}">
+    <div class="vx-card vx-card--pad">
+      <h2 class="vx-section-title">{% trans "Needs your attention" %}</h2>
+      {% if attention %}
+        <div class="vx-attn">
+          {% for row in attention %}
+            <div class="vx-attn__card"><div class="vx-attn__n">{{ row.count }}</div><p class="vx-attn__t">{{ row.title }}</p>{% if row.detail %}<div class="vx-attn__d">{{ row.detail }}</div>{% endif %}</div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="vx-empty">{% trans "Nothing pending. You have no outstanding action items." %}</p>
+      {% endif %}
+    </div>
+
+    {% if activity is not None %}
+    <div class="vx-card vx-card--pad">
+      <h2 class="vx-section-title">{% trans "Recent activity" %}</h2>
+      <div class="vx-feed">
+        {% for entry in activity %}
+          <div class="vx-feed__item"><span class="vx-feed__dot"></span><div><div class="vx-feed__t">{{ entry.title }}</div><div class="vx-feed__d">{{ entry.detail }}</div><div class="vx-feed__w">{{ entry.when|timesince }} {% trans "ago" %}</div></div></div>
+        {% empty %}<p class="vx-empty">{% trans "No recent activity." %}</p>{% endfor %}
+      </div>
+    </div>
+    {% elif occupancy %}
+    <div class="vx-card vx-card--pad">
+      <h2 class="vx-section-title">{% trans "Upcoming" %}</h2>
+      {% for item in upcoming %}
+        <div class="vx-item"><div class="vx-item__body"><div class="vx-item__title">{{ item.title }}</div><div class="vx-item__sub">{{ item.kind }} &middot; {{ item.detail }} &middot; {{ item.when|date:"j M, H:i" }}</div></div></div>
+      {% empty %}<p class="vx-empty">{% trans "Nothing scheduled. Upcoming calls and reviews will appear here." %}</p>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
   {% if cards %}
+  <h2 class="vx-section-title vx-me__title">{% trans "My numbers" %}</h2>
   <div class="vx-stats">
     {% for card in cards %}
       <div class="vx-card vx-stat{% if card.alert %} vx-stat--alert{% endif %}{% if card.small %} vx-stat--small{% endif %}">
@@ -42,44 +167,6 @@
   </div>
   {% endif %}
 
-  <div class="vx-dash">
-    <div class="vx-card vx-card--pad">
-      <h2 class="vx-section-title">{% trans "Waiting on you" %}</h2>
-      {% for row in pending %}
-        <div class="vx-item"><div class="vx-item__body"><div class="vx-item__title">{{ row.label }}</div></div><span class="vx-count-pill">{{ row.count }}</span></div>
-      {% empty %}
-        <p class="vx-empty">{% trans "Nothing is waiting on you." %}</p>
-      {% endfor %}
-    </div>
-
-    {% if health %}
-    <div class="vx-card vx-card--pad">
-      <h2 class="vx-section-title">{% trans "Project health" %} &middot; {{ health.total }}</h2>
-      {% if health.total %}
-        <div class="vx-label">{% trans "By status" %}</div>
-        <div class="vx-split" style="margin-bottom:1rem">
-          {% for row in health.status %}<div class="vx-split__row"><span>{{ row.label }}</span><div class="vx-meter"><span style="width:{% widthratio row.count health.total 100 %}%;background:var(--vx-info)"></span></div><b>{{ row.count }}</b></div>{% endfor %}
-        </div>
-        <div class="vx-label">{% trans "By health" %}</div>
-        <div class="vx-split">
-          {% for row in health.health %}<div class="vx-split__row"><span>{{ row.label }}</span><div class="vx-meter"><span style="width:{% widthratio row.count health.total 100 %}%;background:{% if row.value == 'green' %}var(--vx-ok){% elif row.value == 'amber' %}var(--vx-warn){% else %}var(--vx-bad){% endif %}"></span></div><b>{{ row.count }}</b></div>{% endfor %}
-        </div>
-      {% else %}
-        <p class="vx-empty">{% trans "No projects yet." %}</p>
-      {% endif %}
-    </div>
-
-    <div class="vx-card vx-card--pad">
-      <h2 class="vx-section-title">{% trans "Upcoming calls" %}</h2>
-      {% for call in calls %}
-        <div class="vx-item"><div class="vx-item__body"><div class="vx-item__title">{{ call.title }}</div><div class="vx-item__sub">{{ call.project.name }} &middot; {{ call.scheduled_at|date:"j M, H:i" }}</div></div></div>
-      {% empty %}
-        <p class="vx-empty">{% trans "No calls are scheduled." %}</p>
-      {% endfor %}
-    </div>
-    {% endif %}
-  </div>
-
   <details class="vx-card vx-card--pad" style="margin-top:1rem">
     <summary>{% trans "Which Vertex events send you a notification" %}</summary>
     <p class="vx-sub" style="margin:.5rem 0 .6rem">{% trans "They arrive in the bell at the top right, together with the rest of Ariel HR." %}</p>
@@ -90,4 +177,19 @@
   </details>
 </div>
 </div>
+{% if occupancy %}
+{{ occupancy|json_script:"vx-occupancy-data" }}
+<script>
+  (function () {
+    var el = document.getElementById("vxOccupancy");
+    if (!el || !window.Chart) return;
+    var rows = JSON.parse(document.getElementById("vx-occupancy-data").textContent);
+    new Chart(el, {
+      type: "doughnut",
+      data: { labels: rows.map(function (r) { return r.bucket; }), datasets: [{ data: rows.map(function (r) { return r.count; }), backgroundColor: rows.map(function (r) { return r.colour; }), borderWidth: 0 }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: "62%", plugins: { legend: { display: false } } }
+    });
+  })();
+</script>
+{% endif %}
 {% endblock content %}

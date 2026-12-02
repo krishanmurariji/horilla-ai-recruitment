@@ -155,8 +155,19 @@ class DocumentForm(ModelForm):
 class CommentForm(ModelForm):
     class Meta:
         model = ProjectComment
-        fields = ["message"]
-        widgets = {"message": forms.Textarea(attrs={"rows": 2})}
+        fields = ["message", "hours"]
+        widgets = {
+            "message": forms.Textarea(attrs={"rows": 2}),
+            "hours": forms.NumberInput(attrs={"min": "0", "max": "24", "step": "0.5", "title": "Hours logged"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["hours"].required = False
+
+    def clean_hours(self):
+        value = self.cleaned_data.get("hours")
+        return value if value is not None else 0
 
     def clean_message(self):
         message = self.cleaned_data["message"].strip()
@@ -232,7 +243,7 @@ class StatusUpdateForm(ModelForm):
     vm_hint = "Today's progress on a project you are assigned to."
 
     cols = {
-        "project": 6, "update_date": 6, "hours_spent": 6, "status": 6, "work_completed": 12,
+        "project": 6, "update_date": 6, "billable_hours": 4, "non_billable_hours": 4, "status": 4, "work_completed": 12,
         "next_planned_work": 6, "blockers": 6, "dependencies": 12,
         "client_shareable_summary": 6, "internal_note": 6,
     }
@@ -241,7 +252,7 @@ class StatusUpdateForm(ModelForm):
     class Meta:
         model = StatusUpdate
         fields = [
-            "project", "update_date", "hours_spent", "status", "work_completed",
+            "project", "update_date", "billable_hours", "non_billable_hours", "status", "work_completed",
             "next_planned_work", "blockers", "dependencies", "client_shareable_summary",
             "internal_note",
         ]
@@ -274,6 +285,13 @@ class StatusUpdateForm(ModelForm):
         if value > timezone.localdate():
             raise forms.ValidationError(_("The date cannot be in the future."))
         return value
+
+    def clean(self):
+        data = super().clean()
+        billable, non_billable = data.get("billable_hours"), data.get("non_billable_hours")
+        if billable is not None and non_billable is not None and billable + non_billable > 24:
+            self.add_error("non_billable_hours", _("Billable and non-billable hours together cannot exceed 24."))
+        return data
 
     def clean_work_completed(self):
         value = self.cleaned_data["work_completed"].strip()

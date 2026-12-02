@@ -56,6 +56,13 @@
       {% if appraisal.self_submitted_at %}
         <div class="vx-chips" style="margin-top:0"><span class="vx-chip vx-chip--brand">{{ appraisal.self_rating }} / 5</span></div>
         <p class="vx-text" style="margin-top:.6rem">{{ appraisal.self_comments }}</p>
+        {% if self_areas %}
+          <table class="vx-table" style="margin-top:.8rem"><tbody>
+          {% for a in self_areas %}
+            <tr><td style="width:55%">{{ a.name }}</td><td>{% if a.area_type == "rating" %}{% if a.not_applicable %}<span class="vx-muted">{% trans "Not applicable" %}</span>{% else %}{{ a.rating }} / 5{% endif %}{% else %}{{ a.text|default:"-"|linebreaksbr }}{% endif %}</td></tr>
+          {% endfor %}
+          </tbody></table>
+        {% endif %}
         <div class="vx-bar-note">{% trans "Submitted" %} {{ appraisal.self_submitted_at|date:"j M Y" }}</div>
       {% else %}
         <div class="vx-empty"><ion-icon name="hourglass-outline"></ion-icon>{% trans "The self assessment has not been submitted yet." %}</div>
@@ -68,6 +75,13 @@
         {% if show_manager %}
           <div class="vx-chips" style="margin-top:0"><span class="vx-chip vx-chip--brand">{{ appraisal.manager_rating }} / 5</span></div>
           <p class="vx-text" style="margin-top:.6rem">{{ appraisal.manager_comments }}</p>
+          {% if manager_areas %}
+          <table class="vx-table" style="margin-top:.8rem"><tbody>
+          {% for a in manager_areas %}
+            <tr><td style="width:55%">{{ a.name }}</td><td>{% if a.area_type == "rating" %}{% if a.not_applicable %}<span class="vx-muted">{% trans "Not applicable" %}</span>{% else %}{{ a.rating }} / 5{% endif %}{% else %}{{ a.text|default:"-"|linebreaksbr }}{% endif %}</td></tr>
+          {% endfor %}
+          </tbody></table>
+        {% endif %}
           <div class="vx-bar-note">{% trans "Evaluated" %} {{ appraisal.manager_reviewed_at|date:"j M Y" }}</div>
         {% else %}
           <div class="vx-empty"><ion-icon name="lock-closed-outline"></ion-icon>{% trans "Your manager has evaluated this. You will see the evaluation when HR releases the final rating." %}</div>

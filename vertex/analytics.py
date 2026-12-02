@@ -183,7 +183,7 @@ def talent_report():
 # ---------------------------------------------------------------------------
 
 PAYROLL_HEADER = [
-    "Employee ID", "Employee", "New designation", "Current salary", "Revised salary",
+    "Employee ID", "Employee", "Type", "New designation", "Current salary", "Revised salary",
     "Increment %", "Effective date",
 ]
 
@@ -218,7 +218,8 @@ def payroll_csv():
             [
                 promotion.employee.badge_id or promotion.employee_id,
                 _safe_cell(promotion.employee.get_full_name()),
-                _safe_cell(promotion.proposed_position.job_position),
+                promotion.get_recommendation_type_display(),
+                _safe_cell(promotion.proposed_position.job_position if promotion.proposed_position_id else ""),
                 "" if promotion.current_salary is None else promotion.current_salary,
                 "" if promotion.proposed_salary is None else promotion.proposed_salary,
                 "" if percent is None else percent,

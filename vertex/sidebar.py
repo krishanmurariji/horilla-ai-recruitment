@@ -68,6 +68,11 @@ SUBMENUS = [
         "accessibility": "vertex.sidebar.cycles_accessibility",
     },
     {
+        "menu": _("Appraisal Forms"),
+        "redirect": reverse("vertex-appraisal-forms"),
+        "accessibility": "vertex.sidebar.appraisal_forms_accessibility",
+    },
+    {
         "menu": _("Appraisals"),
         "redirect": reverse("vertex-appraisals"),
         "accessibility": "vertex.sidebar.appraisals_accessibility",
@@ -78,7 +83,7 @@ SUBMENUS = [
         "accessibility": "vertex.sidebar.goals_accessibility",
     },
     {
-        "menu": _("Promotions"),
+        "menu": _("Promotion & Hike"),
         "redirect": reverse("vertex-promotions"),
         "accessibility": "vertex.sidebar.promotions_accessibility",
     },
@@ -157,6 +162,10 @@ def my_performance_accessibility(request, submenu, user_perms, *args, **kwargs):
 
 def cycles_accessibility(request, submenu, user_perms, *args, **kwargs):
     return request.user.has_perm("vertex.view_appraisalcycle")
+
+
+def appraisal_forms_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_appraisalformtemplate")
 
 
 def appraisals_accessibility(request, submenu, user_perms, *args, **kwargs):

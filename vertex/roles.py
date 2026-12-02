@@ -30,6 +30,8 @@ ROLES = {
         "view_pip", "add_pip", "change_pip",
         "view_myperformance",
         "view_appraisalcycle", "add_appraisalcycle", "change_appraisalcycle",
+        "view_appraisalformtemplate", "add_appraisalformtemplate", "change_appraisalformtemplate",
+        "delete_appraisalformtemplate",
         "view_appraisal", "change_appraisal", "view_allappraisals", "change_appraisalrelease",
         "view_goal", "add_goal", "change_goal", "delete_goal", "view_allgoals",
         "view_promotion", "add_promotion", "view_allpromotions", "change_promotionvalidation",

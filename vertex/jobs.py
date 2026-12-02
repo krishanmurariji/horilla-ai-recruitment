@@ -9,7 +9,10 @@ The automatic jobs of ArielVertex, on Ariel HR's scheduler (see vertex/scheduler
                       developer / QA person (project manager, else reporting manager) is asked for the
                       quarter's feedback when none exists yet;
 * monthly reports   - in the first days of a month: a draft performance report of last month for every
-                      developer / QA person, and HR is told they are ready to review.
+                      developer / QA person, and HR is told they are ready to review;
+* comment summary   - every evening after 18:00: the project comments of the last 24 hours, with the hours
+                      business people logged on them, go to the project manager, coordinator and business
+                      person of each active project that had any.
 
 (The daily and weekly expense summaries are in vertex/expenses.py.)
 
@@ -30,6 +33,7 @@ from vertex.models import (
     Feedback,
     PerformancePeriodType,
     PerformanceReport,
+    ProjectComment,
     ProjectMember,
     ProjectRole,
     ProjectStatus,
@@ -40,6 +44,8 @@ from vertex.notify import employees_with_perm, notify_employees
 logger = logging.getLogger(__name__)
 
 STATUS_REMINDER_FROM_HOUR = 16
+COMMENT_SUMMARY_FROM_HOUR = 18
+SUMMARY_ROLES = (ProjectRole.PROJECT_MANAGER, ProjectRole.PROJECT_COORDINATOR, ProjectRole.BUSINESS_PERSON)
 QUARTER_END_MONTHS = (3, 6, 9, 12)
 QUARTER_WINDOW_FROM_DAY = 24
 MONTHLY_REPORT_UNTIL_DAY = 3
@@ -166,6 +172,39 @@ def monthly_reports(today=None):
     return {"period": period, "generated": generated}
 
 
+def comment_summary(now=None):
+    """One bell notification per active project that had comments in the last 24 hours, to its managers and business people."""
+    now = now or timezone.now()
+    since = now - timedelta(hours=24)
+    comments = ProjectComment.objects.filter(created_at__gte=since, project__status=ProjectStatus.ACTIVE).select_related("project")
+    by_project = {}
+    for comment in comments:
+        by_project.setdefault(comment.project_id, []).append(comment)
+    notified = 0
+    for project_id, rows in by_project.items():
+        project = rows[0].project
+        members = ProjectMember.objects.filter(
+            project_id=project_id, is_active=True, role_on_project__in=SUMMARY_ROLES
+        ).select_related("employee")
+        recipients = {m.employee_id: m.employee for m in members}
+        if not recipients:
+            continue
+        hours = sum((c.hours for c in rows), 0)
+        message = _t("Daily business comment summary - %(project)s: %(n)s comment(s) in the last 24h%(hours)s.") % {
+            "project": project.name, "n": len(rows), "hours": f", {hours}h logged" if hours else "",
+        }
+        notify_employees(
+            None, list(recipients.values()), message, reverse("vertex-project", args=[project_id]) + "?tab=comments",
+            icon="chatbubbles-outline",
+        )
+        notified += 1
+    return {"projects": notified}
+
+
+def _due_comment_summary(now):
+    return now.hour >= COMMENT_SUMMARY_FROM_HOUR
+
+
 def _due_status(now):
     return now.weekday() < 5 and now.hour >= STATUS_REMINDER_FROM_HOUR
 
@@ -183,6 +222,7 @@ JOBS = {
     "status_reminders": (_due_status, lambda now: now.date().isoformat(), lambda now: status_reminders(now.date())),
     "quarterly_feedback": (_due_feedback, lambda now: current_quarter(now.date()), lambda now: quarterly_feedback_requests(now.date())),
     "monthly_reports": (_due_reports, lambda now: previous_month(now.date()), lambda now: monthly_reports(now.date())),
+    "comment_summary": (_due_comment_summary, lambda now: now.date().isoformat(), lambda now: comment_summary(now)),
 }
 
 

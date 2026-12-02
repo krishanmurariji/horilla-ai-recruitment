@@ -10,7 +10,7 @@ from employee.models import Employee
 from vertex import access
 from vertex.forms import ModelForm, cap_text
 from vertex.forms_appraisals import _request_user
-from vertex.models import OPEN_PROMOTION_STAGES, Promotion, TrainingRecommendation
+from vertex.models import OPEN_PROMOTION_STAGES, Promotion, RecommendationType, TrainingRecommendation
 
 JUSTIFICATION_LIMIT = 1000
 NOTE_LIMIT = 500
@@ -25,29 +25,38 @@ def _employees(queryset_fn):
 
 class PromotionForm(ModelForm):
     vm_icon = "trending-up-outline"
-    vm_hint = "Put someone forward. HR validates it, leadership approves it, then HR completes it."
+    vm_hint = "Put someone forward for a promotion, a hike or both. HR validates it, leadership approves it, then HR completes it."
     vm_add_another = False
-    cols = {"employee": 12, "proposed_position": 6, "proposed_salary": 6, "justification": 12}
+    cols = {"employee": 6, "recommendation_type": 6, "proposed_position": 6, "proposed_salary": 6, "justification": 12}
 
     class Meta:
         model = Promotion
-        fields = ["employee", "proposed_position", "proposed_salary", "justification"]
+        fields = ["employee", "recommendation_type", "proposed_position", "proposed_salary", "justification"]
         widgets = {"justification": forms.Textarea(attrs={"rows": 4})}
         labels = {
-            "proposed_position": _("Proposed designation"), "proposed_salary": _("Proposed salary (optional)"),
-            "justification": _("Why this promotion?"),
+            "recommendation_type": _("Type"), "proposed_position": _("Proposed designation"),
+            "proposed_salary": _("Proposed salary"), "justification": _("Why this recommendation?"),
+        }
+        help_texts = {
+            "proposed_position": _("Needed for a promotion; leave empty for a hike on its own."),
+            "proposed_salary": _("Needed for a hike; optional for a promotion."),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["employee"].queryset = _employees(access.recommendable_employees)
         self.fields["proposed_position"].queryset = JobPosition.objects.order_by("job_position")
+        self.fields["proposed_position"].required = False
+        self.fields["recommendation_type"].required = False  # left out, it is a promotion (as before this field existed)
         cap_text(self, "justification", JUSTIFICATION_LIMIT)
+
+    def clean_recommendation_type(self):
+        return self.cleaned_data.get("recommendation_type") or RecommendationType.PROMOTION
 
     def clean_justification(self):
         value = self.cleaned_data["justification"].strip()
         if not value:
-            raise forms.ValidationError(_("Say why this person should be promoted."))
+            raise forms.ValidationError(_("Say why this person is being put forward."))
         return value
 
     def clean_proposed_salary(self):
@@ -59,6 +68,15 @@ class PromotionForm(ModelForm):
     def clean(self):
         data = super().clean()
         employee, position = data.get("employee"), data.get("proposed_position")
+        kind = data.get("recommendation_type")
+        if kind == RecommendationType.HIKE:
+            data["proposed_position"] = position = None
+            if data.get("proposed_salary") is None and "proposed_salary" not in self.errors:
+                self.add_error("proposed_salary", _("A hike needs the proposed salary."))
+        elif kind in (RecommendationType.PROMOTION, RecommendationType.BOTH) and position is None:
+            self.add_error("proposed_position", _("Choose the designation the person is promoted to."))
+        if kind == RecommendationType.BOTH and data.get("proposed_salary") is None and "proposed_salary" not in self.errors:
+            self.add_error("proposed_salary", _("A promotion with a hike needs the proposed salary."))
         if employee is not None:
             if Promotion.objects.filter(employee=employee, stage__in=OPEN_PROMOTION_STAGES).exists():
                 self.add_error("employee", _("%(name)s already has a promotion being decided.") % {"name": employee.get_full_name()})

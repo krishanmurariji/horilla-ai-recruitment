@@ -70,7 +70,7 @@ BREADCRUMB_URL_NAMES = {
     "appraisal-cycles": "Appraisal Cycles",
     "appraisals": "Appraisals",
     "goals": "Goals",
-    "promotions": "Promotions",
+    "promotions": "Promotion & Hike",
     "learning": "Learning",
     "expenses": "Expenses",
     "expense-settings": "Expense Settings",

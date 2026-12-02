@@ -485,6 +485,7 @@ def _status_indications():
         ("on_track--dot", _("On track"), js("on_track")),
         ("at_risk--dot", _("At risk"), js("at_risk")),
         ("blocked--dot", _("Blocked"), js("blocked")),
+        ("completed--dot", _("Completed"), js("completed")),
     ]
 
 
@@ -547,7 +548,7 @@ class StatusUpdatesList(HorillaListView):
             (get_field("update_date").verbose_name, "update_date"),
             (_("Project"), "get_project_code"),
             (_("Status"), "get_status_html"),
-            (get_field("hours_spent").verbose_name, "hours_spent"),
+            (_("Hours (billable / non-billable)"), "get_hours_display"),
             (get_field("work_completed").verbose_name, "work_completed"),
             (_("Blockers"), "blockers"),
         ]

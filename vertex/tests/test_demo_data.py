@@ -83,7 +83,7 @@ class DemoDataContentTests(IsolatedTestCase):
         self.assertTrue(calls.filter(follow_up_action_items__gt="").exists())
 
     def test_status_updates_have_every_status(self):
-        self.assertEqual(values(StatusUpdate.objects, "status"), {"on_track", "at_risk", "blocked"})
+        self.assertEqual(values(StatusUpdate.objects, "status"), {"on_track", "at_risk", "blocked", "completed"})
         self.assertGreater(StatusUpdate.objects.count(), 40)
 
     def test_hiring_requests_cover_every_stage(self):

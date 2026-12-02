@@ -1,0 +1,122 @@
+{% extends "index.html" %}
+{% load i18n %}
+{% block content %}
+{% include "vertex/_vx.html" %}
+<div class="oh-wrapper">
+<div class="vx-page" style="max-width:1000px">
+  <h1 class="vx-title">{% trans "Appraisal Forms" %}</h1>
+  <p class="vx-meta">{% trans "Each role has a self form and a manager form. A role without a saved form uses the built-in one." %}</p>
+
+  {% if errors %}
+  <div class="vx-card vx-card--pad" style="border-color:#f43f5e;margin-bottom:1rem">
+    <ul style="margin:0;padding-left:1.2rem">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+
+  <div class="vx-card vx-card--pad" style="margin-bottom:1rem">
+    <h2 class="vx-section-title">{% trans "How the final rating is worked out" %}</h2>
+    <form method="post" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="split">
+      <input type="hidden" name="role" value="{{ role }}">
+      <input type="hidden" name="variant" value="{{ variant }}">
+      <label for="self_weight">{% trans "Employee's own score counts" %}</label>
+      <input type="range" id="self_weight" name="self_weight" min="0" max="100" step="5" value="{{ self_share }}" {% if not can_edit %}disabled{% endif %}
+             oninput="document.getElementById('shareSelf').textContent=this.value;document.getElementById('shareMgr').textContent=100-this.value">
+      <strong><span id="shareSelf">{{ self_share }}</span>%</strong>
+      <span class="vx-muted">{% trans "manager" %} <strong id="shareMgr">{{ manager_share }}</strong>%</span>
+      {% if can_edit %}<button class="oh-btn oh-btn--secondary" type="submit">{% trans "Save split" %}</button>{% endif %}
+    </form>
+    <p class="vx-meta" style="margin-top:.5rem">{% trans "HR starts from this blend when releasing a rating and can still change it." %}</p>
+  </div>
+
+  <div class="vx-card vx-card--pad">
+    <form method="get" style="display:flex;gap:.8rem;flex-wrap:wrap;margin-bottom:1rem">
+      <select name="role" class="oh-select" onchange="this.form.submit()" style="min-width:240px">
+        {% for r in roles %}<option value="{{ r }}" {% if r == role %}selected{% endif %}>{{ r }}{% if r in saved_roles %} *{% endif %}</option>{% endfor %}
+      </select>
+      <select name="variant" class="oh-select" onchange="this.form.submit()">
+        <option value="self" {% if variant == "self" %}selected{% endif %}>{% trans "Self assessment" %}</option>
+        <option value="manager" {% if variant == "manager" %}selected{% endif %}>{% trans "Manager evaluation" %}</option>
+      </select>
+      <span class="vx-meta" style="align-self:center">{% if saved %}{% trans "Saved form" %}{% else %}{% trans "Built-in form (not saved yet)" %}{% endif %} &middot; * {% trans "has a saved form" %}</span>
+    </form>
+
+    <form method="post" id="areaForm">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save">
+      <input type="hidden" name="role" value="{{ role }}">
+      <input type="hidden" name="variant" value="{{ variant }}">
+      <label style="display:flex;gap:.5rem;align-items:center;margin-bottom:.8rem">
+        <input type="checkbox" name="weighted" id="weighted" {% if weighted %}checked{% endif %} {% if not can_edit %}disabled{% endif %}>
+        {% trans "Weighted - areas count by their weight (the weights must add up to 100%)" %}
+      </label>
+      <table class="vx-table" id="areaTable">
+        <thead><tr><th>{% trans "Area / question" %}</th><th>{% trans "Type" %}</th><th>{% trans "Weight %" %}</th><th>{% trans "N/A allowed" %}</th><th></th></tr></thead>
+        <tbody id="areaRows">
+        {% for a in areas %}
+          <tr>
+            <td><input class="oh-input w-100" name="name_{{ forloop.counter0 }}" value="{{ a.name }}" maxlength="200" {% if not can_edit %}disabled{% endif %}></td>
+            <td><select class="oh-select" name="type_{{ forloop.counter0 }}" {% if not can_edit %}disabled{% endif %}>
+              <option value="rating" {% if a.type == "rating" %}selected{% endif %}>{% trans "Rating" %}</option>
+              <option value="text" {% if a.type == "text" %}selected{% endif %}>{% trans "Written answer" %}</option></select></td>
+            <td><input class="oh-input" type="number" min="0" max="100" style="width:80px" name="weight_{{ forloop.counter0 }}" value="{{ a.weight }}" {% if not can_edit %}disabled{% endif %}></td>
+            <td><input type="checkbox" name="na_{{ forloop.counter0 }}" {% if a.allow_na %}checked{% endif %} {% if not can_edit %}disabled{% endif %}></td>
+            <td>{% if can_edit %}<button type="button" class="oh-btn oh-btn--light" onclick="this.closest('tr').remove();vxTotal()">&times;</button>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:.8rem;flex-wrap:wrap;gap:.6rem">
+        <span>{% trans "Weights total" %}: <strong id="weightTotal">0</strong>%</span>
+        {% if can_edit %}
+        <span style="display:flex;gap:.5rem">
+          <button type="button" class="oh-btn oh-btn--light" id="addArea">{% trans "Add area" %}</button>
+          <button type="submit" class="oh-btn oh-btn--secondary">{% trans "Save form" %}</button>
+        </span>
+        {% endif %}
+      </div>
+    </form>
+    {% if can_edit and saved %}
+    <form method="post" style="margin-top:.8rem" onsubmit="return confirm('{% trans "Go back to the built-in form for this role?" %}')">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="reset">
+      <input type="hidden" name="role" value="{{ role }}">
+      <input type="hidden" name="variant" value="{{ variant }}">
+      <button class="oh-btn oh-btn--light" type="submit">{% trans "Reset to the built-in form" %}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+</div>
+<script>
+  function vxTotal() {
+    var total = 0;
+    document.querySelectorAll('#areaRows tr').forEach(function (tr) {
+      var type = tr.querySelector('select').value, w = parseInt(tr.querySelector('input[type=number]').value || '0', 10);
+      if (type === 'rating' && !isNaN(w)) total += w;
+    });
+    document.getElementById('weightTotal').textContent = total;
+  }
+  document.getElementById('areaForm').addEventListener('input', vxTotal);
+  (function () {
+    var add = document.getElementById('addArea');
+    if (!add) return;
+    add.addEventListener('click', function () {
+      var body = document.getElementById('areaRows'), n = body.querySelectorAll('tr').length;
+      if (n >= {{ max_areas }}) return;
+      var idx = 0;
+      body.querySelectorAll('input[name^=name_]').forEach(function (i) { idx = Math.max(idx, parseInt(i.name.slice(5), 10) + 1); });
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td><input class="oh-input w-100" name="name_' + idx + '" maxlength="200"></td>' +
+        '<td><select class="oh-select" name="type_' + idx + '"><option value="rating">Rating</option><option value="text">Written answer</option></select></td>' +
+        '<td><input class="oh-input" type="number" min="0" max="100" style="width:80px" name="weight_' + idx + '" value="0"></td>' +
+        '<td><input type="checkbox" name="na_' + idx + '"></td>' +
+        '<td><button type="button" class="oh-btn oh-btn--light" onclick="this.closest(\'tr\').remove();vxTotal()">&times;</button></td>';
+      body.appendChild(tr);
+      vxTotal();
+    });
+  })();
+  vxTotal();
+</script>
+{% endblock %}

@@ -40,4 +40,5 @@ RULES = [
     (_("Automatic"), _("Weekdays after 16:00, no status update sent today"), _("The person, and a count to the project's managers")),
     (_("Automatic"), _("Last week of March, June, September and December, no feedback yet"), _("The reviewer of each developer and tester")),
     (_("Automatic"), _("First days of a month"), _("HR, when the draft monthly reports are ready")),
+    (_("Automatic"), _("Every evening after 18:00, a project had comments or logged hours in the last 24 hours"), _("The project manager, coordinator and business person of that project")),
 ]

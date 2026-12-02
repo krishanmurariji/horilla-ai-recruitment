@@ -8,8 +8,9 @@ from django import forms
 from django.utils.translation import gettext_lazy as _
 
 from employee.models import Employee
-from vertex import access, learning
+from vertex import access, appraisal_forms, learning
 from vertex.forms import ModelForm
+from vertex.widgets import StarRatingWidget
 from vertex.models import (
     Appraisal,
     AppraisalCycle,
@@ -64,66 +65,119 @@ class CycleForm(ModelForm):
         return data
 
 
-class SelfAppraisalForm(ModelForm):
-    verbose_name = _("Self assessment")
-    vm_icon = "person-circle-outline"
-    vm_hint = "Rate your own work this cycle and say why. Your manager sees this before they evaluate you."
+class _StageForm(ModelForm):
+    """
+    A self or manager appraisal form built from the role's form (HR's saved one, or the built-in one): a star rating
+    per rated area, a Not Applicable tick where the area allows it, a box for each written question, and one overall
+    comment. The areas answered are stored with the appraisal; the stage's score becomes its 1-5 rating.
+    """
+
+    variant = None
+    rating_field = comment_field = ""
+    comment_label = ""
+    comment_required_message = ""
     vm_add_another = False
-    cols = {"self_rating": 12, "self_comments": 12}
 
     class Meta:
         model = Appraisal
-        fields = ["self_rating", "self_comments"]
-        widgets = {"self_rating": _RATING, "self_comments": forms.Textarea(attrs={"rows": 5})}
-        labels = {"self_rating": _("Your rating (1 to 5)"), "self_comments": _("What went well, and what did not")}
+        fields = []
 
     def __init__(self, *args, **kwargs):
+        self.cols = {}
         super().__init__(*args, **kwargs)
-        self.fields["self_rating"].required = True
-        self.fields["self_comments"].required = True
+        role = appraisal_forms.role_of(self.instance.employee) if self.instance.pk else ""
+        resolved = appraisal_forms.resolve_form(role, self.variant)
+        self.areas = resolved["areas"]
+        self.weighted = resolved["weighted"]
+        saved = {a.position: a for a in self.instance.area_scores.all() if a.variant == self.variant} if self.instance.pk else {}
+        for index, area in enumerate(self.areas):
+            old = saved.get(index)
+            if area.type == appraisal_forms.RATING:
+                weight = f" ({area.weight}%)" if self.weighted and area.weight else ""
+                self.fields[f"rating_{index}"] = forms.IntegerField(
+                    label=f"{area.name}{weight}", required=False, min_value=1, max_value=5,
+                    widget=StarRatingWidget(), initial=old.rating if old else None,
+                )
+                self.cols[f"rating_{index}"] = 12 if not area.allow_na else 9
+                if area.allow_na:
+                    self.fields[f"na_{index}"] = forms.BooleanField(
+                        label=_("Not applicable"), required=False, initial=bool(old and old.not_applicable)
+                    )
+                    self.cols[f"na_{index}"] = 3
+            else:
+                self.fields[f"text_{index}"] = forms.CharField(
+                    label=area.name, required=False, max_length=2000, initial=old.text if old else "",
+                    widget=forms.Textarea(attrs={"rows": 2}),
+                )
+                self.cols[f"text_{index}"] = 12
+        self.fields["overall_comments"] = forms.CharField(
+            label=self.comment_label, required=True, max_length=4000,
+            initial=getattr(self.instance, self.comment_field, "") or "", widget=forms.Textarea(attrs={"rows": 4}),
+        )
+        self.cols["overall_comments"] = 12
 
-    def clean_self_rating(self):
-        return _clean_rating(self.cleaned_data["self_rating"])
-
-    def clean_self_comments(self):
-        value = self.cleaned_data["self_comments"].strip()
+    def clean_overall_comments(self):
+        value = self.cleaned_data["overall_comments"].strip()
         if not value:
-            raise forms.ValidationError(_("Add a few words about your work this cycle."))
+            raise forms.ValidationError(self.comment_required_message)
         return value
 
+    def clean(self):
+        data = super().clean()
+        self.answers = []
+        for index, area in enumerate(self.areas):
+            if area.type != appraisal_forms.RATING:
+                self.answers.append((None, False, (data.get(f"text_{index}") or "").strip()))
+                continue
+            na = bool(area.allow_na and data.get(f"na_{index}"))
+            rating = data.get(f"rating_{index}")
+            if not na and rating is None and f"rating_{index}" not in self.errors:
+                self.add_error(f"rating_{index}", _("Choose a rating from 1 to 5.") if not area.allow_na else _("Choose a rating, or tick Not applicable."))
+            self.answers.append((None if na else rating, na, ""))
+        return data
 
-class ManagerAppraisalForm(ModelForm):
+    def save(self, commit=True):
+        """The instance gets this stage's rating and comments; the areas are stored by ``store`` once it is saved."""
+        instance = super().save(commit=False)
+        rows = [(a, ans) for a, ans in zip(self.areas, self.answers)]
+        got = appraisal_forms.score(
+            [(ans[0], area.weight, ans[1]) for area, ans in rows if area.type == appraisal_forms.RATING], self.weighted
+        )
+        setattr(instance, self.rating_field, appraisal_forms.to_five_point(got) if got is not None else None)
+        setattr(instance, self.comment_field, self.cleaned_data["overall_comments"])
+        if commit:
+            instance.save()
+            self.store(instance)
+        return instance
+
+    def store(self, appraisal):
+        appraisal_forms.store_answers(appraisal, self.variant, self.areas, self.answers)
+
+
+class SelfAppraisalForm(_StageForm):
+    verbose_name = _("Self assessment")
+    vm_icon = "person-circle-outline"
+    vm_hint = "Rate your own work this cycle and answer the questions. Your manager sees this before they evaluate you."
+    variant = appraisal_forms.AppraisalFormVariant.SELF
+    rating_field, comment_field = "self_rating", "self_comments"
+    comment_label = _("Overall - what went well, and what did not")
+    comment_required_message = _("Add a few words about your work this cycle.")
+
+
+class ManagerAppraisalForm(_StageForm):
     verbose_name = _("Manager evaluation")
     vm_icon = "ribbon-outline"
     vm_hint = "Your evaluation. The employee sees it only after HR releases the final rating."
-    vm_add_another = False
-    cols = {"manager_rating": 12, "manager_comments": 12}
-
-    class Meta:
-        model = Appraisal
-        fields = ["manager_rating", "manager_comments"]
-        widgets = {"manager_rating": _RATING, "manager_comments": forms.Textarea(attrs={"rows": 5})}
-        labels = {"manager_rating": _("Your rating (1 to 5)"), "manager_comments": _("Evaluation")}
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["manager_rating"].required = True
-        self.fields["manager_comments"].required = True
-
-    def clean_manager_rating(self):
-        return _clean_rating(self.cleaned_data["manager_rating"])
-
-    def clean_manager_comments(self):
-        value = self.cleaned_data["manager_comments"].strip()
-        if not value:
-            raise forms.ValidationError(_("Write your evaluation."))
-        return value
+    variant = appraisal_forms.AppraisalFormVariant.MANAGER
+    rating_field, comment_field = "manager_rating", "manager_comments"
+    comment_label = _("Overall evaluation")
+    comment_required_message = _("Write your evaluation.")
 
 
 class ReleaseAppraisalForm(ModelForm):
     verbose_name = _("Release final rating")
     vm_icon = "checkmark-done-outline"
-    vm_hint = "The final rating the employee will see. It starts from the manager's rating."
+    vm_hint = "The final rating the employee will see. It starts from the employee's and manager's scores blended with the HR-set split; change it if you need to."
     vm_add_another = False
     cols = {"final_rating": 12, "final_comments": 12}
 
@@ -137,7 +191,12 @@ class ReleaseAppraisalForm(ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["final_rating"].required = True
         if self.instance.pk and self.instance.final_rating is None:
-            self.initial["final_rating"] = self.instance.manager_rating  # form.initial wins over field.initial
+            suggestion = appraisal_forms.suggested_final(self.instance) or self.instance.manager_rating
+            self.initial["final_rating"] = suggestion  # form.initial wins over field.initial
+            share = appraisal_forms.self_weight()
+            self.fields["final_rating"].help_text = _(
+                "Suggested from the employee's score (%(self)s%%) and the manager's score (%(mgr)s%%)."
+            ) % {"self": share, "mgr": 100 - share}
 
     def clean_final_rating(self):
         return _clean_rating(self.cleaned_data["final_rating"])

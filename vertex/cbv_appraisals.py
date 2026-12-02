@@ -348,6 +348,7 @@ class SelfAppraisalFormView(_AppraisalStageForm):
         appraisal.stage = AppraisalStage.SELF_SUBMITTED
         appraisal.self_submitted_at = timezone.now()
         appraisal.save()
+        form.store(appraisal)
         me = access.employee_of(self.request.user)
         if appraisal.manager_id:
             notify_employees(
@@ -373,6 +374,7 @@ class ManagerAppraisalFormView(_AppraisalStageForm):
         if appraisal.manager_id is None:
             appraisal.manager = me
         appraisal.save()
+        form.store(appraisal)
         releasers = employees_with_perm("vertex.change_appraisalrelease")
         notify_employees(
             me, list(releasers),

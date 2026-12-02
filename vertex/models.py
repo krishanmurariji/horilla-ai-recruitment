@@ -274,6 +274,11 @@ class ProjectComment(models.Model):
         "employee.Employee", null=True, on_delete=models.SET_NULL, related_name="+"
     )
     message = models.TextField()
+    # optional hours a business person logs against the project together with the comment
+    hours = models.DecimalField(
+        max_digits=4, decimal_places=1, default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(24)], verbose_name=_("Hours logged"),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -607,6 +612,7 @@ class UpdateStatus(models.TextChoices):
     ON_TRACK = "on_track", _("On track")
     AT_RISK = "at_risk", _("At risk")
     BLOCKED = "blocked", _("Blocked")
+    COMPLETED = "completed", _("Completed")
 
 
 class StatusUpdate(models.Model):
@@ -619,9 +625,18 @@ class StatusUpdate(models.Model):
     next_planned_work = models.TextField(blank=True, default="", verbose_name=_("Next planned work"))
     blockers = models.TextField(blank=True, default="")
     dependencies = models.TextField(blank=True, default="")
+    # the total of the two below, kept in step on every save (so the list and the reports keep one number to read)
     hours_spent = models.DecimalField(
         max_digits=4, decimal_places=1, default=8,
         validators=[MinValueValidator(0), MaxValueValidator(24)], verbose_name=_("Hours"),
+    )
+    billable_hours = models.DecimalField(
+        max_digits=4, decimal_places=1, default=8,
+        validators=[MinValueValidator(0), MaxValueValidator(24)], verbose_name=_("Billable hours"),
+    )
+    non_billable_hours = models.DecimalField(
+        max_digits=4, decimal_places=1, default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(24)], verbose_name=_("Non-billable hours"),
     )
     status = models.CharField(
         max_length=10, choices=UpdateStatus.choices, default=UpdateStatus.ON_TRACK
@@ -644,10 +659,20 @@ class StatusUpdate(models.Model):
     def __str__(self):
         return f"{self.employee} - {self.project.code} - {self.update_date}"
 
+    def save(self, *args, **kwargs):
+        self.hours_spent = (self.billable_hours or 0) + (self.non_billable_hours or 0)
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and {"billable_hours", "non_billable_hours"} & set(update_fields):
+            kwargs["update_fields"] = {*update_fields, "hours_spent"}
+        super().save(*args, **kwargs)
+
+    def get_hours_display(self):
+        return f"{self.hours_spent}h ({self.billable_hours}b / {self.non_billable_hours}nb)"
+
     def get_status_html(self):
         from django.utils.html import format_html
 
-        colour = {"on_track": "#16a34a", "at_risk": "#f59e0b", "blocked": "#dc2626"}.get(
+        colour = {"on_track": "#16a34a", "at_risk": "#f59e0b", "blocked": "#dc2626", "completed": "#0ea5e9"}.get(
             self.status, "#6b7280"
         )
         return format_html(
@@ -1322,6 +1347,85 @@ class AppraisalRelease(Appraisal):
         verbose_name_plural = _("Appraisal release")
 
 
+# ---------------------------------------------------------------------------
+# Appraisal forms: HR keeps a self and a manager form for each role; every submitted appraisal keeps a snapshot of
+# the areas that were rated, so editing a form later never changes a past appraisal.
+#
+# * view_appraisalformtemplate / add_ / change_ / delete_   HR's "Appraisal Forms" page
+# ---------------------------------------------------------------------------
+
+
+class AppraisalFormVariant(models.TextChoices):
+    SELF = "self", _("Self")
+    MANAGER = "manager", _("Manager")
+
+
+class AppraisalAreaType(models.TextChoices):
+    RATING = "rating", _("Rating (1-5 stars)")
+    TEXT = "text", _("Written answer")
+
+
+class AppraisalFormTemplate(models.Model):
+    """HR's form for one role and one stage (self or manager)."""
+
+    role = models.CharField(max_length=150)
+    variant = models.CharField(max_length=10, choices=AppraisalFormVariant.choices)
+    weighted = models.BooleanField(default=False, help_text=_("Areas count by their weight instead of equally."))
+    is_active = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = _("Appraisal form")
+        verbose_name_plural = _("Appraisal forms")
+        ordering = ["role", "variant"]
+        constraints = [models.UniqueConstraint(fields=["role", "variant"], name="vertex_one_form_per_role_stage")]
+
+    def __str__(self):
+        return f"{self.role} - {self.get_variant_display()}"
+
+
+class AppraisalFormArea(models.Model):
+    """One rated area (or written question) of a form."""
+
+    template = models.ForeignKey(AppraisalFormTemplate, on_delete=models.CASCADE, related_name="areas")
+    name = models.CharField(max_length=200)
+    area_type = models.CharField(max_length=10, choices=AppraisalAreaType.choices, default=AppraisalAreaType.RATING)
+    weight = models.PositiveSmallIntegerField(default=0)
+    allow_na = models.BooleanField(default=False, help_text=_("The rater may mark this area Not Applicable."))
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        verbose_name = _("Appraisal form area")
+        verbose_name_plural = _("Appraisal form areas")
+        ordering = ["position", "id"]
+
+    def __str__(self):
+        return self.name
+
+
+class AppraisalAreaScore(models.Model):
+    """What was answered for one area of one appraisal (a copy of the area, so later form edits do not change it)."""
+
+    appraisal = models.ForeignKey(Appraisal, on_delete=models.CASCADE, related_name="area_scores")
+    variant = models.CharField(max_length=10, choices=AppraisalFormVariant.choices)
+    name = models.CharField(max_length=200)
+    area_type = models.CharField(max_length=10, choices=AppraisalAreaType.choices)
+    weight = models.PositiveSmallIntegerField(default=0)
+    allow_na = models.BooleanField(default=False)
+    position = models.PositiveSmallIntegerField(default=0)
+    rating = models.PositiveSmallIntegerField(null=True, blank=True, validators=RATING_VALIDATORS)
+    not_applicable = models.BooleanField(default=False)
+    text = models.TextField(blank=True, default="")
+
+    class Meta:
+        verbose_name = _("Appraisal area score")
+        verbose_name_plural = _("Appraisal area scores")
+        ordering = ["variant", "position", "id"]
+
+    def __str__(self):
+        return f"{self.appraisal_id} {self.variant} {self.name}"
+
+
 class GoalStatus(models.TextChoices):
     NOT_STARTED = "not_started", _("Not started")
     IN_PROGRESS = "in_progress", _("In progress")
@@ -1429,6 +1533,12 @@ OPEN_PROMOTION_STAGES = (
 )
 
 
+class RecommendationType(models.TextChoices):
+    PROMOTION = "promotion", _("Promotion")
+    HIKE = "hike", _("Hike")
+    BOTH = "both", _("Promotion and hike")
+
+
 class Promotion(models.Model):
     """A promotion moving Manager -> HR -> Leadership -> HR completes it (or anyone with the right rejects it)."""
 
@@ -1438,9 +1548,14 @@ class Promotion(models.Model):
     recommended_by = models.ForeignKey(
         "employee.Employee", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
+    recommendation_type = models.CharField(
+        max_length=10, choices=RecommendationType.choices, default=RecommendationType.PROMOTION, verbose_name=_("Type")
+    )
     current_designation = models.CharField(max_length=100, blank=True, default="")
+    # empty for a hike on its own (the designation stays as it is)
     proposed_position = models.ForeignKey(
-        "base.JobPosition", on_delete=models.PROTECT, related_name="+", verbose_name=_("Proposed designation")
+        "base.JobPosition", on_delete=models.PROTECT, related_name="+", verbose_name=_("Proposed designation"),
+        null=True, blank=True,
     )
     current_salary = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     proposed_salary = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
@@ -1463,7 +1578,11 @@ class Promotion(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.employee} -> {self.proposed_position}"
+        return f"{self.employee} -> {self.proposed_position or self.get_recommendation_type_display()}"
+
+    @property
+    def changes_designation(self):
+        return self.recommendation_type in (RecommendationType.PROMOTION, RecommendationType.BOTH) and self.proposed_position_id
 
     @property
     def is_open(self):
@@ -1481,7 +1600,13 @@ class Promotion(models.Model):
         return _person(self.recommended_by)
 
     def get_designation_display(self):
+        if self.proposed_position_id is None:
+            return conditional_escape(f"{self.current_designation or '-'} ({_('salary revision')})")
         return conditional_escape(f"{self.current_designation or '-'} -> {self.proposed_position.job_position}")
+
+    def get_type_html(self):
+        colour = {"promotion": "#3b82f6", "hike": "#16a34a", "both": "#8b5cf6"}.get(self.recommendation_type, "#6b7280")
+        return _colour_html(colour, self.get_recommendation_type_display())
 
     def get_stage_html(self):
         colour = {

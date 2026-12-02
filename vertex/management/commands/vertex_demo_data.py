@@ -286,17 +286,18 @@ class Command(BaseCommand):
                 is_video_link=video, video_url=f"https://example.com/recordings/{code.lower()}-demo" if video else "",
                 uploaded_by=p("vx.pm"),
             )
-        for code, who, text in (
-            ("MBP", "vx.pm", "Sprint 14 closed on time. Statements module is in UAT with the bank team."),
-            ("MBP", "vx.lead", "Security review is scheduled for next Tuesday; pen-test report expected in 5 working days."),
-            ("MBP", "vx.biz", "Meridian asked for an extra 'download as CSV' on statements. Added to the backlog."),
-            ("HLT", "vx.pm", "GPS vendor confirmed the webhook fix lands next sprint. Tracking this as the main risk."),
-            ("HLT", "vx.biz", "Helios operations asked for a weekly dashboard of delayed shipments."),
-            ("NXT", "vx.pm", "Scope change accepted by the client; plan re-baselined. Expect two weeks of slip."),
-            ("NXT", "vx.neha", "Client confirmed the OCR sample set will arrive on Monday."),
-            ("QTR", "vx.lead", "On hold until the client audit completes. No work booked."),
+        for code, who, text, hours in (
+            ("MBP", "vx.pm", "Sprint 14 closed on time. Statements module is in UAT with the bank team.", 0),
+            ("MBP", "vx.lead", "Security review is scheduled for next Tuesday; pen-test report expected in 5 working days.", 0),
+            ("MBP", "vx.biz", "Meridian asked for an extra 'download as CSV' on statements. Added to the backlog.", 2),
+            ("MBP", "vx.rohan", "Client UAT call today: walked the bank team through statements and alerts.", 1.5),
+            ("HLT", "vx.pm", "GPS vendor confirmed the webhook fix lands next sprint. Tracking this as the main risk.", 0),
+            ("HLT", "vx.biz", "Helios operations asked for a weekly dashboard of delayed shipments.", 1),
+            ("NXT", "vx.pm", "Scope change accepted by the client; plan re-baselined. Expect two weeks of slip.", 0),
+            ("NXT", "vx.neha", "Client confirmed the OCR sample set will arrive on Monday.", 0.5),
+            ("QTR", "vx.lead", "On hold until the client audit completes. No work booked.", 0),
         ):
-            ProjectComment.objects.create(project=pr[code], author=p(who), message=text)
+            ProjectComment.objects.create(project=pr[code], author=p(who), message=text, hours=Decimal(str(hours)))
         calls = [
             ("MBP", "Phase 2 sprint review with Meridian", "customer", 2, 15, 45, "Demo of statements and alerts; UAT feedback.", "vx.pm", ""),
             ("MBP", "Security review preparation", "internal", 5, 11, 30, "Pen-test scope, fixes and sign-off plan.", "vx.lead", ""),
@@ -336,7 +337,7 @@ class Command(BaseCommand):
             ("HLT", ["vx.arjun", "vx.ananya", "vx.ishita", "vx.kabir"]),
             ("NXT", ["vx.yash", "vx.kabir"]),
         ]
-        statuses = ["on_track", "on_track", "on_track", "at_risk", "on_track", "blocked", "on_track", "on_track"]
+        statuses = ["on_track", "on_track", "completed", "at_risk", "on_track", "blocked", "on_track", "completed"]
         blockers = {
             "at_risk": "Waiting on the bank's SMS gateway sandbox credentials.",
             "blocked": "GPS vendor webhook drops events under load; fix expected next sprint.",
@@ -351,7 +352,8 @@ class Command(BaseCommand):
                         project=pr[code], employee=p(username), update_date=d(-offset - (index % 2)),
                         work_completed=done[(index + offset) % len(done)],
                         next_planned_work="Continue with the next backlog items and prepare the demo.",
-                        blockers=blockers.get(status, ""), status=status, hours_spent=Decimal(str(6 + (n % 4) * 0.5)),
+                        blockers=blockers.get(status, ""), status=status,
+                        billable_hours=Decimal(str(5 + (n % 4) * 0.5)), non_billable_hours=Decimal(str(1 + (n % 3) * 0.5)),
                         client_shareable_summary="Work is progressing; details were shared in the weekly call." if n % 3 == 0 else "",
                         internal_note="Pairing with QA on edge cases." if n % 4 == 0 else "",
                     )
@@ -364,7 +366,8 @@ class Command(BaseCommand):
                     StatusUpdate.objects.create(
                         project=pr[code], employee=p(username), update_date=prev_start + timedelta(days=10 + step * (span // 8) + index),
                         work_completed=done[(index + step) % len(done)], next_planned_work="Next sprint items.",
-                        status="on_track" if (index + step) % 5 else "at_risk", hours_spent=Decimal("7.5"),
+                        status="on_track" if (index + step) % 5 else "at_risk",
+                        billable_hours=Decimal("6.5"), non_billable_hours=Decimal("1.0"),
                     )
 
     # ----------------------------------------------------------------- hiring

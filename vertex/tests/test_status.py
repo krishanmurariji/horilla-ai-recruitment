@@ -40,7 +40,7 @@ class StatusSubmitTests(VertexTestBase):
     def data(self, **extra):
         data = {
             "project": self.mine.pk, "update_date": timezone.localdate().isoformat(),
-            "hours_spent": "7.5", "status": "on_track", "work_completed": "Built the thing",
+            "billable_hours": "6.5", "non_billable_hours": "1", "status": "on_track", "work_completed": "Built the thing",
             "client_shareable_summary": "Progress is good",
         }
         data.update(extra)
@@ -60,6 +60,7 @@ class StatusSubmitTests(VertexTestBase):
         self.submit()
         update = StatusUpdate.objects.get()
         self.assertEqual((update.employee, update.project, str(update.hours_spent)), (self.dev, self.mine, "7.5"))
+        self.assertEqual((str(update.billable_hours), str(update.non_billable_hours)), ("6.5", "1.0"))
 
     def test_only_projects_the_person_is_on(self):
         self.submit(project=self.other.pk)
@@ -82,8 +83,10 @@ class StatusSubmitTests(VertexTestBase):
         tomorrow = (timezone.localdate() + timedelta(days=1)).isoformat()
         for bad in (
             {"update_date": tomorrow},
-            {"hours_spent": "25"},
-            {"hours_spent": "-1"},
+            {"billable_hours": "25"},
+            {"billable_hours": "-1"},
+            {"non_billable_hours": "-1"},
+            {"billable_hours": "20", "non_billable_hours": "5"},  # 25 hours in one day
             {"work_completed": "   "},
             {"status": "great"},
         ):

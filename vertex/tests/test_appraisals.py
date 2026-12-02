@@ -27,8 +27,13 @@ from vertex.models import (
 from vertex.tests.test_projects import HX, VertexTestBase, grant, make_employee
 
 DENIED = "You Dont Have Permission"
-SELF = {"self_rating": "4", "self_comments": "Shipped the billing module."}
-MANAGER = {"manager_rating": "3.5", "manager_comments": "Good delivery, needs more tests."}
+# an employee with no designation gets the generic forms: 4 rated areas to rate themselves on, 8 for the manager
+SELF = {**{f"rating_{i}": "4" for i in range(4)}, "overall_comments": "Shipped the billing module."}
+MANAGER = {
+    **{f"rating_{i}": ("4" if i % 2 == 0 else "3") for i in range(8)},  # averages 3.5
+    "overall_comments": "Good delivery, needs more tests.",
+}
+REVISED = {**{f"rating_{i}": ("5" if i % 2 == 0 else "4") for i in range(8)}, "overall_comments": "Revised."}  # 4.5
 
 
 def report_to(employee, manager):
@@ -191,14 +196,15 @@ class AppraisalFlowTests(AppraisalBase):
         self.assertContains(self.login(self.other).get(self.appraisal.get_self_url(), **HX), DENIED)
         self.assertContains(self.login(self.manager).get(self.appraisal.get_self_url(), **HX), DENIED)
         self.login(self.dev).post(self.appraisal.get_self_url(), SELF, **HX)
-        self.login(self.dev).post(self.appraisal.get_self_url(), {"self_rating": "1", "self_comments": "again"}, **HX)
+        self.login(self.dev).post(self.appraisal.get_self_url(), {**{f"rating_{i}": "1" for i in range(4)}, "overall_comments": "again"}, **HX)
         self.assertEqual(self.refresh().self_rating, Decimal("4.0"))
 
-    def test_rating_must_be_between_1_and_5_in_half_steps(self):
+    def test_every_rating_must_be_between_1_and_5(self):
         for bad in ("0", "6", "4.3", ""):
-            self.login(self.dev).post(self.appraisal.get_self_url(), {"self_rating": bad, "self_comments": "x"}, **HX)
+            data = {**SELF, "rating_2": bad}
+            self.login(self.dev).post(self.appraisal.get_self_url(), data, **HX)
             self.assertEqual(self.refresh().stage, AppraisalStage.SELF_PENDING, bad)
-        self.login(self.dev).post(self.appraisal.get_self_url(), {"self_rating": "4", "self_comments": "  "}, **HX)
+        self.login(self.dev).post(self.appraisal.get_self_url(), {**SELF, "overall_comments": "  "}, **HX)
         self.assertEqual(self.refresh().stage, AppraisalStage.SELF_PENDING)
 
     def test_no_self_assessment_in_a_closed_cycle(self):
@@ -240,7 +246,7 @@ class AppraisalFlowTests(AppraisalBase):
         self.submit_self()
         client = self.login(self.manager)
         client.post(self.appraisal.get_manager_url(), MANAGER, **HX)
-        client.post(self.appraisal.get_manager_url(), {"manager_rating": "4.5", "manager_comments": "Revised."}, **HX)
+        client.post(self.appraisal.get_manager_url(), REVISED, **HX)
         self.assertEqual(self.refresh().manager_rating, Decimal("4.5"))
         self.login(self.hr).post(self.appraisal.get_release_url(), {"final_rating": "4"}, **HX)
         self.assertContains(client.get(self.appraisal.get_manager_url(), **HX), DENIED)
@@ -287,19 +293,19 @@ class AppraisalFlowTests(AppraisalBase):
     def test_employee_does_not_see_the_manager_side_until_release(self):
         self.evaluated()
         page = self.login(self.dev).get(self.appraisal.get_absolute_url())
-        self.assertContains(page, SELF["self_comments"])
-        self.assertNotContains(page, MANAGER["manager_comments"])
+        self.assertContains(page, SELF["overall_comments"])
+        self.assertNotContains(page, MANAGER["overall_comments"])
         self.assertNotContains(page, "3.5 / 5")
         self.login(self.hr).post(self.appraisal.get_release_url(), {"final_rating": "4"}, **HX)
         page = self.login(self.dev).get(self.appraisal.get_absolute_url())
-        self.assertContains(page, MANAGER["manager_comments"])
+        self.assertContains(page, MANAGER["overall_comments"])
         self.assertContains(page, "4.0")
 
     def test_manager_and_hr_see_both_sides(self):
         self.evaluated()
         for who in (self.manager, self.hr, self.boss):
             page = self.login(who).get(self.appraisal.get_absolute_url())
-            self.assertContains(page, MANAGER["manager_comments"], msg_prefix=who.employee_first_name)
+            self.assertContains(page, MANAGER["overall_comments"], msg_prefix=who.employee_first_name)
 
     def test_row_actions_follow_the_stage_and_the_person(self):
         listing = lambda who: self.login(who).get(reverse("vertex-appraisal-list"), **HX).content.decode()

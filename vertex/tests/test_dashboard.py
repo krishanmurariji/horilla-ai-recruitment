@@ -272,9 +272,10 @@ class PayrollExportTests(DashboardBase):
         self.assertEqual(len(rows), 3)
         by_name = {row[1]: row for row in rows[1:]}
         dev_row = by_name[self.dev.get_full_name()]
-        self.assertEqual(dev_row[2], "Senior Developer")
-        self.assertEqual(dev_row[5], "12.5")
-        self.assertEqual(by_name[self.ann.get_full_name()][5], "")
+        self.assertEqual(dev_row[2], "Promotion")  # the new Type column
+        self.assertEqual(dev_row[3], "Senior Developer")
+        self.assertEqual(dev_row[6], "12.5")
+        self.assertEqual(by_name[self.ann.get_full_name()][6], "")
 
     def test_increment_percent_rounding_and_empty_cases(self):
         self.assertEqual(analytics.increment_percent(Decimal("30000"), Decimal("33333")), Decimal("11.1"))

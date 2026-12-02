@@ -34,7 +34,7 @@ def _log(promotion, actor, from_stage, to_stage, note):
 
 
 def _locked(promotion_id, expected):
-    promotion = Promotion.objects.select_for_update().select_related("employee", "proposed_position").get(pk=promotion_id)
+    promotion = Promotion.objects.select_for_update(of=("self",)).select_related("employee", "proposed_position").get(pk=promotion_id)
     if promotion.stage not in expected:
         raise PromotionError(
             _t("This promotion is now '%(stage)s', so that step is no longer possible.")
@@ -107,22 +107,23 @@ def approve(promotion_id, actor, note=""):
 def complete(promotion_id, actor, note=""):
     """Apply the new designation to the employee and tell them (the first time they hear of it)."""
     promotion = _locked(promotion_id, [PromotionStage.APPROVED])
-    work = getattr(promotion.employee, "employee_work_info", None)
-    if work is None:
-        raise PromotionError(_t("This employee has no work information yet, so the designation cannot be changed."))
-    work.job_position_id = promotion.proposed_position
-    work.save()
+    if promotion.changes_designation:
+        work = getattr(promotion.employee, "employee_work_info", None)
+        if work is None:
+            raise PromotionError(_t("This employee has no work information yet, so the designation cannot be changed."))
+        work.job_position_id = promotion.proposed_position
+        work.save()
     promotion.stage = PromotionStage.COMPLETED
     promotion.completed_at = timezone.now()
     if (note or "").strip():
         promotion.decision_note = note.strip()
     promotion.save(update_fields=["stage", "completed_at", "decision_note"])
     _log(promotion, actor, PromotionStage.APPROVED, PromotionStage.COMPLETED, note)
-    notify_employees(
-        actor, [promotion.employee],
-        _t("Congratulations! You are now %(position)s.") % {"position": promotion.proposed_position.job_position},
-        reverse("vertex-my-performance"), icon="trending-up-outline",
-    )
+    if promotion.changes_designation:
+        told = _t("Congratulations! You are now %(position)s.") % {"position": promotion.proposed_position.job_position}
+    else:
+        told = _t("Congratulations! Your salary revision has been approved.")
+    notify_employees(actor, [promotion.employee], told, reverse("vertex-my-performance"), icon="trending-up-outline")
     notify_employees(
         actor, [promotion.recommended_by],
         _t("The promotion of %(name)s is completed.") % {"name": promotion.employee.get_full_name()},

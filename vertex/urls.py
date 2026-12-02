@@ -117,6 +117,7 @@ urlpatterns = [
     path("improvement-plans/new/", cbv_performance.PipFormView.as_view(), name="vertex-pip-new"),
     path("improvement-plans/<int:pk>/edit/", cbv_performance.PipFormView.as_view(), name="vertex-pip-edit"),
     # appraisal cycles
+    path("appraisal-forms/", views_appraisals.appraisal_forms_page, name="vertex-appraisal-forms"),
     path("appraisal-cycles/", cbv_appraisals.CyclesView.as_view(), name="vertex-cycles"),
     path("appraisal-cycles/nav/", cbv_appraisals.CyclesNavView.as_view(), name="vertex-cycle-nav"),
     path("appraisal-cycles/list/", cbv_appraisals.CyclesList.as_view(), name="vertex-cycle-list"),
