@@ -13,7 +13,7 @@ IMG_SRC = "images/ui/grid.svg"
 
 SUBMENUS = [
     {
-        "menu": _("Overview"),
+        "menu": _("Dashboard"),
         "redirect": reverse("vertex-overview"),
         "accessibility": "vertex.sidebar.overview_accessibility",
     },

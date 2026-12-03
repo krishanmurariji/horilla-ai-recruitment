@@ -88,17 +88,6 @@ class OverviewTests(DashboardBase):
         denied = self.login(self.nobody).get(reverse("vertex-overview"), **HX)
         self.assertContains(denied, DENIED)
 
-    def test_cards_follow_the_modules_the_person_can_open(self):
-        self.goal(self.dev, 40)
-        self.goal(self.dev, 80)
-        self.goal(self.dev, 10, status=GoalStatus.CANCELLED)
-        self.appraise(self.dev, Decimal("4.0"), stage=AppraisalStage.SELF_PENDING)
-        labels = [str(c["label"]) for c in dashboard.my_cards(self.dev.employee_user_id)]
-        self.assertEqual(labels, ["My goals", "My appraisal"])
-        goals = dashboard.my_cards(self.dev.employee_user_id)[0]
-        self.assertEqual(goals["value"], "60%")  # cancelled goals are ignored
-        self.assertEqual(dashboard.my_cards(self.ann.employee_user_id), [])
-
     def test_project_health_counts_only_projects_the_person_can_open(self):
         mine = make_project("DASH1", health="red")
         make_project("DASH2", health="green")
@@ -135,7 +124,7 @@ class OverviewTests(DashboardBase):
         for employee in (self.hr, self.dev, self.ann, self.boss):
             page = self.login(employee).get(reverse("vertex-overview"))
             self.assertEqual(page.status_code, 200, employee)
-            self.assertContains(page, "Overview")
+            self.assertContains(page, "Dashboard")
 
     def test_the_numbers_on_the_overview_are_not_links(self):
         # the cards, the "waiting on you" rows and the upcoming calls are for reading, not for clicking through
@@ -151,7 +140,7 @@ class OverviewTests(DashboardBase):
             project=project, title="Sync", scheduled_at=timezone.now() + timedelta(days=1), duration_minutes=30
         )
         page = self.login(self.dev).get(reverse("vertex-overview"))
-        self.assertContains(page, "My goals")
+        self.assertNotContains(page, "My numbers")
         self.assertContains(page, "Self assessments to complete")
         self.assertContains(page, "Sync")
         for linked in ('<a class="vx-card vx-stat', '<a class="vx-item"'):

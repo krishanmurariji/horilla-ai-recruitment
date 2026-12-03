@@ -10,13 +10,13 @@
   .vx-stat--alert { border-left-color: var(--vx-bad); }
   .vx-stat--small b { font-size: 1.05rem; line-height: 1.5; margin-top: .45rem; }
   .vx-stat small { color: var(--vx-muted); font-size: .74rem; }
-  .vx-tile { display: flex; justify-content: space-between; align-items: center; gap: .8rem; }
-  .vx-tile__icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 1.25rem; flex-shrink: 0; background: var(--vx-primary-soft); color: var(--vx-primary-ink); }
-  .vx-tone--info { border-left-color: var(--vx-info) !important; } .vx-tone--info .vx-tile__icon { background: #e8f0fe; color: var(--vx-info); }
+  .vx-stat__row { display: flex; justify-content: space-between; align-items: center; gap: .8rem; }
+  .vx-stat__icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 1.25rem; flex-shrink: 0; background: var(--vx-primary-soft); color: var(--vx-primary-ink); }
+  .vx-tone--info { border-left-color: var(--vx-info) !important; } .vx-tone--info .vx-stat__icon { background: #e8f0fe; color: var(--vx-info); }
   .vx-tone--brand { border-left-color: var(--vx-primary) !important; }
-  .vx-tone--warn { border-left-color: var(--vx-warn) !important; } .vx-tone--warn .vx-tile__icon { background: #fef3c7; color: var(--vx-warn); }
-  .vx-tone--danger { border-left-color: var(--vx-bad) !important; } .vx-tone--danger .vx-tile__icon { background: #fee2e2; color: var(--vx-bad); }
-  .vx-tone--good { border-left-color: var(--vx-ok) !important; } .vx-tone--good .vx-tile__icon { background: #dcfce7; color: var(--vx-ok); }
+  .vx-tone--warn { border-left-color: var(--vx-warn) !important; } .vx-tone--warn .vx-stat__icon { background: #fef3c7; color: var(--vx-warn); }
+  .vx-tone--danger { border-left-color: var(--vx-bad) !important; } .vx-tone--danger .vx-stat__icon { background: #fee2e2; color: var(--vx-bad); }
+  .vx-tone--good { border-left-color: var(--vx-ok) !important; } .vx-tone--good .vx-stat__icon { background: #dcfce7; color: var(--vx-ok); }
   .vx-count-pill { background: var(--vx-primary-soft); color: var(--vx-primary-ink); border-radius: 999px; font-weight: 700; font-size: .8rem; padding: .1rem .65rem; }
   .vx-split { display: flex; flex-direction: column; gap: .55rem; }
   .vx-split__row { display: flex; align-items: center; gap: .6rem; font-size: .82rem; }
@@ -58,7 +58,7 @@
 <div class="vx-page">
   <div class="vx-header">
     <div>
-      <h1 class="vx-h1">{% trans "Overview" %}</h1>
+      <h1 class="vx-h1">{% trans "Dashboard" %}</h1>
       <p class="vx-sub">{% trans "Here's what's happening across your workspace today." %}</p>
     </div>
     {% if can_analytics %}<a class="oh-btn oh-btn--light" href="{% url 'vertex-analytics' %}"><ion-icon name="stats-chart-outline" class="me-1"></ion-icon>{% trans "Talent analytics" %}</a>{% endif %}
@@ -68,13 +68,13 @@
   <div class="vx-stats">
     {% for stat in stats %}
       <div class="vx-card vx-stat vx-tone--{{ stat.tone }}">
-        <div class="vx-tile">
+        <div class="vx-stat__row">
           <div>
             <span class="vx-label">{{ stat.label }}</span>
             <b>{{ stat.value }}</b>
             {% if stat.hint %}<small>{{ stat.hint }}</small>{% endif %}
           </div>
-          <span class="vx-tile__icon"><ion-icon name="{{ stat.icon }}"></ion-icon></span>
+          <span class="vx-stat__icon"><ion-icon name="{{ stat.icon }}"></ion-icon></span>
         </div>
       </div>
     {% endfor %}
@@ -153,19 +153,6 @@
     </div>
     {% endif %}
   </div>
-
-  {% if cards %}
-  <h2 class="vx-section-title vx-me__title">{% trans "My numbers" %}</h2>
-  <div class="vx-stats">
-    {% for card in cards %}
-      <div class="vx-card vx-stat{% if card.alert %} vx-stat--alert{% endif %}{% if card.small %} vx-stat--small{% endif %}">
-        <span class="vx-label"><ion-icon name="{{ card.icon }}" style="vertical-align:-2px"></ion-icon> {{ card.label }}</span>
-        <b>{{ card.value }}</b>
-        {% if card.hint %}<small>{{ card.hint }}</small>{% endif %}
-      </div>
-    {% endfor %}
-  </div>
-  {% endif %}
 
   <details class="vx-card vx-card--pad" style="margin-top:1rem">
     <summary>{% trans "Which Vertex events send you a notification" %}</summary>

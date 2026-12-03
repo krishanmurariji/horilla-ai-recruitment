@@ -413,8 +413,7 @@ class DashboardParityTests(VertexTestBase):
         self.assertContains(page, "Nothing pending")
         self.assertContains(self.login(self.pm).get(reverse("vertex-overview")), "Missing status updates")
 
-    def test_the_personal_numbers_stay_below_the_dashboard(self):
+    def test_the_personal_numbers_block_is_gone(self):
         grant(self.dev, "view_goal")
         page = self.login(self.dev).get(reverse("vertex-overview"))
-        self.assertContains(page, "My numbers")
-        self.assertContains(page, "My goals")
+        self.assertNotContains(page, "My numbers")

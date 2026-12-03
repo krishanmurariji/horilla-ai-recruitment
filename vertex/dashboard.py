@@ -9,7 +9,6 @@ lists use, so the dashboard never shows more than the person could open.
 from collections import Counter
 from datetime import timedelta
 
-from django.db.models import Avg
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -19,7 +18,6 @@ from vertex.models import (
     AppraisalStage,
     Feedback,
     FeedbackStatus,
-    GoalStatus,
     PipStatus,
     ProjectHealth,
     ProjectMember,
@@ -31,7 +29,6 @@ from vertex.models import (
     ReviewRequest,
     ReviewRequestStatus,
     StatusUpdate,
-    TrainingStatus,
 )
 
 UPCOMING_CALLS = 5
@@ -47,74 +44,6 @@ HEALTH_ORDER = {ProjectHealth.RED: 0, ProjectHealth.AMBER: 1, ProjectHealth.GREE
 
 def _has_any(user, *codenames):
     return any(user.has_perm(f"vertex.{code}") for code in codenames)
-
-
-def my_cards(user):
-    """The person's own numbers; a card appears only when its module is open to them."""
-    me = access.employee_of(user)
-    cards = []
-    if me is None:
-        return cards
-
-    if user.has_perm("vertex.view_goal"):
-        goals = me.vertex_goals.exclude(status=GoalStatus.CANCELLED)
-        average = goals.aggregate(value=Avg("progress"))["value"]
-        cards.append(
-            {
-                "label": _("My goals"),
-                "value": f"{round(average)}%" if average is not None else "-",
-                "hint": _("%(count)s goal(s)") % {"count": goals.count()},
-                "url": reverse("vertex-goals"),
-                "icon": "flag-outline",
-            }
-        )
-    if user.has_perm("vertex.view_appraisal"):
-        latest = me.vertex_appraisals.select_related("cycle").order_by("-cycle__start_date", "-pk").first()
-        stage = AppraisalStage(latest.stage).label if latest else _("No appraisal yet")
-        cards.append(
-            {
-                "label": _("My appraisal"),
-                "value": stage,
-                "hint": latest.cycle.name if latest else "",
-                "url": reverse("vertex-appraisals"),
-                "icon": "ribbon-outline",
-                "small": True,
-            }
-        )
-    if user.has_perm("vertex.view_myperformance"):
-        published = access.my_published_feedback(user).count()
-        cards.append(
-            {
-                "label": _("My feedback"),
-                "value": published,
-                "hint": _("published"),
-                "url": reverse("vertex-my-performance"),
-                "icon": "chatbubbles-outline",
-            }
-        )
-        active_plans = access.my_pips(user).filter(status__in=(PipStatus.OPEN, PipStatus.IN_PROGRESS)).count()
-        cards.append(
-            {
-                "label": _("My improvement plans"),
-                "value": active_plans,
-                "hint": _("active"),
-                "url": reverse("vertex-my-performance"),
-                "icon": "trending-up-outline",
-                "alert": bool(active_plans),
-            }
-        )
-    if user.has_perm("vertex.view_trainingrecommendation"):
-        open_training = access.my_training(user).exclude(status=TrainingStatus.COMPLETED).count()
-        cards.append(
-            {
-                "label": _("My training"),
-                "value": open_training,
-                "hint": _("open"),
-                "url": reverse("vertex-training"),
-                "icon": "school-outline",
-            }
-        )
-    return cards
 
 
 def pending_actions(user):
@@ -355,7 +284,7 @@ def recent_activity(user):
 
 
 def dashboard_for(user):
-    """Everything the Overview shows; each block appears only when the person may see it."""
+    """Everything the Dashboard shows; each block appears only when the person may see it."""
     can_projects = user.has_perm("vertex.view_project")
     kind = audience(user)
     projects = list(access.visible_projects(user)) if can_projects else []
@@ -372,7 +301,6 @@ def dashboard_for(user):
         "upcoming": upcoming_items(user) if can_projects else [],
         "activity": recent_activity(user) if kind in ACTIVITY_AUDIENCES else None,
         # our own personal numbers, kept below the Vertex dashboard
-        "cards": my_cards(user),
         "pending": pending_actions(user),
         "health": project_health(user) if can_projects else None,
         "calls": calls,

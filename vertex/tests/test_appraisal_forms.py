@@ -247,6 +247,29 @@ class FormsPageTests(AppraisalBase):
         self.assertEqual(list(template.areas.values_list("name", "area_type", "weight", "allow_na")),
                          [("Craft", "rating", 60, False), ("Care", "rating", 40, True), ("Notes", "text", 0, False)])
 
+    def test_a_nul_character_in_a_role_or_area_name_never_crashes_the_page(self):
+        nul = chr(0)
+        client = self.login(self.hr)
+        url = reverse(self.URL)
+        for params in ({"role": "QA" + nul + "Engineer"}, {"variant": "x" + nul}):
+            self.assertLess(client.get(url, params).status_code, 500)
+        data = self.rows(("Cra" + nul + "ft", "rating", 100, False))
+        data["role"] = "Ro" + nul + "le"
+        self.assertLess(client.post(url, data).status_code, 500)
+        self.assertTrue(AppraisalFormTemplate.objects.filter(role="Role").exists())  # saved without the NUL
+        self.assertLess(client.post(url, {"action": "reset", "role": "A" + nul}).status_code, 500)
+        self.assertLess(client.post(url, {"action": "split", "self_weight": "5" + nul}).status_code, 500)
+
+    def test_a_role_with_special_characters_is_redirected_back_safely(self):
+        response = self.save_as_role("R&D #1")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("role=R%26D+%231", response["Location"])
+
+    def save_as_role(self, role):
+        data = self.rows(("Craft", "rating", 100, False))
+        data["role"] = role
+        return self.login(self.hr).post(reverse(self.URL), data)
+
     def test_a_weighted_form_must_add_up_to_100(self):
         response = self.save([("A", "rating", 60, False), ("B", "rating", 30, False)], weighted=True)
         self.assertContains(response, "must add up to 100")

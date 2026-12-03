@@ -5,6 +5,8 @@ The appraisal detail page and the POST actions of the appraisal module: activate
 delete a goal. Lists and modal forms are in vertex/cbv_appraisals.py.
 """
 
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.http import Http404
 from django.shortcuts import redirect, render
@@ -110,11 +112,16 @@ def _designations():
     return list(JobPosition.objects.values_list("job_position", flat=True))
 
 
+def _clean(text):
+    """Text from a form with the NUL character removed: the database refuses it."""
+    return (text or "").replace(chr(0), "")
+
+
 def _areas_from_post(post):
     """(areas, errors) from the editor rows; a row with no name is ignored."""
     areas, errors, seen = [], [], set()
     for i in range(MAX_AREAS + 1):
-        name = (post.get(f"name_{i}") or "").strip()
+        name = _clean(post.get(f"name_{i}")).strip()
         if not name:
             continue
         if len(name) > MAX_AREA_NAME:
@@ -151,8 +158,8 @@ def appraisal_forms_page(request):
 
     can_edit = request.user.has_perm("vertex.change_appraisalformtemplate")
     roles = appraisal_forms.roles_with_forms(_designations())
-    role = (request.POST.get("role") or request.GET.get("role") or (roles[0] if roles else "")).strip()
-    variant = request.POST.get("variant") or request.GET.get("variant") or AppraisalFormVariant.SELF
+    role = _clean(request.POST.get("role") or request.GET.get("role") or (roles[0] if roles else "")).strip()
+    variant = _clean(request.POST.get("variant") or request.GET.get("variant")) or AppraisalFormVariant.SELF
     if variant not in (AppraisalFormVariant.SELF, AppraisalFormVariant.MANAGER):
         variant = AppraisalFormVariant.SELF
     errors = []
@@ -169,12 +176,12 @@ def appraisal_forms_page(request):
             if 0 <= value <= 100:
                 appraisal_forms.set_self_weight(value)
                 messages.success(request, _("Saved: the employee's score counts %(self)s%%, the manager's %(mgr)s%%.") % {"self": value, "mgr": 100 - value})
-                return redirect(f"{request.path}?role={role}&variant={variant}")
+                return redirect(f"{request.path}?{urlencode({'role': role, 'variant': variant})}")
             errors.append(_("The employee's share must be between 0 and 100."))
         elif action == "reset" and role:
             AppraisalFormTemplate.objects.filter(role__iexact=role, variant=variant).delete()
             messages.success(request, _("'%(role)s' now uses the built-in %(variant)s form.") % {"role": role, "variant": variant})
-            return redirect(f"{request.path}?role={role}&variant={variant}")
+            return redirect(f"{request.path}?{urlencode({'role': role, 'variant': variant})}")
         elif action == "save":
             if not role or len(role) > 150:
                 errors.append(_("Choose a role."))
@@ -199,7 +206,7 @@ def appraisal_forms_page(request):
                             allow_na=area.allow_na, position=position,
                         )
                 messages.success(request, _("Saved the %(variant)s form for %(role)s.") % {"role": role, "variant": variant})
-                return redirect(f"{request.path}?role={role}&variant={variant}")
+                return redirect(f"{request.path}?{urlencode({'role': role, 'variant': variant})}")
     current = posted or appraisal_forms.resolve_form(role, variant)
     share = appraisal_forms.self_weight()
     return render(

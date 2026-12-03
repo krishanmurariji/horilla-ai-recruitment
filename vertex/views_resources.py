@@ -112,7 +112,7 @@ def resource_request_comment(request, pk):
 @login_required
 @permission_required("vertex.view_resourcevisibility")
 def resource_visibility(request):
-    search = request.GET.get("search", "").strip()
+    search = request.GET.get("search", "").replace(chr(0), "").strip()
     availability = request.GET.get("availability", "")
     rows, buckets = access.occupancy(search)
     if availability in access.AVAILABILITY_ORDER:

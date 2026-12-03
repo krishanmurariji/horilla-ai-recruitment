@@ -175,6 +175,42 @@ class HostileTextTests(HardeningBase):
         self.assertEqual(offenders, [], "script text reached the page unescaped")
 
 
+class NulSearchTests(HardeningBase):
+    """A NUL character typed into a search box must not crash a page (the database refuses it)."""
+
+    def test_nul_in_search_never_causes_a_server_error(self):
+        from django.urls import reverse
+
+        client = self.login(self.admin)
+        names = ["vertex-resources"] + [
+            n for n in (
+                "vertex-project-list", "vertex-status-list", "vertex-hiring-list", "vertex-review-list",
+                "vertex-minutes-list", "vertex-feedback-list", "vertex-performance-list", "vertex-pip-list",
+                "vertex-cycle-list", "vertex-appraisal-list", "vertex-goal-list", "vertex-promotion-list",
+                "vertex-training-list", "vertex-expense-list",
+            )
+        ]
+        for name in names:
+            for extra in ({}, HX):
+                page = client.get(reverse(name), {"search": "a" + chr(0) + "b"}, **extra)
+                self.assertLess(page.status_code, 500, name)
+
+
+class EmptyPostTests(HardeningBase):
+    """An empty or garbage body posted to an edit page must give a form error, never a server error."""
+
+    def test_an_empty_improvement_plan_post_is_not_a_server_error(self):
+        from vertex.models import Pip
+
+        pip = Pip.objects.create(subject=self.dev, reason="r", start_date=date.today())
+        client = self.login(self.admin)
+        for body in ({}, {"x": "<script>alert(1)</script>"}, {"pk": "0", "status": chr(0)}, {"note": "x" * 5000}):
+            for extra in ({}, HX):
+                for url in (reverse("vertex-pip-edit", args=[pip.pk]), reverse("vertex-pip-new")):
+                    response = client.post(url, body, **extra)
+                    self.assertLess(response.status_code, 500, (url, body))
+
+
 class StrangerTests(HardeningBase):
     def test_a_person_outside_the_team_never_sees_other_peoples_records(self):
         records = self.records(MARK)

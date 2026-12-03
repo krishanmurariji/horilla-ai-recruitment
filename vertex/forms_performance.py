@@ -256,7 +256,7 @@ class PipForm(ModelForm):
 
     def clean(self):
         data = super().clean()
-        if self.instance.pk and data.get("outcome") and data.get("outcome") != PipOutcome.PENDING:
+        if getattr(self.instance, "pk", None) and data.get("outcome") and data.get("outcome") != PipOutcome.PENDING:
             if data.get("status") not in (PipStatus.COMPLETED, PipStatus.CLOSED):
                 self.add_error("status", _("Mark the plan Completed or Closed when an outcome is recorded."))
         return data
