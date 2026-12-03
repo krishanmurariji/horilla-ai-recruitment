@@ -133,6 +133,23 @@ class DemoDataContentTests(IsolatedTestCase):
         )
         self.assertEqual(values(Goal.objects, "status"), {"not_started", "in_progress", "completed", "cancelled"})
 
+    def test_every_submitted_appraisal_stage_has_per_area_answers_that_match_its_rating(self):
+        from vertex import appraisal_forms
+        from vertex.models import AppraisalAreaScore
+
+        pending = Appraisal.objects.filter(stage="self_pending")
+        self.assertTrue(pending.exists())
+        for appraisal in Appraisal.objects.all():
+            for variant, rating in (("self", appraisal.self_rating), ("manager", appraisal.manager_rating)):
+                rows = appraisal.area_scores.filter(variant=variant)
+                self.assertEqual(rows.exists(), rating is not None, (appraisal.pk, variant))
+                if rating is not None:
+                    score = appraisal_forms.stage_score(appraisal, variant)
+                    self.assertEqual(appraisal_forms.to_five_point(score), rating, (appraisal.pk, variant))
+                    # a form with written areas has them answered (some forms have rated areas only)
+                    self.assertFalse(rows.filter(area_type="text", text="").exists(), (appraisal.pk, variant))
+        self.assertTrue(AppraisalAreaScore.objects.filter(not_applicable=True).exists())  # the N/A case is shown once
+
     def test_every_appraisal_has_its_reporting_manager_who_can_evaluate_it(self):
         from vertex import access
 
@@ -226,8 +243,10 @@ class DemoDataLifecycleTests(IsolatedTestCase):
         seed("--remove")
         self.assertFalse(Project.objects.filter(code__endswith="-DEMO").exists())
         self.assertFalse(Employee.objects.filter(email__endswith="@vertex-demo.example").exists())
+        from vertex.models import AppraisalAreaScore
+
         for model in (Feedback, PerformanceReport, Pip, Goal, Promotion, TrainingRecommendation, Appraisal, Expense, MeetingMinute,
-                      StatusUpdate, ReviewRequest, ResourceRequest, AppraisalCycle):
+                      StatusUpdate, ReviewRequest, ResourceRequest, AppraisalCycle, AppraisalAreaScore):
             self.assertEqual(model.objects.count(), 0, model.__name__)
         self.assertTrue(Employee.objects.filter(pk=real_employee.pk).exists())
         self.assertTrue(Project.objects.filter(pk=real_project.pk).exists())

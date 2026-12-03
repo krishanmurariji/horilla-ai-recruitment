@@ -592,6 +592,56 @@ class Command(BaseCommand):
             )
 
     # ------------------------------------------------- appraisals and goals
+    SELF_TEXT = (
+        "Delivered the planned work for the half and kept the team informed along the way.",
+        "The main blocker was waiting on reviews; I now raise them earlier.",
+        "Met most of my goals; the rest moved because of changes in scope.",
+        "Built stronger knowledge of the domain and of our delivery tooling.",
+        "Pick up a larger share of design discussions and mentoring.",
+        "Better planning of dependencies, and more automated tests.",
+        "Overall a steady half with good delivery and room to grow in ownership.",
+    )
+    MANAGER_TEXT = (
+        "Reliable delivery and good communication with the client team.",
+        "Should speak up sooner when a dependency is at risk.",
+        "Consistent quality; reviews show careful, readable work.",
+        "Growing in ownership and ready for slightly larger scope.",
+        "Overall a solid half; keep building on the strengths above.",
+    )
+
+    def fill_answers(self, appraisal, na_in_manager=False):
+        """
+        Store per-area answers for each stage the appraisal has reached, using the role's real form and the
+        real scoring, then set the stage rating from those answers so the page and the numbers agree.
+        """
+        from vertex import appraisal_forms as forms
+
+        role = forms.role_of(appraisal.employee)
+        for variant, target, field in (("self", appraisal.self_rating, "self_rating"),
+                                       ("manager", appraisal.manager_rating, "manager_rating")):
+            if target is None:
+                continue
+            areas = list(forms.resolve_form(role, variant)["areas"])
+            rated = [a for a in areas if a.type == forms.RATING]
+            base = int(target)
+            extra = round((float(target) - base) * len(rated))
+            answers, k, t = [], 0, 0
+            texts = self.SELF_TEXT if variant == "self" else self.MANAGER_TEXT
+            na_done = False
+            for area in areas:
+                if area.type == forms.RATING:
+                    if na_in_manager and variant == "manager" and area.allow_na and not na_done:
+                        answers.append((None, True, ""))
+                        na_done = True
+                    else:
+                        answers.append((max(1, min(5, base + (1 if k < extra else 0))), False, ""))
+                    k += 1
+                else:
+                    answers.append((None, False, texts[t % len(texts)]))
+                    t += 1
+            score = forms.store_answers(appraisal, variant, areas, answers)
+            if score is not None:
+                Appraisal.objects.filter(pk=appraisal.pk).update(**{field: forms.to_five_point(score)})
     def create_appraisals_and_goals(self):
         p = self.person
         closed = AppraisalCycle.objects.create(name=f"FY 2025-26 H2 Appraisal {CYCLE_TAG}", start_date=d(-300), end_date=d(-150),
@@ -610,12 +660,13 @@ class Command(BaseCommand):
         for username, rating in history.items():
             employee = p(username)
             manager = employee.get_reporting_manager()
-            Appraisal.objects.create(
+            appraisal = Appraisal.objects.create(
                 cycle=closed, employee=employee, manager=manager, stage="released", self_rating=Decimal(str(round(rating + 0.2, 1))),
                 self_comments="Delivered my goals for the half.", self_submitted_at=at(-200),
                 manager_rating=Decimal(str(rating)), manager_comments="Solid half.", manager_reviewed_at=at(-190),
                 final_rating=Decimal(str(rating)), final_comments="Thank you for the effort.", released_at=at(-170),
             )
+            self.fill_answers(appraisal)
         # active cycle: one person in each stage
         stages = [
             ("vx.dev", "released", 4.2, 4.4, 4.5), ("vx.dev2", "released", 3.8, 3.9, 4.0), ("vx.lead", "released", 4.0, 4.3, 4.3),
@@ -626,7 +677,7 @@ class Command(BaseCommand):
         ]
         for username, stage, s, m, f in stages:
             employee = p(username)
-            Appraisal.objects.create(
+            appraisal = Appraisal.objects.create(
                 cycle=active, employee=employee, manager=employee.get_reporting_manager(), stage=stage,
                 self_rating=Decimal(str(s)) if s else None, self_comments="Met my goals and learnt a lot this half." if s else "",
                 self_submitted_at=at(-20) if s else None, manager_rating=Decimal(str(m)) if m else None,
@@ -634,6 +685,8 @@ class Command(BaseCommand):
                 final_rating=Decimal(str(f)) if f else None, final_comments="Thank you for a great half." if f else "",
                 released_at=at(-5) if stage == "released" else None,
             )
+            # the project manager's form has an area that can be not applicable; show it once in the demo
+            self.fill_answers(appraisal, na_in_manager=(username == "vx.pm"))
         goals = [
             ("vx.dev", [("Deliver the statements module", "Project Delivery", 40, 100, "completed", "active"),
                         ("Reduce production defects by 30%", "Quality & Ownership", 30, 80, "in_progress", "active"),
