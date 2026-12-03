@@ -75,7 +75,8 @@ BREADCRUMB_URL_NAMES = {
     "expenses": "Expenses",
     "expense-settings": "Expense Settings",
     "my-performance": "My Performance",
-    "overview": "Overview",
+    "overview": "Dashboard",
+    "appraisal-forms": "Appraisal Forms",
     "talent-analytics": "Talent Analytics",
     "reports": "Reports",
 }
@@ -92,6 +93,7 @@ sidebar_urls = [
     "performance-reports",
     "improvement-plans",
     "appraisal-cycles",
+    "appraisal-forms",
     "appraisals",
     "goals",
     "promotions",
