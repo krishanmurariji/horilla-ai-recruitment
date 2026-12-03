@@ -20,6 +20,7 @@ from recruitment.cbv_decorators import all_manager_can_enter
 from recruitment.filters import CandidateFilter
 from recruitment.models import Candidate
 from recruitment.views import ai_scoring as ai_scoring_views
+from recruitment.views import candidate_notes as candidate_notes_views
 from recruitment.views import views
 
 
@@ -194,6 +195,11 @@ CandidateProfileView.add_tab(
             "title": _("Onboarding"),
             "view": CandidateProfileTasks.as_view(),
             "accessibility": "recruitment.cbv.accessibility.onboarding_accessibility",
+        },
+        {
+            "title": _("Notes"),
+            "view": candidate_notes_views.candidate_notes_tab,
+            "accessibility": "recruitment.cbv.accessibility.candidate_notes_accessibility",
         },
         {
             "title": _("Mail Log"),

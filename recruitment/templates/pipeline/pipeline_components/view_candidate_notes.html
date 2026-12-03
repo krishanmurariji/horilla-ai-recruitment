@@ -19,7 +19,7 @@
                 {% for file in note.note_files.all %}
                 <a href="{{ file.files.url }}" rel="noopener noreferrer" target="_blank" id="candidateNoteEntryFile{{ file.id }}" class="oh-chat-file-link">
                     <i class="fas fa-paperclip"></i> {{ file }}
-                    {% if perms.recruitment.delete_candidatenote or request|is_any_manager %}
+                    {% if perms.recruitment.change_candidatenote or note.updated_by == request.user.employee_get %}
                     <ion-icon name="close-circle-outline" title="{% trans 'Remove file' %}"
                         hx-post="{% url 'delete-candidate-note-file' file.id %}"
                         hx-target="#notesMessages"
@@ -34,7 +34,7 @@
         </div>
         <div class="oh-chat-meta">
             <span>{{ note.updated_by }}{% if note.created_at %} &middot; {{ note.created_at|date:"M d, h:i A" }}{% endif %}</span>
-            {% if note.updated_by == request.user.employee_get or perms.recruitment.delete_candidatenote or request|is_any_manager %}
+            {% if note.updated_by == request.user.employee_get or perms.recruitment.delete_candidatenote %}
             <span
                 hx-post="{% url 'candidate-note-delete' note.id %}"
                 hx-target="#notesMessages"

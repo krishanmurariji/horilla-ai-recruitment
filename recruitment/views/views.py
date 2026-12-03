@@ -12,6 +12,7 @@ provide the main entry points for interacting with the application's functionali
 """
 
 from horilla.post_only import post_only
+from recruitment import access as notes_access
 import ast
 import contextlib
 import io
@@ -36,7 +37,7 @@ from django.core.paginator import Paginator
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.db.models import Case, IntegerField, ProtectedError, Q, When
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -1170,14 +1171,15 @@ def create_note(request, cand_id=None):
 
 @login_required
 @hx_request_required
-@all_manager_can_enter(perm="recruitment.view_candidatenote")
 def view_candidate_notes(request, cand_id):
     """
     Renders the internal-only "Notes" tab inside the candidate Chat panel.
     Separate feature from Chat (StageNote): notes are staff-only and are
     never surfaced on the candidate portal.
     """
-    candidate_obj = Candidate.objects.get(id=cand_id)
+    candidate_obj = get_object_or_404(Candidate, id=cand_id)
+    if not notes_access.can_view_candidate_notes(request.user, candidate_obj):
+        return HttpResponseForbidden()
     candidate_notes = candidate_obj.candidate_note.all()
     return render(
         request,
@@ -1188,15 +1190,19 @@ def view_candidate_notes(request, cand_id):
 
 @login_required
 @hx_request_required
-@manager_can_enter(perm="recruitment.add_candidatenote")
 def add_candidate_note(request, cand_id):
     """
     Adds an internal-only note to a candidate.
     """
-    candidate = Candidate.objects.get(id=cand_id)
+    candidate = get_object_or_404(Candidate, id=cand_id)
+    if not (
+        notes_access.can_view_candidate_notes(request.user, candidate)
+        and notes_access.can_add_candidate_note(request.user, candidate)
+    ):
+        return HttpResponseForbidden()
     if request.method == "POST":
         form = CandidateNoteForm(request.POST, request.FILES)
-        if form.is_valid() and form.cleaned_data.get("description", "").strip():
+        if form.is_valid():
             note, attachment_ids = form.save(commit=False)
             note.candidate_id = candidate
             note.updated_by = request.user.employee_get
@@ -1213,16 +1219,19 @@ def add_candidate_note(request, cand_id):
 @post_only
 @login_required
 @hx_request_required
-@manager_can_enter(perm="recruitment.delete_candidatenote")
 def candidate_note_delete(request, note_id):
     """
-    Deletes an internal candidate note.
+    Deletes an internal candidate note (its author, or recruitment.delete_candidatenote).
     """
-    note = CandidateNote.objects.filter(id=note_id).first()
-    candidate = note.candidate_id if note else None
-    if note:
-        note.delete()
-    candidate_notes = candidate.candidate_note.all() if candidate else []
+    note = get_object_or_404(CandidateNote, id=note_id)
+    candidate = note.candidate_id
+    if not (
+        notes_access.can_view_candidate_notes(request.user, candidate)
+        and notes_access.can_delete_candidate_note(request.user, note)
+    ):
+        return HttpResponseForbidden()
+    note.delete()
+    candidate_notes = candidate.candidate_note.all()
     return render(
         request,
         "pipeline/pipeline_components/view_candidate_notes.html",
@@ -1233,19 +1242,22 @@ def candidate_note_delete(request, note_id):
 @post_only
 @login_required
 @hx_request_required
-@manager_can_enter(perm="recruitment.delete_candidatenote")
 def delete_candidate_note_file(request, file_id):
     """
     Removes a single attachment from an internal candidate note.
     """
-    file_instance = CandidateNoteFiles.objects.filter(id=file_id).first()
-    note = (
-        file_instance.candidatenote_set.all().first() if file_instance else None
-    )
-    candidate = note.candidate_id if note else None
-    if file_instance:
-        file_instance.delete()
-    candidate_notes = candidate.candidate_note.all() if candidate else []
+    file_instance = get_object_or_404(CandidateNoteFiles, id=file_id)
+    note = file_instance.candidatenote_set.select_related("candidate_id").first()
+    if note is None:
+        return HttpResponseForbidden()
+    candidate = note.candidate_id
+    if not (
+        notes_access.can_view_candidate_notes(request.user, candidate)
+        and notes_access.can_edit_candidate_note(request.user, note)
+    ):
+        return HttpResponseForbidden()
+    file_instance.delete()
+    candidate_notes = candidate.candidate_note.all()
     return render(
         request,
         "pipeline/pipeline_components/view_candidate_notes.html",

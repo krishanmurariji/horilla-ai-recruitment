@@ -33,6 +33,7 @@ from recruitment.views import ai_history_summary as ai_history_summary_views
 from recruitment.views import ai_scoring as ai_scoring_views
 from recruitment.views import ai_settings as ai_settings_views
 from recruitment.views import candidate_intake as candidate_intake_views
+from recruitment.views import candidate_notes
 from recruitment.views import dashboard as views_dashboard
 from recruitment.views import job_suggestion as job_suggestion_views
 from recruitment.views import linkedin, search, surveys, views
@@ -288,6 +289,31 @@ urlpatterns = [
         "delete-candidate-note-file/<int:file_id>/",
         views.delete_candidate_note_file,
         name="delete-candidate-note-file",
+    ),
+    path(
+        "candidate-notes-tab/<int:pk>/",
+        candidate_notes.candidate_notes_tab,
+        name="candidate-notes-tab",
+    ),
+    path(
+        "candidate-notes-create/<int:pk>/",
+        candidate_notes.candidate_note_create,
+        name="candidate-notes-create",
+    ),
+    path(
+        "candidate-notes-edit/<int:note_id>/",
+        candidate_notes.candidate_note_edit,
+        name="candidate-notes-edit",
+    ),
+    path(
+        "candidate-notes-remove/<int:note_id>/",
+        candidate_notes.candidate_note_remove,
+        name="candidate-notes-remove",
+    ),
+    path(
+        "candidate-notes-file-remove/<int:file_id>/",
+        candidate_notes.candidate_note_file_remove,
+        name="candidate-notes-file-remove",
     ),
     path("note-update/<int:note_id>/", views.note_update, name="note-update"),
     path(

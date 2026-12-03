@@ -1,0 +1,117 @@
+{% load i18n %}
+<div id="candidateNotesPanel" class="cn-panel" data-candidate="{{ candidate.pk }}">
+  <style>
+    .cn-panel { padding: 1rem 1.25rem 1.5rem; }
+    .cn-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: .75rem; }
+    .cn-head h3 { margin: 0; font-size: 1.05rem; }
+    .cn-head span { color: #6b7280; font-size: .82rem; }
+    .cn-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; border-radius: 6px; padding: .5rem .75rem; margin-bottom: .75rem; font-size: .88rem; }
+    .cn-form { border: 1px solid #e5e7eb; border-radius: 8px; padding: .75rem; margin-bottom: 1.25rem; background: #fff; }
+    .cn-form textarea { width: 100%; min-height: 84px; resize: vertical; border: 1px solid #d1d5db; border-radius: 6px; padding: .5rem .6rem; font: inherit; }
+    .cn-form textarea:focus { outline: 2px solid #93c5fd; border-color: #93c5fd; }
+    .cn-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-top: .5rem; flex-wrap: wrap; }
+    .cn-hint { color: #6b7280; font-size: .78rem; }
+    .cn-btn { border: 0; border-radius: 6px; padding: .45rem .9rem; font-weight: 600; cursor: pointer; background: #e54f38; color: #fff; }
+    .cn-btn--ghost { background: transparent; color: #374151; border: 1px solid #d1d5db; }
+    .cn-btn:disabled { opacity: .5; cursor: default; }
+    .cn-note { border: 1px solid #e5e7eb; border-radius: 8px; padding: .75rem .9rem; margin-bottom: .75rem; background: #fff; }
+    .cn-meta { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .35rem; font-size: .8rem; color: #6b7280; }
+    .cn-meta b { color: #111827; font-weight: 600; }
+    .cn-text { white-space: normal; overflow-wrap: anywhere; color: #1f2937; line-height: 1.5; }
+    .cn-files { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+    .cn-file { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid #e5e7eb; border-radius: 999px; padding: .15rem .6rem; font-size: .8rem; background: #f9fafb; }
+    .cn-file a { color: #1d4ed8; text-decoration: none; }
+    .cn-icon { background: none; border: 0; padding: 0 .25rem; color: #6b7280; cursor: pointer; }
+    .cn-icon:hover { color: #e54f38; }
+    .cn-empty { text-align: center; color: #6b7280; padding: 2rem 0; }
+    .cn-row-actions { display: inline-flex; gap: .25rem; }
+  </style>
+
+  <div class="cn-head">
+    <h3>{% trans "Internal notes" %}</h3>
+    <span>{% trans "Only staff can see these. Candidates never do." %}</span>
+  </div>
+
+  {% if error %}<div class="cn-error" role="alert">{{ error }}</div>{% endif %}
+
+  {% if can_add and not editing %}
+  <form class="cn-form"
+        hx-post="{% url 'candidate-notes-create' candidate.pk %}"
+        hx-target="#candidateNotesPanel" hx-swap="outerHTML" hx-encoding="multipart/form-data">
+    {% csrf_token %}
+    <textarea name="description" maxlength="{{ max_chars }}" required
+              placeholder="{% trans 'Write a note about this candidate...' %}">{{ draft }}</textarea>
+    <div class="cn-actions">
+      <span class="cn-hint">
+        <input type="file" name="note_files" multiple
+               accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.png,.jpg,.jpeg,.gif">
+        {% blocktrans %}Up to {{ max_files }} files, {{ max_mb }} MB each.{% endblocktrans %}
+      </span>
+      <button type="submit" class="cn-btn">{% trans "Add note" %}</button>
+    </div>
+  </form>
+  {% endif %}
+
+  {% for note in notes %}
+  <div class="cn-note" id="candidateNote{{ note.pk }}">
+    {% if editing == note.pk %}
+    <form hx-post="{% url 'candidate-notes-edit' note.pk %}"
+          hx-target="#candidateNotesPanel" hx-swap="outerHTML" hx-encoding="multipart/form-data">
+      {% csrf_token %}
+      <textarea name="description" maxlength="{{ max_chars }}" required
+                style="width:100%;min-height:84px;border:1px solid #d1d5db;border-radius:6px;padding:.5rem .6rem;font:inherit;">{% if draft %}{{ draft }}{% else %}{{ note.description }}{% endif %}</textarea>
+      <div class="cn-actions">
+        <input type="file" name="note_files" multiple
+               accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.png,.jpg,.jpeg,.gif">
+        <span>
+          <button type="button" class="cn-btn cn-btn--ghost"
+                  hx-get="{% url 'candidate-notes-tab' candidate.pk %}"
+                  hx-target="#candidateNotesPanel" hx-swap="outerHTML">{% trans "Cancel" %}</button>
+          <button type="submit" class="cn-btn">{% trans "Save" %}</button>
+        </span>
+      </div>
+    </form>
+    {% else %}
+    <div class="cn-meta">
+      <span><b>{{ note.updated_by }}</b> &middot; {{ note.created_at|date:"M d, Y h:i A" }}</span>
+      <span class="cn-row-actions">
+        {% if note.user_can_edit %}
+        <button type="button" class="cn-icon" title="{% trans 'Edit' %}" aria-label="{% trans 'Edit note' %}"
+                hx-get="{% url 'candidate-notes-edit' note.pk %}"
+                hx-target="#candidateNotesPanel" hx-swap="outerHTML"><i class="fas fa-pen"></i></button>
+        {% endif %}
+        {% if note.user_can_delete %}
+        <form style="display:inline;" hx-post="{% url 'candidate-notes-remove' note.pk %}"
+              hx-target="#candidateNotesPanel" hx-swap="outerHTML"
+              hx-confirm="{% trans 'Delete this note?' %}">
+          {% csrf_token %}
+          <button type="submit" class="cn-icon" title="{% trans 'Delete' %}" aria-label="{% trans 'Delete note' %}"><i class="fas fa-trash-alt"></i></button>
+        </form>
+        {% endif %}
+      </span>
+    </div>
+    <div class="cn-text">{{ note.description|linebreaksbr }}</div>
+    {% endif %}
+    {% if note.note_files.all %}
+    <div class="cn-files">
+      {% for file in note.note_files.all %}
+      <span class="cn-file">
+        <i class="fas fa-paperclip"></i>
+        <a href="{{ file.files.url }}" target="_blank" rel="noopener noreferrer">{{ file }}</a>
+        {% if note.user_can_edit %}
+        <form style="display:inline;" hx-post="{% url 'candidate-notes-file-remove' file.pk %}"
+              hx-target="#candidateNotesPanel" hx-swap="outerHTML"
+              hx-confirm="{% trans 'Remove this file?' %}">
+          {% csrf_token %}
+          <button type="submit" class="cn-icon" title="{% trans 'Remove file' %}" aria-label="{% trans 'Remove file' %}">&times;</button>
+        </form>
+        {% endif %}
+      </span>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% empty %}
+  <div class="cn-empty">{% trans "No notes yet." %}</div>
+  {% endfor %}
+</div>

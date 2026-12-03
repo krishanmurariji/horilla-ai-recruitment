@@ -13,6 +13,7 @@ from recruitment.methods import (
     is_stagemanager,
     stage_manages,
 )
+from recruitment import access as notes_access
 from recruitment.models import Candidate, RecruitmentGeneralSetting, RejectedCandidate
 
 
@@ -239,3 +240,15 @@ def schedule_interview(request, instance, user_perm):
     as the Create button on the interview page.
     """
     return request.user.has_perm("recruitment.add_interviewschedule")
+
+
+def candidate_notes_accessibility(request, instance=None, *args, **kwargs):
+    """
+    Notes tab of the candidate profile: shown only to people who may read this
+    candidate's internal notes (recruitment.view_candidatenote, or a manager of
+    this candidate's job or stage).
+    """
+    return bool(
+        instance is not None
+        and notes_access.can_view_candidate_notes(request.user, instance)
+    )

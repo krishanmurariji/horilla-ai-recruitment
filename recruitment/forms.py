@@ -1119,6 +1119,14 @@ class CandidateNoteForm(ModelForm):
     from Chat. No visibility toggle: notes are always internal.
     """
 
+    MAX_LENGTH = 5000
+    MAX_FILES = 5
+    MAX_FILE_MB = 10
+    ALLOWED_EXTENSIONS = {
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv",
+        "png", "jpg", "jpeg", "gif",
+    }
+
     class Meta:
         """
         Meta class to add the additional info
@@ -1128,10 +1136,41 @@ class CandidateNoteForm(ModelForm):
         fields = ["description"]
         exclude = ["is_active"]
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, existing_files=0, **kwargs):
         super().__init__(*args, **kwargs)
+        self.existing_files = existing_files
         self.fields["note_files"] = MultipleFileField(label="files")
         self.fields["note_files"].required = False
+
+    def clean_description(self):
+        text = (self.cleaned_data.get("description") or "").replace(chr(0), "").strip()
+        if not text:
+            raise ValidationError(_("A note cannot be empty."))
+        if len(text) > self.MAX_LENGTH:
+            raise ValidationError(
+                _("A note can be at most %(n)s characters long.") % {"n": self.MAX_LENGTH}
+            )
+        return text
+
+    def clean_note_files(self):
+        files = self.files.getlist("note_files")
+        if len(files) + self.existing_files > self.MAX_FILES:
+            raise ValidationError(
+                _("A note can carry at most %(n)s attachments.") % {"n": self.MAX_FILES}
+            )
+        for upload in files:
+            name = (upload.name or "").replace(chr(0), "")
+            extension = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+            if extension not in self.ALLOWED_EXTENSIONS:
+                raise ValidationError(
+                    _("'%(name)s' is not an allowed file type.") % {"name": name[:80]}
+                )
+            if upload.size > self.MAX_FILE_MB * 1024 * 1024:
+                raise ValidationError(
+                    _("'%(name)s' is larger than %(mb)s MB.")
+                    % {"name": name[:80], "mb": self.MAX_FILE_MB}
+                )
+        return self.cleaned_data.get("note_files")
 
     def save(self, commit: bool = True):
         multiple_attachment_ids = []
