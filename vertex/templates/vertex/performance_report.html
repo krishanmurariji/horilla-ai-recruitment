@@ -23,17 +23,15 @@
           <div class="vx-meta">{% trans "Overall score" %}</div>
         </div>
       </div>
-      {% if can_publish or can_regenerate %}
-        <div class="vx-btnrow">
+      <div class="vx-btnrow">
           {% if can_publish %}
             <form method="post" action="{% url 'vertex-performance-publish' report.pk %}" onsubmit="return confirm('{% trans "Publish this report to the employee?"|escapejs %}');">{% csrf_token %}<button type="submit" class="oh-btn oh-btn--secondary"><ion-icon name="eye-outline" class="me-1"></ion-icon>{% trans "Publish to employee" %}</button></form>
           {% endif %}
           {% if can_regenerate and not report.is_published %}
             <button type="button" class="oh-btn oh-btn--light" hx-get="{% url 'vertex-performance-generate' %}" hx-target="#genericModalBody" data-toggle="oh-modal-toggle" data-target="#genericModal"><ion-icon name="refresh-outline" class="me-1"></ion-icon>{% trans "Regenerate" %}</button>
           {% endif %}
-        </div>
-      {% endif %}
-      <div class="vx-btnrow"><a class="oh-btn oh-btn--light" href="{% url 'vertex-performance-report-print' report.pk %}" target="_blank" rel="noopener"><ion-icon name="print-outline" class="me-1"></ion-icon>{% trans "Print / PDF" %}</a></div>
+          <a class="oh-btn oh-btn--light" href="{% url 'vertex-performance-report-print' report.pk %}" target="_blank" rel="noopener"><ion-icon name="print-outline" class="me-1"></ion-icon>{% trans "Print / PDF" %}</a>
+      </div>
     </div>
 
     <div class="vx-card vx-card--pad">

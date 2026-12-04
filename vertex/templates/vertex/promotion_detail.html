@@ -13,7 +13,7 @@
           <img class="vx-avatar" style="width:52px;height:52px" src="{{ promotion.employee.get_avatar }}" alt="">
           <div style="min-width:0">
             <h1 class="vx-title">{{ promotion.employee.get_full_name }}</h1>
-            <div class="vx-meta">{{ promotion.current_designation|default:"-" }}{% if promotion.proposed_position %} &rarr; <b>{{ promotion.proposed_position.job_position }}</b>{% else %} <b>({% trans "salary revision" %})</b>{% endif %} &middot; {% trans "recommended by" %} {{ promotion.get_recommender_name }}</div>
+            <div class="vx-meta">{{ promotion.current_designation|default:"-" }}{% if promotion.proposed_position %} &nbsp;&rarr;&nbsp; <b>{{ promotion.proposed_position.job_position }}</b>{% else %} <b>({% trans "salary revision" %})</b>{% endif %} &middot; {% trans "recommended by" %} {{ promotion.get_recommender_name }}</div>
             <div class="vx-chips"><span class="vx-chip">{{ promotion.get_type_html }}</span><span class="vx-chip">{{ promotion.get_stage_html }}</span></div>
           </div>
         </div>
@@ -43,7 +43,7 @@
       {% if show_salary and promotion.proposed_salary %}
         <hr class="vx-divider">
         <div class="vx-label">{% trans "Proposed salary" %}</div>
-        <p class="vx-text">{{ promotion.proposed_salary }}</p>
+        <p class="vx-big" style="font-size:1.5rem">&#8377;{{ promotion.proposed_salary|floatformat:"-2g" }}</p>
       {% endif %}
       {% if payroll_note %}
         <div class="vx-banner" style="margin-top:.75rem">{% trans "The designation is updated. The salary is not changed automatically: record the new salary in Payroll Pro on the Pay Revisions page." %}</div>

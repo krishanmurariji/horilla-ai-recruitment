@@ -89,7 +89,7 @@
           <span class="vx-hrow__code">{{ row.code|slice:":4" }}</span>
           <div class="vx-hrow__body">
             <div class="vx-hrow__name">{{ row.name }}</div>
-            <div class="vx-hrow__sub">{% if row.status != "active" %}{{ row.status|capfirst }}{% elif row.missing %}{{ row.missing }} {% if row.missing == 1 %}{% trans "missing update today" %}{% else %}{% trans "missing updates today" %}{% endif %}{% else %}{% trans "All updates in" %}{% endif %}</div>
+            <div class="vx-hrow__sub">{% if row.status != "active" %}{{ row.status_label }}{% elif row.missing %}{{ row.missing }} {% if row.missing == 1 %}{% trans "missing update today" %}{% else %}{% trans "missing updates today" %}{% endif %}{% else %}{% trans "All updates in" %}{% endif %}</div>
           </div>
           <span class="vx-hpill vx-hpill--{{ row.health }}">{{ row.health_label }}</span>
         </div>

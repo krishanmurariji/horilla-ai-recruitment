@@ -265,7 +265,7 @@ class VisibilityTests(PromotionBase):
             employee=self.dev, recommended_by=self.hr, current_designation="Developer",
             proposed_position=self.senior, justification="Good", proposed_salary=Decimal("98765"),
         )
-        shows = lambda who: "98765" in self.login(who).get(promotion.get_absolute_url()).content.decode()
+        shows = lambda who: "98,765" in self.login(who).get(promotion.get_absolute_url()).content.decode()
         self.assertTrue(shows(self.hr))
         self.assertTrue(shows(self.boss))
         self.assertTrue(shows(self.viewer))
@@ -273,7 +273,7 @@ class VisibilityTests(PromotionBase):
         self.assertEqual(self.login(self.manager).get(promotion.get_absolute_url()).status_code, 200)
         self.assertFalse(shows(self.manager))
         mine = self.make(employee=self.manager, proposed_salary=Decimal("43210"))
-        self.assertIn("43210", self.login(self.manager).get(mine.get_absolute_url()).content.decode())
+        self.assertIn("43,210", self.login(self.manager).get(mine.get_absolute_url()).content.decode())
 
     def test_row_actions_follow_the_stage_and_the_person(self):
         promotion = self.make()

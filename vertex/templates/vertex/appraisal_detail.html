@@ -38,6 +38,12 @@
       </div>
     </div>
 
+    <div class="vx-stats" style="margin-bottom:0">
+      <div class="vx-card vx-stat" style="border-left-color:var(--vx-info)"><div class="vx-label">{% trans "Self rating" %}</div><b>{% if appraisal.self_submitted_at %}{{ appraisal.self_rating }}<small style="font-size:.9rem;color:var(--vx-muted)"> / 5</small>{% else %}<small style="font-size:.9rem;color:var(--vx-faint)">{% trans "Pending" %}</small>{% endif %}</b></div>
+      <div class="vx-card vx-stat" style="border-left-color:var(--vx-warn)"><div class="vx-label">{% trans "Manager rating" %}</div><b>{% if appraisal.manager_reviewed_at and show_manager %}{{ appraisal.manager_rating }}<small style="font-size:.9rem;color:var(--vx-muted)"> / 5</small>{% elif appraisal.manager_reviewed_at %}<small style="font-size:.9rem;color:var(--vx-faint)">{% trans "Hidden until release" %}</small>{% else %}<small style="font-size:.9rem;color:var(--vx-faint)">{% trans "Pending" %}</small>{% endif %}</b></div>
+      <div class="vx-card vx-stat" style="border-left-color:var(--vx-ok)"><div class="vx-label">{% trans "Final rating" %}</div><b>{% if released %}{{ appraisal.final_rating }}<small style="font-size:.9rem;color:var(--vx-muted)"> / 5</small>{% else %}<small style="font-size:.9rem;color:var(--vx-faint)">{% trans "Not released" %}</small>{% endif %}</b></div>
+    </div>
+
     {% if released %}
     <div class="vx-card vx-card--pad">
       <div style="display:flex;justify-content:space-between;gap:1.25rem;flex-wrap:wrap;align-items:center">

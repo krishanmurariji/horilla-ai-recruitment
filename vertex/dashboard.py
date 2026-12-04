@@ -229,7 +229,7 @@ def attention_cards(user, kind, missing_total):
 def health_rows(projects, missing):
     rows = [
         {
-            "code": p.code, "name": p.name, "health": p.health, "health_label": p.get_health_display(), "status": p.status,
+            "code": p.code, "name": p.name, "health": p.health, "health_label": p.get_health_display(), "status": p.status, "status_label": p.get_status_display(),
             "missing": missing.get(p.pk, 0),
         }
         for p in projects

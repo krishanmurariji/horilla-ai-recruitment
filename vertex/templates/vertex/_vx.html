@@ -42,7 +42,8 @@
   .vx-divider { border: 0; border-top: 1px solid var(--vx-border); margin: 1rem 0; }
 
   /* ---- identity header (project, review, request) ------------------------ */
-  .vx-ident { display: flex; gap: 1rem; align-items: center; }
+  .vx-ident { display: flex; gap: 1rem; align-items: center; flex: 1 1 320px; min-width: 0; }
+  .vx-actions { flex: 0 0 auto; }
   .vx-tile { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; font-weight: 700; font-size: 1.05rem; letter-spacing: .02em; color: #fff; background: var(--vx-primary); flex-shrink: 0; }
   .vx-title { font-size: 1.35rem; font-weight: 700; line-height: 1.25; margin: 0; color: var(--vx-text); }
   .vx-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .72rem; font-weight: 600; color: var(--vx-muted); background: var(--vx-chip); border-radius: 6px; padding: .1rem .4rem; margin-right: .4rem; vertical-align: middle; }
@@ -156,6 +157,14 @@
   .vx-trend span { display: block; width: 100%; max-width: 46px; border-radius: 6px 6px 0 0; }
   .vx-trend em { font-style: normal; font-size: .68rem; color: var(--vx-muted); margin-top: .3rem; white-space: nowrap; }
   .vx-trend b { font-size: .72rem; margin-bottom: .2rem; }
+
+  /* ---- tables inside cards (also used by pages that draw their own) ---------- */
+  .vx-table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+  .vx-table th { text-align: left; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--vx-faint); padding: .45rem .7rem; }
+  .vx-table td { padding: .6rem .7rem; border-top: 1px solid var(--vx-border); color: var(--vx-text); vertical-align: top; }
+  .vx-table tbody tr:nth-child(even) td { background: var(--vx-subtle); }
+  .vx-table td:first-child { color: var(--vx-muted); font-weight: 600; }
+  .vx-table td:last-child { overflow-wrap: anywhere; }
 
   /* ---- empty state ------------------------------------------------------- */
   .vx-empty { text-align: center; padding: 2.2rem 1rem; color: var(--vx-muted); font-size: .88rem; border: 1px dashed var(--vx-border); border-radius: 12px; background: var(--vx-subtle); }

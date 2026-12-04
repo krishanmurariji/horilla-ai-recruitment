@@ -340,3 +340,22 @@ class ToastTests(VertexTestBase):
     def test_the_list_page_shows_the_toast_once(self):
         self.client_pm.post(reverse("vertex-project-new"), self.data, **HX)
         self.assertEqual(self.shown(self.client_pm.get(reverse("vertex-projects")), "Project created."), 1)
+
+
+class VertexBreadcrumbTests(VertexUiTests):
+    """Each Vertex screen starts its own trail; the trail never piles up across pages."""
+
+    def names(self, response):
+        return [crumb["name"] for crumb in response.context["breadcrumbs"]]
+
+    def test_the_trail_does_not_grow_when_moving_between_vertex_screens(self):
+        c = self.client_admin
+        c.get(reverse("vertex-overview"))
+        c.get(reverse("vertex-project", args=[self.project.pk]))
+        c.get(reverse("vertex-minutes"))
+        response = c.get(reverse("vertex-minute", args=[self.minute.pk]))
+        names = self.names(response)
+        self.assertIn("Meeting Minutes", names)
+        self.assertNotIn("Projects", names)
+        self.assertNotIn("Dashboard", names)
+        self.assertLessEqual(len(names), 3)
