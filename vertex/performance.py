@@ -410,7 +410,7 @@ def evaluate_and_trigger_pip(subject, score, period, actor):
     hr = list(employees_with_perm("vertex.add_pip"))
     recipients = [e for e in {*hr, subject}]
     subject_line = _("Performance Improvement Plan: %(name)s") % {"name": subject.get_full_name()}
-    notify_employees(actor, recipients, f"{subject_line}. {pip.reason}", reverse("vertex-pip"), icon="alert-circle-outline")
+    notify_employees(actor, recipients, f"{subject_line}. {pip.reason}", reverse("vertex-pip"), icon="alert-circle-outline", email=False)  # mailed below
     emails = [e.email for e in recipients if e.email]
     if emails:
         send_plain_email(emails, subject_line, pip.reason, tag=_("Improvement plan"))

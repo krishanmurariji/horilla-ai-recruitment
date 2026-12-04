@@ -188,7 +188,7 @@ def send_summary(kind):
         internal = Employee.objects.filter(email__in=emails, is_active=True)
         sender = Employee.objects.filter(employee_user_id__is_superuser=True, is_active=True).first()
         if sender is not None:  # a bell notification needs someone to come from
-            notify_employees(sender, list(internal), f"{title}: {message}", reverse("vertex-expenses"), icon="wallet-outline")
+            notify_employees(sender, list(internal), f"{title}: {message}", reverse("vertex-expenses"), icon="wallet-outline", email=False)  # mailed below
         result["emailed"] = send_plain_email(emails, title, body, tag=_t("Expense summary"))
     if setting.teams_webhook_url:
         try:

@@ -156,7 +156,7 @@
 
   <details class="vx-card vx-card--pad" style="margin-top:1rem">
     <summary>{% trans "Which Vertex events send you a notification" %}</summary>
-    <p class="vx-sub" style="margin:.5rem 0 .6rem">{% trans "They arrive in the bell at the top right, together with the rest of Ariel HR." %}</p>
+    <p class="vx-sub" style="margin:.5rem 0 .6rem">{% trans "They arrive in the bell at the top right, together with the rest of Ariel HR, and the same notice is e-mailed to your work address on the company letterhead." %}</p>
     <table class="vx-rules">
       <thead><tr><th>{% trans "Area" %}</th><th>{% trans "When" %}</th><th>{% trans "Who is told" %}</th></tr></thead>
       <tbody>{% for area, event, who in rules %}<tr><td>{{ area }}</td><td>{{ event }}</td><td>{{ who }}</td></tr>{% endfor %}</tbody>

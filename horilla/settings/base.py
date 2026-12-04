@@ -854,3 +854,9 @@ AXES_CLIENT_IP_CALLABLE = "base.methods.get_client_ip"
 # turning an unrelated later test using the same client/IP into a
 # confusing, seemingly-unrelated failure.
 AXES_ENABLED = "test" not in sys.argv
+
+# Ariel Vertex: every bell notification is also e-mailed on the company letterhead (as in the original
+# ArielVertex portal). Set VERTEX_EMAIL_NOTIFICATIONS=False to keep bell only. Mails are sent from a
+# background thread so a slow mail server never holds up the action; tests turn that off.
+VERTEX_EMAIL_NOTIFICATIONS = env.bool("VERTEX_EMAIL_NOTIFICATIONS", default=True)
+VERTEX_EMAIL_BACKGROUND = "test" not in sys.argv

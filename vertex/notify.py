@@ -14,9 +14,52 @@ from notifications.signals import notify
 logger = logging.getLogger(__name__)
 
 
-def notify_employees(sender, recipients, verb, redirect="", icon="people-outline"):
-    """Bell notification to each employee (``sender`` is an Employee; None for an automatic job's reminder)."""
+def site_link(path):
+    """An absolute address for ``path``: the site the person is on, else the first configured origin."""
+    from django.conf import settings
+
+    from horilla.horilla_middlewares import _thread_locals
+
+    path = path or "/"
+    if path.startswith("http"):
+        return path
+    request = getattr(_thread_locals, "request", None)
+    if request is not None:
+        try:
+            return request.build_absolute_uri(path)
+        except Exception:  # an unusable host header must not stop the mail
+            pass
+    for origin in getattr(settings, "CSRF_TRUSTED_ORIGINS", []) or []:
+        if origin.startswith("http"):
+            return origin.rstrip("/") + path
+    return path
+
+
+def _mail_notifications(items):
+    """E-mail each ``(address, first name, text, link)`` on the company letterhead. Never raises."""
+    from django.utils.translation import gettext as _
+
+    from base.mail_helpers import action_button, greeting, paragraph, send_branded_mail, sent_recently
+
+    for address, first_name, text, link in items:
+        try:
+            subject = text[:150]
+            if sent_recently(subject, address):
+                continue  # the same event must not mail the same person twice in a row
+            body = greeting(first_name or "there") + paragraph(escape(text)) + action_button(link, _("Open in Ariel HR"))
+            send_branded_mail(subject, body, address, tag_label=_("Vertex"), team_label=_("Vertex Team"))
+        except Exception:
+            logger.exception("Vertex notification mail to %s failed", address)
+
+
+def notify_employees(sender, recipients, verb, redirect="", icon="people-outline", email=True):
+    """Bell notification to each employee, and the same notice by e-mail (``sender`` is an Employee; None for an
+    automatic job's reminder). ``email=False`` for events that already send their own, fuller mail."""
+    from django.conf import settings
+
     sent = 0
+    mails = []
+    link = site_link(redirect) if email and getattr(settings, "VERTEX_EMAIL_NOTIFICATIONS", True) else None
     for employee in {e.pk: e for e in recipients if e is not None}.values():
         user = getattr(employee, "employee_user_id", None)
         if user is None or (sender is not None and employee == sender):
@@ -30,6 +73,17 @@ def notify_employees(sender, recipients, verb, redirect="", icon="people-outline
             sent += 1
         except Exception:
             logger.exception("Vertex notification failed for %s", employee)
+            continue
+        address = (getattr(employee, "email", "") or "").strip()
+        if link and address:
+            mails.append((address, getattr(employee, "employee_first_name", ""), str(verb), link))
+    if mails:
+        if getattr(settings, "VERTEX_EMAIL_BACKGROUND", True):
+            from base.mail_helpers import run_in_background
+
+            run_in_background(_mail_notifications, mails)
+        else:
+            _mail_notifications(mails)
     return sent
 
 
