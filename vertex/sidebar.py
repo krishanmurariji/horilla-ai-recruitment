@@ -5,8 +5,11 @@ Sidebar menu for Ariel Vertex. Each phase appends submenus; visibility follows t
 ordinary Ariel HR permissions (superusers always see everything).
 """
 
-from django.urls import reverse
+from django.apps import apps
+from django.urls import reverse, reverse_lazy
 from django.utils.translation import gettext_lazy as _
+
+from horilla.menu import settings_menu
 
 MENU = _("Vertex")
 IMG_SRC = "images/ui/grid.svg"
@@ -28,16 +31,6 @@ SUBMENUS = [
         "accessibility": "vertex.sidebar.status_accessibility",
     },
     {
-        "menu": _("Hiring Requests"),
-        "redirect": reverse("vertex-hiring"),
-        "accessibility": "vertex.sidebar.hiring_accessibility",
-    },
-    {
-        "menu": _("Resource Visibility"),
-        "redirect": reverse("vertex-resources"),
-        "accessibility": "vertex.sidebar.resources_accessibility",
-    },
-    {
         "menu": _("Reviews"),
         "redirect": reverse("vertex-reviews"),
         "accessibility": "vertex.sidebar.reviews_accessibility",
@@ -53,6 +46,11 @@ SUBMENUS = [
         "accessibility": "vertex.sidebar.feedback_accessibility",
     },
     {
+        "menu": _("My Performance"),
+        "redirect": reverse("vertex-my-performance"),
+        "accessibility": "vertex.sidebar.my_performance_accessibility",
+    },
+    {
         "menu": _("Performance Reports"),
         "redirect": reverse("vertex-performance"),
         "accessibility": "vertex.sidebar.performance_accessibility",
@@ -61,16 +59,6 @@ SUBMENUS = [
         "menu": _("Improvement Plans"),
         "redirect": reverse("vertex-pip"),
         "accessibility": "vertex.sidebar.pip_accessibility",
-    },
-    {
-        "menu": _("Appraisal Cycles"),
-        "redirect": reverse("vertex-cycles"),
-        "accessibility": "vertex.sidebar.cycles_accessibility",
-    },
-    {
-        "menu": _("Appraisal Forms"),
-        "redirect": reverse("vertex-appraisal-forms"),
-        "accessibility": "vertex.sidebar.appraisal_forms_accessibility",
     },
     {
         "menu": _("Appraisals"),
@@ -83,6 +71,11 @@ SUBMENUS = [
         "accessibility": "vertex.sidebar.goals_accessibility",
     },
     {
+        "menu": _("Appraisal Cycles"),
+        "redirect": reverse("vertex-cycles"),
+        "accessibility": "vertex.sidebar.cycles_accessibility",
+    },
+    {
         "menu": _("Promotion & Hike"),
         "redirect": reverse("vertex-promotions"),
         "accessibility": "vertex.sidebar.promotions_accessibility",
@@ -93,19 +86,24 @@ SUBMENUS = [
         "accessibility": "vertex.sidebar.training_accessibility",
     },
     {
-        "menu": _("Expenses"),
-        "redirect": reverse("vertex-expenses"),
-        "accessibility": "vertex.sidebar.expenses_accessibility",
-    },
-    {
-        "menu": _("Expense Settings"),
-        "redirect": reverse("vertex-expense-settings"),
-        "accessibility": "vertex.sidebar.expense_settings_accessibility",
-    },
-    {
         "menu": _("Talent Analytics"),
         "redirect": reverse("vertex-analytics"),
         "accessibility": "vertex.sidebar.analytics_accessibility",
+    },
+    {
+        "menu": _("Resource Visibility"),
+        "redirect": reverse("vertex-resources"),
+        "accessibility": "vertex.sidebar.resources_accessibility",
+    },
+    {
+        "menu": _("Hiring Requests"),
+        "redirect": reverse("vertex-hiring"),
+        "accessibility": "vertex.sidebar.hiring_accessibility",
+    },
+    {
+        "menu": _("Expenses"),
+        "redirect": reverse("vertex-expenses"),
+        "accessibility": "vertex.sidebar.expenses_accessibility",
     },
     {
         "menu": _("Reports"),
@@ -113,9 +111,9 @@ SUBMENUS = [
         "accessibility": "vertex.sidebar.reports_accessibility",
     },
     {
-        "menu": _("My Performance"),
-        "redirect": reverse("vertex-my-performance"),
-        "accessibility": "vertex.sidebar.my_performance_accessibility",
+        "menu": _("Expense Settings"),
+        "redirect": reverse("vertex-expense-settings"),
+        "accessibility": "vertex.sidebar.expense_settings_accessibility",
     },
 ]
 
@@ -202,3 +200,19 @@ def analytics_accessibility(request, submenu, user_perms, *args, **kwargs):
 
 def reports_accessibility(request, submenu, user_perms, *args, **kwargs):
     return request.user.has_perm("vertex.view_managementreport")
+
+
+@settings_menu.register
+class VertexSettings:
+    """Settings > Vertex: where the appraisal form templates are managed."""
+
+    title = _("Vertex")
+    order = 9
+    condition = lambda self, request: apps.is_installed("vertex")
+    items = [
+        {
+            "label": _("Appraisal Forms"),
+            "url": reverse_lazy("vertex-appraisal-forms"),
+            "accessibility": appraisal_forms_accessibility,
+        },
+    ]
