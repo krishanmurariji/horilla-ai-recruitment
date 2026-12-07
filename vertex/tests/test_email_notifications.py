@@ -10,6 +10,7 @@ from django.core import mail
 from django.test import TestCase, override_settings
 
 from base.mail_letterhead import render_letterhead_content
+from horilla.horilla_middlewares import _thread_locals
 from vertex.notify import notify_employees, site_link
 from vertex.tests.test_projects import make_employee
 
@@ -25,11 +26,13 @@ MAIL = override_settings(
 class VertexNotificationMailTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        _thread_locals.request = None  # a request left behind by an earlier test names a user that no longer exists
         cls.boss = make_employee("Boss", "boss@n.example", "9700000001")
         cls.ann = make_employee("Ann", "ann@n.example", "9700000002")
         cls.bob = make_employee("Bob", "bob@n.example", "9700000003")
 
     def setUp(self):
+        _thread_locals.request = None
         mail.outbox.clear()
 
     def test_a_notification_is_also_mailed_with_a_greeting_and_a_link(self):

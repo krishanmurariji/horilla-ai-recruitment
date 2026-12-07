@@ -239,6 +239,13 @@ class FormsPageTests(AppraisalBase):
         self.assertEqual(self.login(self.dev).get(reverse(self.URL)).status_code, 302)  # sent away, no page
         self.assertContains(self.login(self.hr).get(reverse(self.URL)), "Weights total")
 
+    def test_the_page_opens_inside_the_settings_page(self):
+        """Clicked from Settings, only #settingsContainer is swapped in, so the page must carry it."""
+        page = self.login(self.hr).get(reverse(self.URL))
+        self.assertContains(page, 'id="settingsContainer"')
+        self.assertContains(page, "Each role has a self form")
+        self.assertContains(page, 'id="appraisal-forms"')  # listed in the Settings menu
+
     def test_hr_saves_a_form_for_a_role(self):
         response = self.save([("Craft", "rating", 60, False), ("Care", "rating", 40, True), ("Notes", "text", 0, False)], weighted=True)
         self.assertEqual(response.status_code, 302)
