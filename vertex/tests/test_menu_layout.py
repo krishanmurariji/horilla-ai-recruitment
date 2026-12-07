@@ -32,3 +32,11 @@ class VertexMenuLayoutTests(TestCase):
         request.user = user
         entries = {str(e["title"]): [str(i["label"]) for i in e["items"]] for e in settings_registry.get_entries(request)}
         self.assertEqual(entries.get("Vertex"), ["Appraisal Forms"])
+
+    def test_every_item_sits_in_one_of_the_five_groups_in_order(self):
+        groups = []
+        for item in sidebar.SUBMENUS:
+            group = str(item["group"])
+            if not groups or groups[-1] != group:
+                groups.append(group)
+        self.assertEqual(groups, ["Overview", "Review & Growth", "Performance", "People & Resources", "Administration"])

@@ -158,6 +158,21 @@
         text-decoration: none;
         transition: background-color 0.12s ease, color 0.12s ease;
     }
+    /* optional group headings inside a module's submenu (an item with a "group" key) */
+    .sb-section li.sb-group-title {
+        padding: 0.875rem 0.75rem 0.25rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #9ca3af;
+    }
+    .sb-section li.sb-group-title:first-child {
+        padding-top: 0.25rem;
+    }
+    body.dark .sb-section li.sb-group-title {
+        color: #9ca3af;
+    }
     .sb-section a.sidebar-subnav-link:hover {
         background: #f3f4f6;
         color: #111827;
@@ -322,6 +337,7 @@
             {% for menues in sidebar %}
                 <ul class="sb-section sidebar-subnav" data-menu="{{ menues.menu }}" hidden>
                     {% for submenu in menues.submenu %}
+                        {% ifchanged submenu.group %}{% if submenu.group %}<li class="sb-group-title" role="presentation">{{ submenu.group }}</li>{% endif %}{% endifchanged %}
                         <li>
                             <a
                                 href="{{ submenu.redirect }}"

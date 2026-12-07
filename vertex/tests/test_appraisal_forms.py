@@ -245,6 +245,7 @@ class FormsPageTests(AppraisalBase):
         self.assertContains(page, 'id="settingsContainer"')
         self.assertContains(page, "Each role has a self form")
         self.assertContains(page, 'id="appraisal-forms"')  # listed in the Settings menu
+        self.assertContains(page, 'class="sb-group-title"')  # the Vertex submenu shows its group headings
 
     def test_hr_saves_a_form_for_a_role(self):
         response = self.save([("Craft", "rating", 60, False), ("Care", "rating", 40, True), ("Notes", "text", 0, False)], weighted=True)
