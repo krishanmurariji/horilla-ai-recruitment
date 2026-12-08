@@ -934,7 +934,7 @@ class Feedback(models.Model):
 
     def get_average_display(self):
         average = self.get_average_score()
-        return f"{average}%" if average is not None else "-"
+        return f"{average / 20:.1f} / 5" if average is not None else "-"
 
 
 class AllFeedback(Feedback):

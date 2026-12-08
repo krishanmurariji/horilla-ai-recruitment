@@ -10,7 +10,7 @@ from django.utils.translation import gettext_lazy as _
 
 from employee.models import Employee
 from vertex import performance
-from vertex.widgets import ScoreSliderWidget
+from vertex.widgets import StarRatingWidget
 from vertex.forms import ModelForm
 from vertex.models import (
     Feedback,
@@ -23,6 +23,16 @@ from vertex.models import (
 
 _DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 _PERIOD = re.compile(r"^\d{4}-(Q[1-4]|0[1-9]|1[0-2])$", re.I)
+
+
+STAR_VALUE = 20  # one star in the 0 to 100 scale the performance reports use
+
+
+def _to_stars(score):
+    """1 to 5 stars for a stored 0 to 100 score (an older score such as 72 shows as the nearest star)."""
+    if score is None:
+        return None
+    return max(1, min(5, round(score / STAR_VALUE)))
 
 
 def _people(exclude=None):
@@ -98,10 +108,11 @@ class FeedbackForm(ModelForm):
         }
         for category in performance.CATEGORIES:
             current = existing.get(category.key)
+            # the person gives 1 to 5 stars; the reports keep working in 0 to 100, so a star is worth 20 (see category_data)
             self.fields[f"score_{category.key}"] = forms.IntegerField(
-                required=False, min_value=0, max_value=100, label=_("Score (0 to 100)"),
-                initial=current.score if current and not current.not_applicable else None,
-                widget=ScoreSliderWidget(),
+                required=False, min_value=1, max_value=5, label=_("Rating"),
+                initial=_to_stars(current.score) if current and not current.not_applicable else None,
+                widget=StarRatingWidget(),
             )
             if category.can_be_na:
                 self.fields[f"na_{category.key}"] = forms.BooleanField(
@@ -151,7 +162,7 @@ class FeedbackForm(ModelForm):
                 skipped = category.can_be_na and data.get(f"na_{category.key}")
                 if not skipped and data.get(f"score_{category.key}") is None:
                     self.add_error(
-                        f"score_{category.key}", _("Score every applicable competency before submitting.")
+                        f"score_{category.key}", _("Rate every applicable competency before submitting.")
                     )
         return data
 
@@ -164,7 +175,7 @@ class FeedbackForm(ModelForm):
             comment = (self.cleaned_data.get(f"comment_{category.key}") or "").strip()
             if score is None and not na:
                 continue
-            rows.append((category.key, 0 if na else score, na, comment))
+            rows.append((category.key, 0 if na else score * STAR_VALUE, na, comment))
         return rows
 
 

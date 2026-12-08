@@ -51,7 +51,7 @@ def feedback_post(subject, **extra):
         "internal_notes": "Confidential remark",
     }
     for key in CATEGORY_KEYS:
-        data[f"score_{key}"] = 80
+        data[f"score_{key}"] = 4  # four stars, stored as 80 on the 0 to 100 scale
         data[f"comment_{key}"] = ""
     data.update(extra)
     return data
@@ -270,6 +270,32 @@ class FeedbackWorkflowTests(VertexTestBase):
         self.assertEqual(feedback.category_scores.count(), len(CATEGORY_KEYS))
         self.assertEqual(feedback.get_average_score(), 80)
 
+    def test_feedback_is_rated_with_stars_not_a_slider(self):
+        page = self.author_client.get(reverse("vertex-feedback-new"), **HX)
+        self.assertEqual(page.content.decode().count('class="vx-stars"'), len(CATEGORY_KEYS))
+        self.assertNotContains(page, 'type="range"')
+        self.create(score_technical=5, score_delivery=2)
+        feedback = Feedback.objects.get()
+        scores = {c.category: c.score for c in feedback.category_scores.all()}
+        self.assertEqual((scores["technical"], scores["delivery"], scores["collaboration"]), (100, 40, 80))  # a star is 20
+        self.assertEqual(feedback.get_average_display(), "3.9 / 5")
+
+    def test_the_detail_page_shows_stars_and_an_average_out_of_five(self):
+        self.create()
+        feedback = Feedback.objects.get()
+        page = self.author_client.get(feedback.get_absolute_url())
+        self.assertContains(page, 'class="vx-starsro"', count=len(CATEGORY_KEYS))
+        self.assertContains(page, "4.0 / 5")
+        self.assertNotContains(page, '<div class="vx-meter">')  # the old bar element is gone (the style rule may stay)
+
+    def test_an_older_score_opens_as_the_nearest_star(self):
+        from vertex.forms_performance import _to_stars
+        from vertex.templatetags.vertex_extras import out_of_five, stars
+
+        self.assertEqual([_to_stars(x) for x in (None, 0, 12, 72, 100)], [None, 1, 1, 4, 5])
+        self.assertEqual(out_of_five(72), "3.6 / 5")
+        self.assertEqual(str(stars(72)).count('class="on"'), 4)
+
     def test_submit_now_notifies_the_approvers(self):
         self.create(submit_now="on")
         self.assertEqual(Feedback.objects.get().status, FeedbackStatus.SUBMITTED)
@@ -285,7 +311,7 @@ class FeedbackWorkflowTests(VertexTestBase):
         data["score_technical"] = ""
         page = self.author_client.post(reverse("vertex-feedback-new"), data, **HX)
         self.assertFalse(Feedback.objects.exists())
-        self.assertContains(page, "Score every applicable competency")
+        self.assertContains(page, "Rate every applicable competency")
         # a draft may be incomplete
         data.pop("submit_now")
         self.author_client.post(reverse("vertex-feedback-new"), data, **HX)
@@ -296,8 +322,9 @@ class FeedbackWorkflowTests(VertexTestBase):
         client = Feedback.objects.get().category_scores.get(category="client")
         self.assertTrue(client.not_applicable)
 
-    def test_scores_are_limited_to_0_100_and_the_period_is_checked(self):
-        self.create(score_technical=101)
+    def test_ratings_are_limited_to_1_to_5_stars_and_the_period_is_checked(self):
+        self.create(score_technical=6)
+        self.create(score_technical=0)
         self.create(period="next year")
         self.assertFalse(Feedback.objects.exists())
 

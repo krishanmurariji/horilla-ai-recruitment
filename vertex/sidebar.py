@@ -129,12 +129,6 @@ SUBMENUS = [
         "redirect": reverse("vertex-reports"),
         "accessibility": "vertex.sidebar.reports_accessibility",
     },
-    {
-        "group": _("Administration"),
-        "menu": _("Expense Settings"),
-        "redirect": reverse("vertex-expense-settings"),
-        "accessibility": "vertex.sidebar.expense_settings_accessibility",
-    },
 ]
 
 
@@ -224,7 +218,7 @@ def reports_accessibility(request, submenu, user_perms, *args, **kwargs):
 
 @settings_menu.register
 class VertexSettings:
-    """Settings > Vertex: where the appraisal form templates are managed."""
+    """Settings > Vertex: where the appraisal form templates and the expense settings are managed."""
 
     title = _("Vertex")
     order = 9
@@ -234,5 +228,10 @@ class VertexSettings:
             "label": _("Appraisal Forms"),
             "url": reverse_lazy("vertex-appraisal-forms"),
             "accessibility": appraisal_forms_accessibility,
+        },
+        {
+            "label": _("Vertex Expense"),
+            "url": reverse_lazy("vertex-expense-settings"),
+            "accessibility": expense_settings_accessibility,
         },
     ]

@@ -366,7 +366,7 @@ class WorkflowAsEachUserTests(RoleMatrixBase):
 
     # ---- performance ----
 
-    def scores(self, value=80):
+    def scores(self, value=4):  # stars; stored as 80
         return {f"score_{c.key}": value for c in performance.CATEGORIES}
 
     def feedback_data(self, subject, **extra):

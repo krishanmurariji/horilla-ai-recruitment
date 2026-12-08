@@ -18,7 +18,7 @@ class VertexMenuLayoutTests(TestCase):
                 "Dashboard", "Projects", "Status Updates",
                 "Reviews", "Meeting Minutes", "Feedback", "My Performance", "Performance Reports", "Improvement Plans",
                 "Appraisals", "Goals", "Appraisal Cycles", "Promotion & Hike", "Learning", "Talent Analytics",
-                "Resource Visibility", "Hiring Requests", "Expenses", "Reports", "Expense Settings",
+                "Resource Visibility", "Hiring Requests", "Expenses", "Reports",
             ],
         )
 
@@ -26,17 +26,17 @@ class VertexMenuLayoutTests(TestCase):
         self.assertNotIn("Appraisal Forms", [str(i["menu"]) for i in sidebar.SUBMENUS])
         section = sidebar.VertexSettings
         self.assertEqual(str(section.title), "Vertex")
-        self.assertEqual([str(i["label"]) for i in section.items], ["Appraisal Forms"])
+        self.assertEqual([str(i["label"]) for i in section.items], ["Appraisal Forms", "Vertex Expense"])
         user = get_user_model().objects.create_superuser("menu_admin", "menu@x.example", "pw-Menu-1234")
         request = RequestFactory().get("/")
         request.user = user
         entries = {str(e["title"]): [str(i["label"]) for i in e["items"]] for e in settings_registry.get_entries(request)}
-        self.assertEqual(entries.get("Vertex"), ["Appraisal Forms"])
+        self.assertEqual(entries.get("Vertex"), ["Appraisal Forms", "Vertex Expense"])
 
-    def test_every_item_sits_in_one_of_the_five_groups_in_order(self):
+    def test_every_item_sits_in_one_of_the_four_groups_in_order(self):
         groups = []
         for item in sidebar.SUBMENUS:
             group = str(item["group"])
             if not groups or groups[-1] != group:
                 groups.append(group)
-        self.assertEqual(groups, ["Overview", "Review & Growth", "Performance", "People & Resources", "Administration"])
+        self.assertEqual(groups, ["Overview", "Review & Growth", "Performance", "People & Resources"])

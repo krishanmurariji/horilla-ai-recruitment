@@ -1,5 +1,5 @@
 {% extends "index.html" %}
-{% load i18n %}
+{% load i18n vertex_extras %}
 {% block content %}
 {% include "vertex/_vx.html" %}
 <div class="oh-wrapper">
@@ -60,17 +60,16 @@
     <div class="vx-card vx-card--pad">
       <div style="display:flex;justify-content:space-between;align-items:baseline">
         <h2 class="vx-section-title">{% trans "Competency scores" %}</h2>
-        {% if average is not None %}<span class="vx-chip vx-chip--brand">{% trans "Average" %} {{ average }}%</span>{% endif %}
+        {% if average is not None %}<span class="vx-chip vx-chip--brand">{% trans "Average" %} {{ average|out_of_five }}</span>{% endif %}
       </div>
       <div class="vx-bars">
         {% for r in rows %}
           <div>
             <div class="vx-bar-head"><span>{{ r.name }}</span>
               {% if r.not_applicable %}<b style="color:var(--vx-muted)">{% trans "Not applicable" %}</b>
-              {% elif r.score is not None %}<b>{{ r.score }}%</b>
+              {% elif r.score is not None %}<b>{{ r.score|stars }}</b>
               {% else %}<b style="color:var(--vx-faint)">{% trans "Not scored yet" %}</b>{% endif %}
             </div>
-            {% if r.score is not None %}<div class="vx-meter"><span style="width:{{ r.score }}%;background:{{ r.colour }}"></span></div>{% endif %}
             {% if r.comment %}<div class="vx-bar-note">{{ r.comment }}</div>{% endif %}
           </div>
         {% endfor %}

@@ -1,6 +1,6 @@
-{% extends "index.html" %}
+{% extends "settings.html" %}
 {% load i18n %}
-{% block content %}
+{% block settings %}
 {% include "vertex/_vx.html" %}
 <div class="oh-wrapper">
 <div class="vx-page" style="max-width:820px">
@@ -32,12 +32,12 @@
       <h2 class="vx-section-title">{% trans "Send a summary now" %}</h2>
       <p class="vx-text" style="color:var(--vx-muted)">{% trans "Sends to the recipients above straight away. The automatic summaries still go out at their usual time." %}</p>
       <div class="vx-btnrow">
-        <form method="post" action="{% url 'vertex-expense-summary-now' 'daily' %}">{% csrf_token %}<button type="submit" class="oh-btn oh-btn--light"><ion-icon name="paper-plane-outline" class="me-1"></ion-icon>{% trans "Daily summary" %}</button></form>
-        <form method="post" action="{% url 'vertex-expense-summary-now' 'weekly' %}">{% csrf_token %}<button type="submit" class="oh-btn oh-btn--light"><ion-icon name="paper-plane-outline" class="me-1"></ion-icon>{% trans "Weekly summary" %}</button></form>
+        <form method="post" data-settings-native="true" action="{% url 'vertex-expense-summary-now' 'daily' %}">{% csrf_token %}<button type="submit" class="oh-btn oh-btn--light"><ion-icon name="paper-plane-outline" class="me-1"></ion-icon>{% trans "Daily summary" %}</button></form>
+        <form method="post" data-settings-native="true" action="{% url 'vertex-expense-summary-now' 'weekly' %}">{% csrf_token %}<button type="submit" class="oh-btn oh-btn--light"><ion-icon name="paper-plane-outline" class="me-1"></ion-icon>{% trans "Weekly summary" %}</button></form>
       </div>
     </div>
     {% endif %}
   </div>
 </div>
 </div>
-{% endblock content %}
+{% endblock settings %}

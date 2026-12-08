@@ -56,3 +56,26 @@ def section_hint(value):
     """"Title|details" -> "details" (empty when there is none)."""
     parts = str(value).split("|", 1)
     return parts[1] if len(parts) > 1 else ""
+
+
+@register.filter
+def stars(score):
+    """A 0 to 100 score shown as five stars (a star is worth 20)."""
+    try:
+        filled = max(0, min(5, round(float(score) / 20)))
+    except (TypeError, ValueError):
+        return ""
+    return mark_safe(
+        f'<span class="vx-starsro" role="img" aria-label="{filled} out of 5">'
+        + "".join(f'<i class="{"on" if n < filled else ""}">&#9733;</i>' for n in range(5))
+        + "</span>"
+    )
+
+
+@register.filter
+def out_of_five(score):
+    """A 0 to 100 score as 'x.x / 5'."""
+    try:
+        return f"{float(score) / 20:.1f} / 5"
+    except (TypeError, ValueError):
+        return ""
