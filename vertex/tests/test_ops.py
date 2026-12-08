@@ -115,14 +115,14 @@ class AuditTests(OpsBase):
         client = self.login(self.admin)
         client.post(
             reverse("vertex-goal-new"),
-            {"employee": self.dev.pk, "title": "Audit me", "category": "x", "weightage": "20", "target_date": "2027-06-30"},
+            {"employee": self.dev.pk, "title": "Audit me", "category": "", "weightage": "20", "target_date": "2027-06-30"},
             **HX,
         )
         goal = Goal.objects.get(title="Audit me")
         created = self.entries(Goal, object_pk=goal.pk, action=LogEntry.Action.CREATE).get()
         self.assertEqual(created.actor_id, self.admin.employee_user_id.pk)
         client.post(reverse("vertex-goal-edit", args=[goal.pk]), {
-            "employee": self.dev.pk, "title": "Audit me too", "category": "x", "weightage": "20", "target_date": "2027-06-30",
+            "employee": self.dev.pk, "title": "Audit me too", "category": "", "weightage": "20", "target_date": "2027-06-30",
         }, **HX)
         updated = self.entries(Goal, object_pk=goal.pk, action=LogEntry.Action.UPDATE).get()
         self.assertEqual(updated.changes_dict["title"], ["Audit me", "Audit me too"])
