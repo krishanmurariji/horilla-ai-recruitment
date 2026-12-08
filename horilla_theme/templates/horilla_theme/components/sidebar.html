@@ -158,20 +158,56 @@
         text-decoration: none;
         transition: background-color 0.12s ease, color 0.12s ease;
     }
-    /* optional group headings inside a module's submenu (an item with a "group" key) */
+    /* optional group headings inside a module's submenu (an item with a "group" key); click to expand/collapse */
     .sb-section li.sb-group-title {
-        padding: 0.875rem 0.75rem 0.25rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-top: 0.25rem;
+        padding: 0.5rem 0.75rem;
+        border-radius: 0.5rem;
         font-size: 0.6875rem;
         font-weight: 600;
         letter-spacing: 0.06em;
         text-transform: uppercase;
-        color: #9ca3af;
+        color: #6b7280;
+        cursor: pointer;
+        user-select: none;
     }
     .sb-section li.sb-group-title:first-child {
-        padding-top: 0.25rem;
+        margin-top: 0;
+    }
+    .sb-section li.sb-group-title:hover {
+        background: #f3f4f6;
+        color: #111827;
+    }
+    .sb-section li.sb-group-title:focus-visible {
+        outline: 2px solid var(--sb-accent);
+        outline-offset: -2px;
+    }
+    .sb-section li.sb-group-title::after {
+        content: "";
+        width: 0.4rem;
+        height: 0.4rem;
+        flex: none;
+        border-right: 2px solid currentColor;
+        border-bottom: 2px solid currentColor;
+        transform: rotate(-45deg);
+        transition: transform 0.15s ease;
+    }
+    .sb-section li.sb-group-title[aria-expanded="true"]::after {
+        transform: rotate(45deg);
+    }
+    .sb-section li[hidden] {
+        display: none;
     }
     body.dark .sb-section li.sb-group-title {
         color: #9ca3af;
+    }
+    body.dark .sb-section li.sb-group-title:hover {
+        background: rgba(255, 255, 255, 0.06);
+        color: #ffffff;
     }
     .sb-section a.sidebar-subnav-link:hover {
         background: #f3f4f6;
@@ -337,7 +373,7 @@
             {% for menues in sidebar %}
                 <ul class="sb-section sidebar-subnav" data-menu="{{ menues.menu }}" hidden>
                     {% for submenu in menues.submenu %}
-                        {% ifchanged submenu.group %}{% if submenu.group %}<li class="sb-group-title" role="presentation">{{ submenu.group }}</li>{% endif %}{% endifchanged %}
+                        {% ifchanged submenu.group %}{% if submenu.group %}<li class="sb-group-title" role="button" tabindex="0" aria-expanded="true">{{ submenu.group }}</li>{% endif %}{% endifchanged %}
                         <li>
                             <a
                                 href="{{ submenu.redirect }}"
@@ -450,6 +486,45 @@
             return null;
         }
 
+        // ── Group headings (accordion) ───────────────────────────────────────
+        // A heading opens or closes the items under it; the group holding the current page opens on its own.
+        function groupItems(title) {
+            var items = [];
+            for (var n = title.nextElementSibling; n && !n.classList.contains("sb-group-title"); n = n.nextElementSibling) items.push(n);
+            return items;
+        }
+        function setGroup(title, open) {
+            title.setAttribute("aria-expanded", open ? "true" : "false");
+            groupItems(title).forEach(function (li) { li.hidden = !open; });
+        }
+        function toggleGroup(title) {
+            setGroup(title, title.getAttribute("aria-expanded") !== "true");
+        }
+        // Open only the group that holds the current page (or the first group when the page is elsewhere).
+        function openActiveGroups() {
+            sections.forEach(function (section) {
+                var titles = Array.prototype.slice.call(section.querySelectorAll(".sb-group-title"));
+                if (!titles.length) return;
+                var active = section.querySelector(".oh-sidebar-active-link");
+                var current = active ? active.closest("li") : null;
+                var openTitle = titles[0];
+                if (current) {
+                    for (var n = current.previousElementSibling; n; n = n.previousElementSibling) {
+                        if (n.classList.contains("sb-group-title")) { openTitle = n; break; }
+                    }
+                }
+                titles.forEach(function (t) { setGroup(t, t === openTitle); });
+            });
+        }
+        sidebarEl.addEventListener("click", function (e) {
+            var title = e.target.closest && e.target.closest(".sb-group-title");
+            if (title) toggleGroup(title);
+        });
+        sidebarEl.addEventListener("keydown", function (e) {
+            var title = e.target.closest && e.target.closest(".sb-group-title");
+            if (title && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggleGroup(title); }
+        });
+
         // Draw the rail highlight and the panel from activeMenu / panelHidden.
         function render() {
             var section = activeMenu ? sectionFor(activeMenu) : null;
@@ -482,6 +557,8 @@
         }
 
         // Longest matching submenu link wins, so /employee/ does not shadow /employee/employee-view/.
+        var groupsReady = false;
+        var lastActive = null;
         function syncToUrl() {
             var path = window.location.pathname;
             var best = null;
@@ -506,6 +583,8 @@
                 var dashHref = dash && dash.getAttribute("href");
                 if (dashHref && (path === "/" || path.indexOf(dashHref) === 0)) setActiveMenu("Dashboard");
             }
+            // only re-fold when the page moved: other htmx swaps must not undo what the user opened by hand
+            if (!groupsReady || best !== lastActive) { groupsReady = true; lastActive = best; openActiveGroups(); }
             render();
         }
 
