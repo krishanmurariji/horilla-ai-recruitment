@@ -15,7 +15,7 @@
 
   <div class="vx-card vx-card--pad" style="margin-bottom:1rem">
     <h2 class="vx-section-title">{% trans "How the final rating is worked out" %}</h2>
-    <form method="post" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
+    <form method="post" data-settings-native="true" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
       {% csrf_token %}
       <input type="hidden" name="action" value="split">
       <input type="hidden" name="role" value="{{ role }}">
@@ -42,7 +42,7 @@
       <span class="vx-meta" style="align-self:center">{% if saved %}{% trans "Saved form" %}{% else %}{% trans "Built-in form (not saved yet)" %}{% endif %} &middot; * {% trans "has a saved form" %}</span>
     </form>
 
-    <form method="post" id="areaForm">
+    <form method="post" data-settings-native="true" id="areaForm">
       {% csrf_token %}
       <input type="hidden" name="action" value="save">
       <input type="hidden" name="role" value="{{ role }}">
@@ -78,7 +78,7 @@
       </div>
     </form>
     {% if can_edit and saved %}
-    <form method="post" style="margin-top:.8rem" onsubmit="return confirm('{% trans "Go back to the built-in form for this role?" %}')">
+    <form method="post" data-settings-native="true" style="margin-top:.8rem" onsubmit="return confirm('{% trans "Go back to the built-in form for this role?" %}')">
       {% csrf_token %}
       <input type="hidden" name="action" value="reset">
       <input type="hidden" name="role" value="{{ role }}">

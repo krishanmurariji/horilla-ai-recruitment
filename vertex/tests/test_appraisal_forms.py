@@ -246,6 +246,8 @@ class FormsPageTests(AppraisalBase):
         self.assertContains(page, "Each role has a self form")
         self.assertContains(page, 'id="appraisal-forms"')  # listed in the Settings menu
         self.assertContains(page, 'class="sb-group-title"')  # the Vertex submenu shows its group headings
+        # inside Settings a plain POST would be sent through ajax and lose the chosen role: these must post natively
+        self.assertEqual(page.content.decode().count('data-settings-native="true"'), 2)
 
     def test_hr_saves_a_form_for_a_role(self):
         response = self.save([("Craft", "rating", 60, False), ("Care", "rating", 40, True), ("Notes", "text", 0, False)], weighted=True)

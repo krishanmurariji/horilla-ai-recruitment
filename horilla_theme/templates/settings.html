@@ -110,7 +110,8 @@
         		const $panel = $button.next(".accordion-panel");
         		$panel.removeClass("max-h-0").addClass("max-h-[9999px]");
         		$button.find(".icon").text("-");
-        		if (lastItem) {
+        		// a page opened with a query (a chosen filter, a redirect after saving) is already where the user wants to be
+        		if (lastItem && !window.location.search) {
         			const anchor = document.getElementById(lastItem)?.querySelector("a");
         			if (anchor) anchor.click(); // native click — HTMX intercepts this
         		}
