@@ -180,6 +180,10 @@ def appraisal_forms_accessibility(request, submenu, user_perms, *args, **kwargs)
     return request.user.has_perm("vertex.view_appraisalformtemplate")
 
 
+def scheduled_notices_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_schedulednotice")
+
+
 def appraisals_accessibility(request, submenu, user_perms, *args, **kwargs):
     return request.user.has_perm("vertex.view_appraisal")
 
@@ -233,5 +237,10 @@ class VertexSettings:
             "label": _("Vertex Expense"),
             "url": reverse_lazy("vertex-expense-settings"),
             "accessibility": expense_settings_accessibility,
+        },
+        {
+            "label": _("Scheduled Notices"),
+            "url": reverse_lazy("vertex-scheduled-notices"),
+            "accessibility": scheduled_notices_accessibility,
         },
     ]

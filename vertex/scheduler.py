@@ -42,6 +42,18 @@ def expense_summaries_tick():
         logger.exception("Vertex expense summary job failed")
 
 
+@with_db_cleanup
+def scheduled_notices_tick():
+    from vertex import scheduled_notices
+
+    try:
+        sent = scheduled_notices.send_due()
+        if sent:
+            logger.info("Vertex scheduled notices sent: %s", sent)
+    except Exception:
+        logger.exception("Vertex scheduled notices job failed")
+
+
 if not any(
     cmd in sys.argv
     for cmd in [
@@ -60,4 +72,5 @@ if not any(
     scheduler = BackgroundScheduler()
     scheduler.add_job(expense_summaries_tick, "interval", minutes=15)
     scheduler.add_job(automatic_jobs_tick, "interval", minutes=15)
+    scheduler.add_job(scheduled_notices_tick, "interval", minutes=1)
     scheduler.start()

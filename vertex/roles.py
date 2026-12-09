@@ -37,6 +37,7 @@ ROLES = {
         "view_promotion", "add_promotion", "view_allpromotions", "change_promotionvalidation",
         "view_trainingrecommendation", "add_trainingrecommendation", "change_trainingrecommendation",
         "delete_trainingrecommendation", "view_alltraining",
+        "view_schedulednotice", "add_schedulednotice", "change_schedulednotice",
         "view_expense", "view_allexpenses", "view_expensesetting",
         "view_talentanalytics", "view_payrollexport", "view_managementreport",
     ],

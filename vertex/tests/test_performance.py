@@ -546,6 +546,19 @@ class ReportPagesTests(VertexTestBase):
         self.assertContains(page, "Work on estimates")
         self.assertNotContains(page, "Someone else")
 
+    def test_report_and_my_performance_show_stars_not_bars(self):
+        self.generate()
+        report = PerformanceReport.objects.get()
+        self.hr_client.post(reverse("vertex-performance-publish", args=[report.pk]))
+        for page in (
+            self.hr_client.get(report.get_absolute_url()),
+            self.login(self.person).get(reverse("vertex-my-performance")),
+        ):
+            self.assertContains(page, 'class="vx-starsro"')
+            self.assertContains(page, " / 5")
+            self.assertNotContains(page, '<div class="vx-meter">')
+            self.assertNotContains(page, 'class="vx-trend"')
+
     def test_my_performance_needs_its_permission(self):
         self.assertNotEqual(self.login(self.peer).get(reverse("vertex-my-performance")).status_code, 200)
 

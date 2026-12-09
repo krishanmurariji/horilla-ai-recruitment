@@ -15,6 +15,7 @@ from vertex import (
     views_dashboard,
     views_expenses,
     views_minutes,
+    views_notices,
     views_performance,
     views_promotions,
     views_reports,
@@ -117,6 +118,8 @@ urlpatterns = [
     path("improvement-plans/new/", cbv_performance.PipFormView.as_view(), name="vertex-pip-new"),
     path("improvement-plans/<int:pk>/edit/", cbv_performance.PipFormView.as_view(), name="vertex-pip-edit"),
     # appraisal cycles
+    path("scheduled-notices/", views_notices.scheduled_notices_page, name="vertex-scheduled-notices"),
+    path("scheduled-notices/<int:pk>/cancel/", views_notices.scheduled_notice_cancel, name="vertex-scheduled-notice-cancel"),
     path("appraisal-forms/", views_appraisals.appraisal_forms_page, name="vertex-appraisal-forms"),
     path("appraisal-cycles/", cbv_appraisals.CyclesView.as_view(), name="vertex-cycles"),
     path("appraisal-cycles/nav/", cbv_appraisals.CyclesNavView.as_view(), name="vertex-cycle-nav"),

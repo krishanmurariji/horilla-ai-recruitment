@@ -1,5 +1,5 @@
 {% extends "index.html" %}
-{% load i18n %}
+{% load i18n vertex_extras %}
 {% block content %}
 {% include "vertex/_vx.html" %}
 <div class="oh-wrapper">
@@ -19,14 +19,13 @@
           <div class="vx-label">{% trans "Latest report" %} &middot; {{ latest.period }}</div>
           <div class="vx-chips" style="margin-top:.2rem"><span class="vx-chip">{{ latest.get_rating_html }}</span></div>
         </div>
-        <div style="text-align:right"><div class="vx-big">{{ latest.overall_score }}<span style="font-size:1.2rem;color:var(--vx-muted)">%</span></div></div>
+        <div style="text-align:right"><div class="vx-big">{{ latest.overall_score|out_of_five }}</div><div style="margin-top:.3rem">{{ latest.overall_score|stars }}</div></div>
       </div>
       <hr class="vx-divider">
       <div class="vx-bars">
         {% for r in rows %}
           <div>
-            <div class="vx-bar-head"><span>{{ r.name }}</span>{% if r.not_applicable %}<b style="color:var(--vx-muted)">{% trans "Not applicable" %}</b>{% else %}<b>{{ r.score }}%</b>{% endif %}</div>
-            {% if not r.not_applicable %}<div class="vx-meter"><span style="width:{{ r.score }}%;background:{{ r.colour }}"></span></div>{% endif %}
+            <div class="vx-bar-head"><span>{{ r.name }}</span>{% if r.not_applicable %}<b style="color:var(--vx-muted)">{% trans "Not applicable" %}</b>{% else %}<b>{{ r.score|stars }} {{ r.score|out_of_five }}</b>{% endif %}</div>
           </div>
         {% endfor %}
       </div>
@@ -41,9 +40,9 @@
     {% if trend|length > 1 %}
     <div class="vx-card vx-card--pad">
       <h2 class="vx-section-title">{% trans "Trend" %}</h2>
-      <div class="vx-trend">
+      <div class="vx-stack" style="gap:.5rem">
         {% for t in trend %}
-          <div title="{{ t.rating }}"><b>{{ t.score }}%</b><span style="height:{{ t.score }}%;background:var(--vx-primary)"></span><em>{{ t.period }}</em></div>
+          <div class="vx-bar-head" title="{{ t.rating }}"><span>{{ t.period }}</span><b>{{ t.score|stars }} {{ t.score|out_of_five }}</b></div>
         {% endfor %}
       </div>
     </div>

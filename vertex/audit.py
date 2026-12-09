@@ -45,6 +45,7 @@ TRACKED = {
     "TrainingRecommendation": [],
     "Expense": [],
     "ExpenseSetting": [],
+    "ScheduledNotice": [],
 }
 MASKED = {"ExpenseSetting": ["teams_webhook_url"]}
 

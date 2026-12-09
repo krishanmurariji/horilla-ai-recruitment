@@ -1,0 +1,54 @@
+{% extends "settings.html" %}
+{% load i18n %}
+{% block settings %}
+{% include "vertex/_vx.html" %}
+<div class="oh-wrapper">
+<div class="vx-page" style="max-width:1000px">
+  <h1 class="vx-title">{% trans "Scheduled Notices" %}</h1>
+  <p class="vx-meta">{% blocktrans %}Write a message, choose who gets it and pick a time. At that time it is sent once, in the bell and by e-mail. Right now there are {{ manager_count }} reporting managers and {{ employee_count }} active employees.{% endblocktrans %}</p>
+
+  {% if can_add %}
+  <div class="vx-card vx-card--pad" style="margin-bottom:1rem">
+    <h2 class="vx-section-title">{% trans "New notice" %}</h2>
+    <form method="post" data-settings-native="true" action="{% url 'vertex-scheduled-notices' %}">
+      {% csrf_token %}
+      {% if form.errors %}<ul style="color:#e11d48;margin:0 0 .75rem;padding-left:1.2rem">{% for field in form %}{% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}{% endfor %}</ul>{% endif %}
+      <div class="vx-fields">
+        <div class="vx-full"><label class="vx-label" for="{{ form.title.id_for_label }}">{% trans "Title" %}</label>{{ form.title }}</div>
+        <div class="vx-full"><label class="vx-label" for="{{ form.message.id_for_label }}">{% trans "Message" %}</label>{{ form.message }}</div>
+        <div class="vx-full"><span class="vx-label">{% trans "Send to" %}</span>
+          <div style="display:flex;gap:1.25rem;flex-wrap:wrap">{% for radio in form.audience %}<label style="display:flex;gap:.4rem;align-items:center">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}</div></div>
+        <div class="vx-full"><label class="vx-label" for="{{ form.send_at.id_for_label }}">{% trans "Send at" %}</label>{{ form.send_at }}</div>
+      </div>
+      <div class="vx-btnrow" style="margin-top:.75rem"><button type="submit" class="oh-btn oh-btn--secondary"><ion-icon name="time-outline" class="me-1"></ion-icon>{% trans "Schedule notice" %}</button></div>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="vx-card vx-card--pad">
+    <h2 class="vx-section-title">{% trans "All notices" %}</h2>
+    {% if notices %}
+    <div style="overflow-x:auto"><table class="vx-table" style="width:100%">
+      <thead><tr><th>{% trans "Title" %}</th><th>{% trans "Send to" %}</th><th>{% trans "Send at" %}</th><th>{% trans "Status" %}</th><th>{% trans "Reached" %}</th><th></th></tr></thead>
+      <tbody>
+      {% for n in notices %}
+        <tr>
+          <td><b>{{ n.title }}</b><div class="vx-meta" style="white-space:pre-line">{{ n.message|truncatechars:160 }}</div></td>
+          <td>{{ n.get_audience_display }}</td>
+          <td>{{ n.send_at|date:"d M Y, H:i" }}</td>
+          <td>{{ n.get_status_display }}</td>
+          <td>{% if n.status == "sent" %}{{ n.recipient_count }}{% else %}-{% endif %}</td>
+          <td>{% if can_cancel and n.status == "scheduled" %}
+            <form method="post" data-settings-native="true" action="{% url 'vertex-scheduled-notice-cancel' n.pk %}" onsubmit="return confirm('{% trans "Cancel this notice? Nothing will be sent."|escapejs %}');">{% csrf_token %}<button type="submit" class="oh-btn oh-btn--light">{% trans "Cancel" %}</button></form>
+          {% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+      <div class="vx-empty"><ion-icon name="megaphone-outline"></ion-icon>{% trans "No notices yet." %}</div>
+    {% endif %}
+  </div>
+</div>
+</div>
+{% endblock settings %}

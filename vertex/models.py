@@ -1930,6 +1930,49 @@ class ExpenseSetting(models.Model):
 
 
 # ---------------------------------------------------------------------------
+# Scheduled notices: HR writes a message, picks a time and who gets it (the reporting managers or all
+# employees); at that time it goes out in the bell and by e-mail, once.
+#
+# * view_schedulednotice / add_ / change_ / delete_   the "Scheduled Notices" page under Settings > Vertex
+# ---------------------------------------------------------------------------
+
+
+class NoticeStatus(models.TextChoices):
+    SCHEDULED = "scheduled", _("Scheduled")
+    SENT = "sent", _("Sent")
+    CANCELLED = "cancelled", _("Cancelled")
+
+
+class NoticeAudience(models.TextChoices):
+    REPORTING_MANAGERS = "reporting_managers", _("Reporting managers")
+    ALL_EMPLOYEES = "all_employees", _("All employees")
+
+
+class ScheduledNotice(models.Model):
+    """A custom message sent once, at ``send_at``, to the reporting managers or to all employees (bell and e-mail)."""
+
+    title = models.CharField(max_length=150)
+    message = models.TextField(help_text=_("Plain text. A blank line starts a new paragraph."))
+    send_at = models.DateTimeField()
+    audience = models.CharField(max_length=20, choices=NoticeAudience.choices, default=NoticeAudience.REPORTING_MANAGERS)
+    status = models.CharField(max_length=10, choices=NoticeStatus.choices, default=NoticeStatus.SCHEDULED)
+    created_by = models.ForeignKey(
+        "employee.Employee", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    recipient_count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-send_at", "-id"]
+        verbose_name = _("Scheduled notice")
+        verbose_name_plural = _("Scheduled notices")
+
+    def __str__(self):
+        return self.title
+
+
+# ---------------------------------------------------------------------------
 # Dashboard and talent analytics: permission switches only
 # ---------------------------------------------------------------------------
 
