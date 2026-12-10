@@ -1,10 +1,10 @@
 # Deploying to Oracle Cloud Always Free (replaces Render)
 
-**Cost: $0 forever** if you stay inside Always Free: one Ampere A1 VM (up to 4 OCPU / 24 GB RAM), 200 GB block storage, 10 TB/month egress, plus a free DuckDNS domain and free Let's Encrypt HTTPS. Unlike Render's free tier there is no sleep/spin-down and no 90-day database expiry.
+**Cost: $0 forever** if you stay inside Always Free: one Ampere A1 VM (up to 2 OCPU / 12 GB RAM in total), 200 GB block storage, 10 TB/month egress, plus a free DuckDNS domain and free Let's Encrypt HTTPS. Unlike Render's free tier there is no sleep/spin-down and no 90-day database expiry.
 
 ## 1. Create the VM
 1. Sign up at cloud.oracle.com (card needed for verification only; choose **Always Free** resources and never click "Upgrade").
-2. Compute -> Instances -> Create: image **Ubuntu 24.04** (aarch64), shape **VM.Standard.A1.Flex** with **2 OCPU / 12 GB** (up to 4/24 is still free), boot volume 100 GB, upload your SSH public key.
+2. Compute -> Instances -> Create: image **Ubuntu 24.04** (aarch64), shape **VM.Standard.A1.Flex** with **2 OCPU / 12 GB** (the whole Always Free A1 allowance; don't go above it, see "Keeping it free"), boot volume 100 GB, upload your SSH public key.
 3. If you get "Out of capacity", retry later or try another availability domain; it is a common Oracle issue.
 4. Networking -> your VCN -> Security List -> add Ingress rules: TCP **80** and **443** from `0.0.0.0/0`.
 
@@ -41,8 +41,9 @@ crontab -e   # add:
 Copy `backups/` off the VM occasionally (e.g. `scp`).
 
 ## Keeping it free
-- Stay on Always Free shapes only (A1.Flex totalling <= 4 OCPU/24 GB, or the AMD Micro).
-- Oracle can reclaim Always Free VMs that sit idle for 7 days (CPU, network and memory all under ~20% at the 95th percentile). A real HR app with users won't trip it; if it is a quiet demo, keep light traffic going or convert the account to Pay-As-You-Go (still free within limits; this also removes the idle reclaim).
+- Stay on Always Free shapes only (A1.Flex totalling <= 2 OCPU / 12 GB, or the AMD Micro). The old 4 OCPU / 24 GB allowance no longer applies to Always Free accounts, even if the Console banner on the Instances page still shows it.
+- A new account starts with a 30-day trial that lets you create a bigger A1. When the trial ends, if your A1 instances total more than 2 OCPU / 12 GB, Oracle disables all of them and deletes them 30 days later unless you upgrade. The trial start date is under Billing & Cost Management -> Upgrade and Manage Payment. To shrink in time, go to Compute -> Instances -> your VM -> Edit -> shape: 2 OCPU / 12 GB. The VM reboots, and the containers come back on their own (`restart: unless-stopped`).
+- Oracle can reclaim Always Free VMs that sit idle for 7 days (CPU, network and memory all under 20% at the 95th percentile). A real HR app with users won't trip it; on a quiet demo Oracle emails a warning first and then stops the VM, which you can start again. Converting the account to Pay-As-You-Go keeps Always Free resources free, but it needs a card and bills anything above the limits, and Oracle's docs don't say it removes the idle reclaim.
 - Ollama is intentionally not in the stack. The A1 can run it, but leave it out unless you need the AI intake feature.
 
 ## 1 GB AMD Micro VM (VM.Standard.E2.1.Micro) instead of A1
@@ -51,4 +52,4 @@ Works, but it is slow and tight. Differences from the steps above:
 - Use the lean files: `docker compose -f docker-compose.oracle-micro.yml --env-file .env.oracle up -d --build` (single worker, no Redis/nginx; only `DOMAIN`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `SECRET_KEY`, `POSTGRES_PASSWORD`, `DB_INIT_PASSWORD` are needed in `.env.oracle`).
 - The first image build can take 20-40 minutes because of swap; later rebuilds are faster thanks to layer cache.
 - Use `-f docker-compose.oracle-micro.yml` in `scripts/oracle-backup.sh` too (edit the filename).
-- Better: retry creating an **A1.Flex** instance in Mumbai every so often (capacity frees up); it has 12-24x the RAM and is still free.
+- Better: retry creating an **A1.Flex** instance in Mumbai every so often (capacity frees up); it has 12x the RAM and is still free.
