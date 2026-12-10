@@ -34,11 +34,18 @@ git pull && docker compose -f docker-compose.oracle.yml --env-file .env.oracle u
 ```
 
 ## 6. Backups (do this, the VM is your only copy)
+`scripts/oracle-backup.sh` writes a gzipped `pg_dump` to `backups/horilla_YYYYMMDD.sql.gz` and keeps only the newest one (`KEEP=3` in front of the command keeps three). It checks that the dump is complete before deleting the older one. Run it once by hand, then schedule it nightly. Run both from the folder you cloned into, because `$PWD` goes into the cron line:
 ```bash
-crontab -e   # add:
-0 2 * * * /home/ubuntu/horilla-ai-recruitment/scripts/oracle-backup.sh
+./scripts/oracle-backup.sh && ls -lh backups/
+(crontab -l 2>/dev/null; echo "30 20 * * * /bin/bash $PWD/scripts/oracle-backup.sh >> $PWD/backups/backup.log 2>&1") | crontab -
+crontab -l
 ```
-Copy `backups/` off the VM occasionally (e.g. `scp`).
+The VM clock is UTC: `30 20` is 02:00 IST. Results and errors go to `backups/backup.log`.
+
+Copy the latest dump off the VM now and then. From your own PC:
+```bash
+scp ubuntu@<VM_PUBLIC_IP>:<repo folder>/backups/horilla_YYYYMMDD.sql.gz .
+```
 
 ## Keeping it free
 - Stay on Always Free shapes only (A1.Flex totalling <= 2 OCPU / 12 GB, or the AMD Micro). The old 4 OCPU / 24 GB allowance no longer applies to Always Free accounts, even if the Console banner on the Instances page still shows it.
