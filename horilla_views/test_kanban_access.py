@@ -16,7 +16,11 @@ from helpdesk.models import Ticket, TicketType
 from horilla.test_access_control import AccessTestCase, grant
 from horilla_views.kanban_access import BOARDS, ChecklistTaskBoard, usable_order_field
 from offboarding.models import Offboarding, OffboardingEmployee, OffboardingStage
+from recruitment.cbv.pipeline import CandidateCard
 from recruitment.models import Candidate, Recruitment, Stage
+
+# what the pipeline board sends as orderBy (horilla_kanban_view.html renders it as text)
+PIPELINE_ORDER = str(CandidateCard.instance_order_by)
 
 
 @override_settings(
@@ -92,6 +96,81 @@ class RecruitmentBoardTests(KanbanCase):
         grant(self.hr_user, "recruitment", "change_candidate")
         self.assertEqual(self.drag(self.hr_user, self.foreign_stage).status_code, 403)
         self.assertEqual(self.stage_of_candidate(), self.new.pk)
+
+    def test_a_drag_to_another_stage_is_in_the_candidates_history(self):
+        # the History tab (and its AI overview) read these rows: a bulk update wrote none.
+        # The pipeline board sends its own order (by AI score), not a sequence column.
+        grant(self.hr_user, "recruitment", "change_candidate")
+        self.assertFalse(self.candidate.history_set.exists())
+        response = self.move(
+            self.hr_user, "recruitment.Candidate", "stage_id", self.interview.pk,
+            self.candidate.pk, [self.candidate.pk], order_by=PIPELINE_ORDER,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.stage_of_candidate(), self.interview.pk)
+        rows = list(self.candidate.history_set.all())
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].history_type, "~")
+        self.assertEqual(rows[0].stage_id_id, self.interview.pk)
+        self.assertEqual(rows[0].history_user_id, self.hr_user.pk)
+
+    def test_a_board_ordered_by_sequence_writes_one_row_with_the_new_stage(self):
+        # writing the order saves a card on its own; the moved card must not get a
+        # second row that still shows its old stage
+        grant(self.hr_user, "recruitment", "change_candidate")
+        there = Candidate.objects.bulk_create(
+            [Candidate(name="Ravi", email="ravi@example.com", recruitment_id=self.recruitment, stage_id=self.interview)]
+        )[0]
+        response = self.move(
+            self.hr_user, "recruitment.Candidate", "stage_id", self.interview.pk,
+            self.candidate.pk, [there.pk, self.candidate.pk],
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            list(self.candidate.history_set.values_list("stage_id", flat=True)), [self.interview.pk]
+        )
+        self.assertEqual(Candidate.objects.get(pk=self.candidate.pk).sequence, 1)
+
+    def test_a_manager_who_drags_is_named_in_the_history(self):
+        self.new.stage_managers.add(self.mgr)
+        self.assertEqual(self.drag(self.mgr_user, self.interview).status_code, 200)
+        self.assertEqual(self.candidate.history_set.first().history_user_id, self.mgr_user.pk)
+
+    def test_a_drag_runs_the_pipelines_own_stage_change(self):
+        grant(self.hr_user, "recruitment", "change_candidate")
+        hired = Stage.objects.bulk_create(
+            [Stage(recruitment_id=self.recruitment, stage="Hired", stage_type="hired", sequence=3)]
+        )[0]
+        Candidate.objects.filter(pk=self.candidate.pk).update(start_onboard=True)
+        self.assertEqual(self.drag(self.hr_user, hired).status_code, 200)
+        candidate = Candidate.objects.get(pk=self.candidate.pk)
+        self.assertTrue(candidate.hired)
+        self.assertFalse(candidate.canceled)
+        self.assertFalse(candidate.start_onboard)
+
+    def test_the_cards_already_in_that_stage_are_only_reordered(self):
+        grant(self.hr_user, "recruitment", "change_candidate")
+        there = Candidate.objects.bulk_create(
+            [Candidate(name="Ravi", email="ravi@example.com", recruitment_id=self.recruitment, stage_id=self.interview)]
+        )[0]
+        response = self.move(
+            self.hr_user, "recruitment.Candidate", "stage_id", self.interview.pk,
+            self.candidate.pk, [there.pk, self.candidate.pk], order_by=PIPELINE_ORDER,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["updated"], 2)
+        self.assertEqual(self.stage_of_candidate(), self.interview.pk)
+        self.assertEqual(self.candidate.history_set.count(), 1)
+        self.assertFalse(there.history_set.exists())
+
+    def test_a_card_dropped_back_in_its_own_stage_writes_no_history(self):
+        grant(self.hr_user, "recruitment", "change_candidate")
+        response = self.move(
+            self.hr_user, "recruitment.Candidate", "stage_id", self.new.pk,
+            self.candidate.pk, [self.candidate.pk], order_by=PIPELINE_ORDER,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(self.candidate.history_set.exists())
 
     def test_reordering_cards_is_refused_for_a_stranger(self):
         r = self.client_for(self.stranger_user).post(

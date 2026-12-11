@@ -589,25 +589,32 @@ class HorillaListView(ListView):
         )
         if instance_ids and form.is_valid():
             form.save()
-            messages.success(request, _("Selected Records updated"))
-
-            script_id = get_short_uuid(length=3, prefix="bulk")
-            return HttpResponse(
-                f"""
-                <script id="{script_id}">
-                    $("#{script_id}").closest(".oh-modal--show").removeClass("oh-modal--show");
-                    $("#{self.selected_instances_key_id}").attr("data-ids", "[]");
-                    $(".reload-record").click()
-                    $("#reloadMessagesButton").click()
-                </script>
-                """
-            )
+            return self.bulk_update_saved(request)
         if not instance_ids:
             messages.info(request, _("No records selected"))
         return render(
             request,
             self.bulk_template,
             {"form": form, "post_bulk_path": self.post_bulk_path},
+        )
+
+    def bulk_update_saved(self, request: HttpRequest) -> HttpResponse:
+        """
+        The answer to a Bulk Update that was saved: closes the modal, clears the
+        selection and reloads the list.
+        """
+        messages.success(request, _("Selected Records updated"))
+
+        script_id = get_short_uuid(length=3, prefix="bulk")
+        return HttpResponse(
+            f"""
+            <script id="{script_id}">
+                $("#{script_id}").closest(".oh-modal--show").removeClass("oh-modal--show");
+                $("#{self.selected_instances_key_id}").attr("data-ids", "[]");
+                $(".reload-record").click()
+                $("#reloadMessagesButton").click()
+            </script>
+            """
         )
 
     def get_bulk_form(self):

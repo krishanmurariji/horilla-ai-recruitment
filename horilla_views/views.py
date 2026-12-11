@@ -15,8 +15,8 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.admin.utils import NestedObjects
 from django.core.cache import cache as CACHE
-from django.core.exceptions import FieldDoesNotExist
-from django.db import connection, router
+from django.core.exceptions import FieldDoesNotExist, ValidationError
+from django.db import connection, router, transaction
 from django.db.models.fields.related import ForeignKey, OneToOneField
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import render
@@ -719,6 +719,14 @@ def _kanban_cards(request, board, model, ids):
     return cards, None
 
 
+def _kanban_in_column(obj, field, column):
+    """Whether the card is already in ``column`` (a related object or a choice value)."""
+    value = getattr(obj, field.attname)
+    if getattr(field, "related_model", None):
+        return value == column.pk
+    return str(value) == str(column)
+
+
 @post_only
 @func_login_required
 def update_kanban_sequence(request):
@@ -849,33 +857,53 @@ def update_kanban_item_group(request):
                     return _kanban_refusal("That column belongs to something else.", 403)
 
         write_order = usable_order_field(model, order_by)
+        nested = "__" in group_key
         updated = []
-        fields = set()
+        saved = 0
 
-        for index, obj_id in enumerate(order_list):
-            obj = obj_map.get(str(obj_id))
-            if not obj:
-                continue
+        with transaction.atomic():
+            for index, obj_id in enumerate(order_list):
+                obj = obj_map.get(str(obj_id))
+                if not obj:
+                    continue
 
-            if write_order:
-                set_nested_attr(obj, order_by, index)
+                # A card that changes column is saved by its board on its own when
+                # the board asks for it (a candidate's stage change must be in its
+                # history); the others go to the bulk update below.
+                board_saves = (
+                    board.saves_moves
+                    and not nested
+                    and not _kanban_in_column(obj, group_field, group_instance)
+                )
 
-            # If group_key is nested, set it properly
-            if "__" in group_key:
-                set_nested_attr(obj, group_key, group_instance)
-            else:
-                setattr(obj, group_key, group_instance)
+                if write_order:
+                    if board_saves and "__" not in order_by:
+                        # saved with the move, not first on its own (set_nested_attr
+                        # saves), which would add a history row with the old column
+                        setattr(obj, order_by, index)
+                    else:
+                        set_nested_attr(obj, order_by, index)
 
-            updated.append(obj)
+                if board_saves:
+                    board.save_move(request, obj, group_instance)
+                    saved += 1
+                    continue
 
-        if "__" not in group_key:
-            fields.add(group_key)
+                # If group_key is nested, set it properly
+                if nested:
+                    set_nested_attr(obj, group_key, group_instance)
+                else:
+                    setattr(obj, group_key, group_instance)
 
-        if fields and updated:
-            model.objects.bulk_update(updated, list(fields))
+                updated.append(obj)
 
-        return JsonResponse({"status": "success", "updated": len(updated)})
+            if not nested and updated:
+                model.objects.bulk_update(updated, [group_key])
 
+        return JsonResponse({"status": "success", "updated": len(updated) + saved})
+
+    except ValidationError as exc:
+        return _kanban_refusal(" ".join(exc.messages), 400)
     except Exception:
         return _kanban_refusal("Could not update the board.", 500)
 
