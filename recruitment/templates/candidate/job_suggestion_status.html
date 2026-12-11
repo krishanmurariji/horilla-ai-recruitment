@@ -4,12 +4,20 @@
   comes from recruitment/ai_insights.py job_fit(); styles live in
   candidate/ai_score_tab.html.
 {% endcomment %}
+{% comment %}
+  The panel refreshes itself only while a run is in progress. Its hx-get must
+  not be there otherwise: htmx's default trigger for a div is a click, so any
+  click inside (such as opening "Show concerns") would reload the panel and
+  close what was just opened.
+{% endcomment %}
 <div
   id="jobSuggestionStatus"
   class="aii"
-  hx-get="{% url 'candidate-job-suggestion-status' candidate_id %}"
-  {% if running %}hx-trigger="every 5s"{% endif %}
-  hx-swap="outerHTML"
+  {% if running %}
+    hx-get="{% url 'candidate-job-suggestion-status' candidate_id %}"
+    hx-trigger="every 5s"
+    hx-swap="outerHTML"
+  {% endif %}
 >
   <div class="aii-head">
     {% if running %}
@@ -111,6 +119,7 @@
         style="gap:6px;"
         hx-get="{% url 'candidate-move-pipeline-form' candidate_id %}?suggested_recruitment={{ latest.suggested_recruitment_id }}"
         hx-target="#genericModalBody"
+        hx-swap="innerHTML"
         data-toggle="oh-modal-toggle"
         data-target="#genericModal"
       >

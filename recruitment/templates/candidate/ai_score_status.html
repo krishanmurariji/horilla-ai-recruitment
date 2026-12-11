@@ -4,12 +4,20 @@
   (gauge, rings, experience card) come from recruitment/ai_insights.py
   score_insight(); styles live in candidate/ai_score_tab.html.
 {% endcomment %}
+{% comment %}
+  The panel refreshes itself only while a run is in progress. Its hx-get must
+  not be there otherwise: htmx's default trigger for a div is a click, so any
+  click inside (such as opening "Show concerns") would reload the panel and
+  close what was just opened.
+{% endcomment %}
 <div
   id="aiScoreStatus"
   class="aii"
-  hx-get="{% url 'candidate-ai-score-status' candidate_id %}"
-  {% if running %}hx-trigger="every 5s"{% endif %}
-  hx-swap="outerHTML"
+  {% if running %}
+    hx-get="{% url 'candidate-ai-score-status' candidate_id %}"
+    hx-trigger="every 5s"
+    hx-swap="outerHTML"
+  {% endif %}
   {% if oob %}hx-swap-oob="true"{% endif %}
 >
   <div class="aii-head">

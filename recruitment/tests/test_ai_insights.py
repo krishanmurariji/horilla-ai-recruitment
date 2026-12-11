@@ -9,8 +9,10 @@ panels of the tab rendered in every state. Only the LLM call is mocked.
 """
 
 import json
+import re
 from unittest.mock import patch
 
+from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
 
@@ -716,3 +718,47 @@ class InsightPanelViewTests(BreakdownTestCase):
     def test_failed_check(self):
         self.suggestion(status="error", error_message="model offline")
         self.assertIn("model offline", self.match_panel())
+
+    # Refreshing
+
+    def panel_tag(self, html, panel_id):
+        return re.search(rf'<div\s+id="{panel_id}"[^>]*>', html).group(0)
+
+    def test_finished_panels_dont_reload_on_a_click(self):
+        # A div with hx-get and no trigger reloads on any click inside it,
+        # which closed "Show concerns" as soon as it was opened.
+        self.score(FULL_LLM_RESULT, candidate=self.candidate)
+        self.scored(85)
+        self.suggestion(status="no_better_match")
+        for html, panel_id in (
+            (self.score_panel(), "aiScoreStatus"),
+            (self.match_panel(), "jobSuggestionStatus"),
+        ):
+            self.assertNotIn("hx-get", self.panel_tag(html, panel_id))
+            self.assertNotIn("hx-trigger", self.panel_tag(html, panel_id))
+
+    def test_running_panels_refresh_every_five_seconds(self):
+        from recruitment.views import ai_scoring as score_views
+        from recruitment.views import job_suggestion as match_views
+
+        for views, panel, panel_id in (
+            (score_views, self.score_panel, "aiScoreStatus"),
+            (match_views, self.match_panel, "jobSuggestionStatus"),
+        ):
+            key = views._running_cache_key(self.candidate.id)
+            cache.set(key, True, timeout=None)
+            self.addCleanup(cache.delete, key)
+            tag = self.panel_tag(panel(), panel_id)
+            self.assertIn('hx-trigger="every 5s"', tag)
+            self.assertIn('hx-swap="outerHTML"', tag)
+
+    def test_move_to_suggested_job_fills_the_modal(self):
+        self.suggestion(
+            status="suggested",
+            suggested_recruitment=self.other_job(),
+            current_score=55,
+            suggested_score=82,
+        )
+        html = self.match_panel()
+        button = re.search(r"<button[^>]*genericModalBody[^>]*>", html).group(0)
+        self.assertIn('hx-swap="innerHTML"', button)

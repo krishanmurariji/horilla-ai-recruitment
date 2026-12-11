@@ -111,6 +111,7 @@
         id="aiScoreStatus"
         hx-get="{% url 'candidate-ai-score-status' candidate.id %}"
         hx-trigger="load"
+        hx-swap="outerHTML"
       >
         <div class="animated-background" style="height:200px;"></div>
       </div>
@@ -122,6 +123,7 @@
         id="jobSuggestionStatus"
         hx-get="{% url 'candidate-job-suggestion-status' candidate.id %}"
         hx-trigger="load"
+        hx-swap="outerHTML"
       >
         <div class="animated-background" style="height:150px;"></div>
       </div>
