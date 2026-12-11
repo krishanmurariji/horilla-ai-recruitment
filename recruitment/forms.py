@@ -749,10 +749,11 @@ class ApplicationForm(RegistrationForm):
 # client-side pattern used on the public application form (see
 # TEXT_FIELD_PATTERN in application_form.html) so a submission that
 # bypasses the JS (a forged POST, JS disabled) is still held to the
-# same rule server-side: must start with a letter/digit, then only
-# letters, digits, spaces and common name/address punctuation - no
+# same rule server-side: must start with a letter/digit (after at most
+# one dot, for ".NET Developer"), then only letters, digits, spaces,
+# common name/address punctuation and the + and # of C++ and C# - no
 # stray symbols, markup, or emoji-only garbage.
-CANDIDATE_TEXT_FIELD_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 .,'()&/-]*$")
+CANDIDATE_TEXT_FIELD_PATTERN = re.compile(r"^\.?[A-Za-z0-9][A-Za-z0-9 .,'()&/+#-]*$")
 CANDIDATE_CGPA_PATTERN = re.compile(r"^\d{1,3}(\.\d{1,2})?$")
 
 

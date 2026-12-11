@@ -6,15 +6,20 @@ recruitment/resume_ai_fill.py. These are pure functions (no LLM call, no
 DB), covering resume date formats/quirks seen in practice: month/year-only
 dates (no day), ordinal suffixes, "Present"/"Current" markers, and the
 whole-months-of-service rounding used for the experience_years/months
-summary.
+summary. Also the removal of invisible characters the LLM copies out of
+a PDF.
 """
+
+from unittest.mock import patch
 
 from django.test import TestCase
 
 from recruitment.resume_ai_fill import (
     _clean_experience_list,
+    _drop_invisible,
     _estimate_total_experience,
     _parse_date_loose,
+    parse_resume_for_form,
 )
 
 
@@ -98,3 +103,47 @@ class EstimateTotalExperienceTests(TestCase):
         entries = self._experience("2018-01", "2019-01")  # 1 year
         entries += self._experience("2019-02", "2020-02")  # 1 year
         self.assertEqual(_estimate_total_experience(entries), (2, 0))
+
+
+class DropInvisibleTests(TestCase):
+    def test_invisible_characters_are_dropped_everywhere(self):
+        raw = {
+            "email": "jane2000\u200b@example.com",
+            "name": "\ufeffJane Doe",
+            "skills": ["Py\u00adthon"],
+            "experience": [{"designation": "\u200eDeveloper"}],
+            "years": 3,
+        }
+        self.assertEqual(
+            _drop_invisible(raw),
+            {
+                "email": "jane2000@example.com",
+                "name": "Jane Doe",
+                "skills": ["Python"],
+                "experience": [{"designation": "Developer"}],
+                "years": 3,
+            },
+        )
+
+    def test_joiners_inside_non_latin_words_are_kept(self):
+        conjunct = "\u0915\u094d\u200d\u0937"  # Devanagari, shaped by the ZWJ
+        self.assertEqual(_drop_invisible(conjunct), conjunct)
+        self.assertEqual(_drop_invisible("a\u200db\u200c"), "ab")
+
+    def test_autofilled_email_with_a_zero_width_space_is_valid(self):
+        with patch(
+            "recruitment.resume_ai_fill.extract_resume_text",
+            return_value="Jane Doe, jane2000@example.com",
+        ), patch(
+            "recruitment.resume_ai_fill._call_llm",
+            return_value={"name": "Jane Doe", "email": "jane2000\u200b@example.com"},
+        ):
+            result = parse_resume_for_form(b"%PDF-1.4")
+        self.assertEqual(
+            result["fields"]["email"],
+            {
+                "value": "jane2000@example.com",
+                "valid": True,
+                "raw": "jane2000@example.com",
+            },
+        )

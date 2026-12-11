@@ -3111,6 +3111,16 @@ class CandidateAIScore(models.Model):
         verbose_name=_("Flags"),
         help_text=_("Machine-readable reasons this score was flagged for review."),
     )
+    breakdown = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name=_("Breakdown"),
+        help_text=_(
+            "Sub-scores, experience, matched skills, strengths and concerns "
+            "behind the score (see recruitment/ai_scoring.py). Empty for "
+            "scores saved before breakdowns existed."
+        ),
+    )
     error_message = models.TextField(blank=True, verbose_name=_("Reason"))
     model_used = models.CharField(max_length=100, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

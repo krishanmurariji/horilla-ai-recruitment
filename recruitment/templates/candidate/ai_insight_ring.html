@@ -1,0 +1,7 @@
+{# Ring chart for a meter from recruitment/ai_insights.py (m: value, color, dash out of 100). #}
+<svg viewBox="0 0 44 44" aria-hidden="true">
+  <circle cx="22" cy="22" r="18" fill="none" stroke="#eef0f3" stroke-width="4.5"></circle>
+  {% if m.dash %}
+  <circle cx="22" cy="22" r="18" fill="none" stroke="{{ m.color }}" stroke-width="4.5" stroke-linecap="round" pathLength="100" stroke-dasharray="{{ m.dash }} 100" transform="rotate(-90 22 22)"></circle>
+  {% endif %}
+</svg>

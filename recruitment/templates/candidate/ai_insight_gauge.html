@@ -1,0 +1,7 @@
+{# Semicircle gauge for a meter from recruitment/ai_insights.py (m: value, color, dash out of 100). #}
+<svg viewBox="0 0 120 66" aria-hidden="true">
+  <path d="M 10 60 A 50 50 0 0 1 110 60" fill="none" stroke="#eef0f3" stroke-width="10" stroke-linecap="round"></path>
+  {% if m.dash %}
+  <path d="M 10 60 A 50 50 0 0 1 110 60" fill="none" stroke="{{ m.color }}" stroke-width="10" stroke-linecap="round" pathLength="100" stroke-dasharray="{{ m.dash }} 100"></path>
+  {% endif %}
+</svg>

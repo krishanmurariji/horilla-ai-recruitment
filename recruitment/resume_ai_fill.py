@@ -15,6 +15,7 @@ import datetime
 import json
 import logging
 import re
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
@@ -83,6 +84,42 @@ def _country_state_map():
     # placeholder at option index 0, so country_arr[i] lands on selectedIndex
     # i+1 - which is exactly the index populateStates() uses to look up s_a.
     return {country: states_by_index.get(i + 1, []) for i, country in enumerate(countries)}
+
+
+# Zero-width joiners shape letters in scripts like Devanagari, so they're
+# kept between two non-ASCII characters; anywhere else they're as
+# invisible and stray as the rest.
+_JOINERS = "\u200c\u200d"
+
+
+def _drop_invisible(value):
+    """
+    The LLM copies text straight out of the PDF, including characters
+    nobody can see - zero-width spaces, soft hyphens, byte-order marks,
+    direction marks (seen live: an email extracted as
+    "name2000\u200b@gmail.com", which then failed validation and left the
+    field blank). Drops them from every string in the LLM's response,
+    however deeply nested, before anything is validated.
+    """
+    if isinstance(value, dict):
+        return {key: _drop_invisible(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_drop_invisible(item) for item in value]
+    if not isinstance(value, str):
+        return value
+    kept = []
+    last = len(value) - 1
+    for index, char in enumerate(value):
+        if unicodedata.category(char) != "Cf":
+            kept.append(char)
+        elif (
+            char in _JOINERS
+            and 0 < index < last
+            and not value[index - 1].isascii()
+            and not value[index + 1].isascii()
+        ):
+            kept.append(char)
+    return "".join(kept)
 
 
 def _invalid(raw=""):
@@ -686,7 +723,7 @@ def parse_resume_for_form(resume_bytes: bytes) -> dict:
             "No extractable text in the resume (likely a scanned image)."
         )
 
-    raw = _call_llm(resume_text)
+    raw = _drop_invisible(_call_llm(resume_text))
 
     country_field, state_field = _clean_country_state(raw.get("country"), raw.get("state"))
     experience = _clean_experience_list(raw.get("experience"))

@@ -16,6 +16,7 @@ from horilla.background_utils import with_db_cleanup
 from horilla.config import logger
 from horilla.decorators import login_required, permission_required
 from horilla.http.response import HorillaRedirect
+from recruitment.ai_insights import score_insight
 from recruitment.models import Candidate, CandidateAIScore
 
 
@@ -56,9 +57,15 @@ def kick_off_rescoring(candidate_id):
 
 
 def _score_status_context(candidate_id):
+    latest = (
+        CandidateAIScore.objects.filter(candidate_id=candidate_id)
+        .select_related("scored_against")
+        .first()
+    )
     return {
         "running": bool(cache.get(_running_cache_key(candidate_id))),
-        "latest": CandidateAIScore.objects.filter(candidate_id=candidate_id).first(),
+        "latest": latest,
+        "insight": score_insight(latest),
         "history": CandidateAIScore.objects.filter(candidate_id=candidate_id)[1:6],
         "candidate_id": candidate_id,
     }

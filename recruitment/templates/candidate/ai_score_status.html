@@ -1,29 +1,30 @@
 {% load i18n %}
+{% comment %}
+  AI Score panel of the candidate profile's AI Insights tab. Display values
+  (gauge, rings, experience card) come from recruitment/ai_insights.py
+  score_insight(); styles live in candidate/ai_score_tab.html.
+{% endcomment %}
 <div
   id="aiScoreStatus"
+  class="aii"
   hx-get="{% url 'candidate-ai-score-status' candidate_id %}"
   {% if running %}hx-trigger="every 5s"{% endif %}
   hx-swap="outerHTML"
   {% if oob %}hx-swap-oob="true"{% endif %}
 >
-  <div class="d-flex align-items-center mb-3" style="gap: 0.75rem;">
+  <div class="aii-head">
     {% if running %}
-      <ion-icon name="sync-outline" style="vertical-align:middle;"></ion-icon>
-      <span>{% trans "Scoring in progress..." %}</span>
+      <span class="aii-when"><ion-icon name="sync-outline" class="aii-spin"></ion-icon>{% trans "Scoring in progress..." %}</span>
+    {% elif latest %}
+      <span class="aii-when">{% trans "Last scored" %}: {{ latest.created_at }}</span>
     {% else %}
-      <span class="text-muted">
-        {% if latest %}
-          {% trans "Last scored" %}: {{ latest.created_at }}
-        {% else %}
-          {% trans "Not scored yet." %}
-        {% endif %}
-      </span>
+      <span class="aii-when">{% trans "Not scored yet." %}</span>
     {% endif %}
     {% if perms.recruitment.add_candidateaiscore %}
     <button
       type="button"
-      class="oh-btn oh-btn--secondary oh-btn--small ms-auto d-flex align-items-center"
-      style="gap:6px; {% if running %}pointer-events:none; opacity:0.6;{% endif %}"
+      class="oh-btn oh-btn--secondary oh-btn--small"
+      style="{% if running %}pointer-events:none; opacity:0.6;{% endif %}"
       {% if not running %}
       hx-post="{% url 'candidate-ai-score-trigger' candidate_id %}"
       hx-target="#aiScoreStatus"
@@ -41,102 +42,175 @@
     {% endif %}
   </div>
 
-  {% if latest and latest.status == "scored" %}
-    <div class="oh-card p-3 mb-3">
-      <div class="d-flex align-items-center mb-2" style="gap:1.25rem;">
-        <div style="position:relative; width:130px; height:75px; flex-shrink:0;">
-          <canvas id="aiScoreGauge{{ candidate_id }}" width="130" height="75"></canvas>
-          <div style="position:absolute; left:0; right:0; bottom:2px; text-align:center;">
-            <span style="font-size:22px; font-weight:600; {% if latest.score >= 75 %}color:yellowgreen;{% elif latest.score >= 50 %}color:orange;{% else %}color:indianred;{% endif %}">{{ latest.score }}</span>
-            <span class="text-muted" style="font-size:11px;">/100</span>
-          </div>
+  {% if insight %}
+    <div class="aii-card aii-hero">
+      <div class="aii-gauge">
+        {% include "candidate/ai_insight_gauge.html" with m=insight.gauge %}
+        <div class="aii-gauge-value">
+          <strong style="color:{{ insight.gauge.color }};">{% if latest.score is not None %}{{ latest.score }}{% else %}—{% endif %}</strong><span>/100</span>
         </div>
-        <script>
-          (function () {
-            var ctx = document.getElementById("aiScoreGauge{{ candidate_id }}");
-            if (ctx && window.Chart) {
-              new Chart(ctx, {
-                type: "doughnut",
-                data: {
-                  datasets: [{
-                    data: [{{ latest.score }}, {{ latest.score_remaining }}],
-                    backgroundColor: [
-                      {% if latest.score >= 75 %}"yellowgreen"{% elif latest.score >= 50 %}"orange"{% else %}"indianred"{% endif %},
-                      "#eee"
-                    ],
-                    borderWidth: 0,
-                  }],
-                },
-                options: {
-                  rotation: -90,
-                  circumference: 180,
-                  cutout: "72%",
-                  responsive: false,
-                  plugins: { legend: { display: false }, tooltip: { enabled: false } },
-                },
-              });
-            }
-          })();
-        </script>
-        {% if latest.scored_against %}
-          <span class="text-muted">{% trans "Scored against" %}: {{ latest.scored_against }}</span>
-        {% endif %}
       </div>
-      {% if latest.confidence == "low" %}
-        <div class="mb-3 p-2" style="border:1px solid #f3c6c6; background:#fdf2f2; border-radius:6px;">
-          <span style="color:indianred; font-size:12.5px;">
-            <ion-icon name="alert-circle-outline" style="vertical-align:middle;"></ion-icon>
-            {% trans "Low confidence - this score was automatically flagged for manual review." %}
-            {% if "candidate_name_not_found" in latest.flags %}
-              {% trans "The candidate's name wasn't found anywhere in the resume text." %}
-            {% endif %}
-            {% if "score_inconsistent" in latest.flags %}
-              {% trans "Two independent scoring passes disagreed by more than the allowed threshold." %}
-            {% endif %}
-            {% if "hallucinated_missing_skill" in latest.flags %}
-              {% trans "The AI claimed at least one skill was missing that's actually present in the resume - that claim was removed automatically." %}
-            {% endif %}
-          </span>
-        </div>
-      {% endif %}
-      {% if latest.key_points %}
-        <ul class="oh-ai-score__points ps-3">
-          {% for point in latest.key_points %}
-            <li>{{ point }}</li>
+      <div class="aii-gauge-label">
+        {% trans "AI Score" %}{% if latest.scored_against %} · {% trans "against" %} {{ latest.scored_against }}{% endif %}
+      </div>
+      {% if insight.has_breakdown %}
+        <div class="aii-rings">
+          {% for ring in insight.rings %}
+            <div class="aii-ring">
+              <div class="aii-ring-chart">
+                {% include "candidate/ai_insight_ring.html" with m=ring %}
+                <b>{{ ring.display }}</b>
+              </div>
+              <div class="aii-ring-label">{{ ring.label }}</div>
+              {% if ring.note %}<div class="aii-ring-note">{{ ring.note }}</div>{% endif %}
+            </div>
           {% endfor %}
-        </ul>
-      {% endif %}
-      {% if latest.reasoning %}
-        <p class="text-muted mb-0">{{ latest.reasoning }}</p>
+        </div>
       {% endif %}
     </div>
+
+    {% if latest.confidence == "low" %}
+      <div class="aii-alert aii-alert--danger">
+        <ion-icon name="alert-circle-outline"></ion-icon>
+        <div>
+          <strong>{% trans "Low confidence - this score was automatically flagged for manual review." %}</strong>
+          {% if "candidate_name_not_found" in latest.flags %}
+            {% trans "The candidate's name wasn't found anywhere in the resume text." %}
+          {% endif %}
+          {% if "score_inconsistent" in latest.flags %}
+            {% trans "Two independent scoring passes disagreed by more than the allowed threshold." %}
+          {% endif %}
+          {% if "breakdown_inconsistent" in latest.flags %}
+            {% trans "The detailed breakdown doesn't agree with the overall score." %}
+          {% endif %}
+          {% if "hallucinated_missing_skill" in latest.flags %}
+            {% trans "The AI claimed at least one skill was missing that's actually present in the resume - that claim was removed automatically." %}
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+
+    {% if insight.has_breakdown %}
+      {% with exp=insight.experience %}
+        <div class="aii-card">
+          <div class="aii-card-title">
+            <ion-icon name="briefcase-outline"></ion-icon>{% trans "Experience Match" %}
+            {% if exp.score.value is not None %}<span class="aii-pill aii-tone-{{ exp.score.tone }}">{{ exp.score.value }}%</span>{% endif %}
+          </div>
+          <div class="aii-row"><span>{% trans "Relevant Experience" %}</span><strong>{{ exp.relevant_label }}</strong></div>
+          {% if exp.relevant %}
+            <div class="aii-bar"><i style="width:{{ exp.relevant.dash }}%; background:{{ exp.relevant.color }};"></i></div>
+          {% endif %}
+          {% if exp.technical %}
+            <div class="aii-row"><span>{% trans "Technical Experience" %}</span><strong>{{ exp.technical.value }}%</strong></div>
+            <div class="aii-bar"><i style="width:{{ exp.technical.dash }}%; background:{{ exp.technical.color }};"></i></div>
+          {% endif %}
+        </div>
+      {% endwith %}
+
+      <div class="aii-card">
+        <div class="aii-card-title">
+          <ion-icon name="ribbon-outline"></ion-icon>{% trans "Matched Skills" %}
+          {% if insight.top_skills %}<small>({% trans "Top" %} {{ insight.top_skills|length }})</small>{% endif %}
+        </div>
+        {% if insight.top_skills %}
+          <div class="aii-chips">
+            {% for skill in insight.top_skills %}
+              <span class="aii-chip"><ion-icon name="checkmark-outline"></ion-icon>{{ skill }}</span>
+            {% endfor %}
+            {% if insight.other_skills %}
+              <span class="aii-chip aii-chip--more" title="{{ insight.other_skills|join:', ' }}">+{{ insight.other_skills|length }} {% trans "more" %}</span>
+            {% endif %}
+          </div>
+        {% elif insight.job_skill_count %}
+          <p class="aii-note">{% trans "None of this job's skills were found in the resume text." %}</p>
+        {% else %}
+          <p class="aii-note">{% trans "No skills were matched. Add skills to the job opening to see which of them the resume covers." %}</p>
+        {% endif %}
+      </div>
+
+      <div class="aii-card">
+        <div class="aii-card-title"><ion-icon name="bulb-outline"></ion-icon>{% trans "Key Insights" %}</div>
+        {% if insight.strengths %}
+          <ul class="aii-list">
+            {% for point in insight.strengths %}
+              <li><ion-icon name="checkmark-circle" class="aii-ok"></ion-icon><span>{{ point }}</span></li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="aii-note">{% trans "The AI found no particular strengths for this job." %}</p>
+        {% endif %}
+      </div>
+
+      {% if insight.concern_count or latest.reasoning %}
+        <details class="aii-details">
+          <summary>
+            {% if insight.concern_count %}{% trans "Show concerns" %} ({{ insight.concern_count }}){% else %}{% trans "Show AI summary" %}{% endif %}
+          </summary>
+          {% if insight.concerns %}
+            <ul class="aii-list">
+              {% for point in insight.concerns %}
+                <li><ion-icon name="alert-circle" class="aii-warn"></ion-icon><span>{{ point }}</span></li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+          {% if insight.missing_skills %}
+            <div class="aii-sub">{% if insight.missing_from_resume_text %}{% trans "Job skills not found in the resume" %}{% else %}{% trans "Missing skills" %}{% endif %}</div>
+            <div class="aii-chips">
+              {% for skill in insight.missing_skills %}
+                <span class="aii-chip aii-chip--missing"><ion-icon name="close-outline"></ion-icon>{{ skill }}</span>
+              {% endfor %}
+            </div>
+          {% endif %}
+          {% if latest.reasoning %}
+            <div class="aii-sub">{% trans "AI summary" %}</div>
+            <p class="aii-note">{{ latest.reasoning }}</p>
+          {% endif %}
+        </details>
+      {% endif %}
+    {% else %}
+      <div class="aii-card">
+        <div class="aii-card-title"><ion-icon name="bulb-outline"></ion-icon>{% trans "Key Insights" %}</div>
+        {% if latest.key_points %}
+          <ul class="aii-list mb-3">
+            {% for point in latest.key_points %}
+              <li><ion-icon name="ellipse" class="aii-dot"></ion-icon><span>{{ point }}</span></li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+        {% if latest.reasoning %}<p class="aii-note">{{ latest.reasoning }}</p>{% endif %}
+        <p class="aii-note">
+          {% trans "This score was saved before the detailed breakdown existed. Re-score with AI to see skills, experience and education." %}
+        </p>
+      </div>
+    {% endif %}
   {% elif latest %}
-    <div class="mb-3 p-2" style="border:1px solid #f3c6c6; background:#fdf2f2; border-radius:6px;">
-      <span style="color:indianred; font-size:12.5px;">
-        <ion-icon name="warning-outline" style="vertical-align:middle;"></ion-icon>
-        {{ latest.get_status_display }}{% if latest.error_message %}: {{ latest.error_message }}{% endif %}
-      </span>
+    <div class="aii-alert aii-alert--danger">
+      <ion-icon name="warning-outline"></ion-icon>
+      <div>{{ latest.get_status_display }}{% if latest.error_message %}: {{ latest.error_message }}{% endif %}</div>
     </div>
   {% endif %}
 
   {% if history %}
-    <h5 class="mt-4">{% trans "Previous attempts" %}</h5>
-    <table class="oh-table--sortable w-100">
-      <thead>
-        <tr>
-          <th>{% trans "Date" %}</th>
-          <th>{% trans "Result" %}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for attempt in history %}
-        <tr>
-          <td>{{ attempt.created_at }}</td>
-          <td>{{ attempt.score_badge|safe }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+    <div class="aii-card">
+      <div class="aii-card-title"><ion-icon name="time-outline"></ion-icon>{% trans "Previous attempts" %}</div>
+      <table class="aii-table">
+        <thead>
+          <tr>
+            <th>{% trans "Date" %}</th>
+            <th>{% trans "Result" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for attempt in history %}
+            <tr>
+              <td>{{ attempt.created_at }}</td>
+              <td>{{ attempt.score_badge|safe }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   {% endif %}
 </div>
 

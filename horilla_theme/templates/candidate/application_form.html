@@ -2207,7 +2207,7 @@ theming doesn't work for an anonymous candidate).
           // recruitment/forms.py exactly, so a row that passes here is
           // guaranteed to also pass server-side (and vice versa - the
           // server re-checks everything since this JS can be bypassed).
-          var TEXT_FIELD_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 .,'()&/-]*$/;
+          var TEXT_FIELD_PATTERN = /^\.?[A-Za-z0-9][A-Za-z0-9 .,'()&\/+#-]*$/;
           var CGPA_PATTERN = /^\d{1,3}(\.\d{1,2})?$/;
 
           var FORMSET_TEXT_FIELDS = {

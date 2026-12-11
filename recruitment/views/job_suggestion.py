@@ -18,7 +18,8 @@ from django.utils.translation import gettext_lazy as _
 from horilla.background_utils import with_db_cleanup
 from horilla.decorators import login_required, permission_required
 from horilla.http.response import HorillaRedirect
-from recruitment.models import Candidate, CandidateJobSuggestion
+from recruitment.ai_insights import job_fit
+from recruitment.models import Candidate, CandidateAIScore, CandidateJobSuggestion
 
 
 def _running_cache_key(candidate_id):
@@ -44,11 +45,31 @@ def _run_suggestion_in_background(candidate_id):
 
 
 def _suggestion_status_context(candidate_id):
+    latest = (
+        CandidateJobSuggestion.objects.filter(candidate_id=candidate_id)
+        .select_related("current_recruitment", "suggested_recruitment")
+        .first()
+    )
+    candidate = (
+        Candidate.objects.filter(pk=candidate_id)
+        .select_related("recruitment_id")
+        .first()
+    )
+    current_score = None
+    if candidate is not None and candidate.recruitment_id_id:
+        current_score = (
+            CandidateAIScore.objects.filter(
+                candidate_id=candidate_id,
+                status="scored",
+                scored_against_id=candidate.recruitment_id_id,
+            )
+            .values_list("score", flat=True)
+            .first()
+        )
     return {
         "running": bool(cache.get(_running_cache_key(candidate_id))),
-        "latest": CandidateJobSuggestion.objects.filter(
-            candidate_id=candidate_id
-        ).first(),
+        "latest": latest,
+        "fit": job_fit(candidate, latest, current_score),
         "candidate_id": candidate_id,
     }
 

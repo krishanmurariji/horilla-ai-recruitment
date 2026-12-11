@@ -1,28 +1,29 @@
 {% load i18n %}
+{% comment %}
+  AI Job Match panel of the candidate profile's AI Insights tab. `fit`
+  comes from recruitment/ai_insights.py job_fit(); styles live in
+  candidate/ai_score_tab.html.
+{% endcomment %}
 <div
   id="jobSuggestionStatus"
+  class="aii"
   hx-get="{% url 'candidate-job-suggestion-status' candidate_id %}"
   {% if running %}hx-trigger="every 5s"{% endif %}
   hx-swap="outerHTML"
 >
-  <div class="d-flex align-items-center mb-2" style="gap: 0.75rem;">
+  <div class="aii-head">
     {% if running %}
-      <ion-icon name="sync-outline" style="vertical-align:middle;"></ion-icon>
-      <span>{% trans "Checking for a better job match..." %}</span>
+      <span class="aii-when"><ion-icon name="sync-outline" class="aii-spin"></ion-icon>{% trans "Checking for a better job match..." %}</span>
+    {% elif latest %}
+      <span class="aii-when">{% trans "Last checked" %}: {{ latest.created_at }}</span>
     {% else %}
-      <span class="text-muted">
-        {% if latest %}
-          {% trans "Last checked" %}: {{ latest.created_at }}
-        {% else %}
-          {% trans "Not checked yet." %}
-        {% endif %}
-      </span>
+      <span class="aii-when">{% trans "Not checked yet." %}</span>
     {% endif %}
     {% if perms.recruitment.add_candidatejobsuggestion %}
     <button
       type="button"
-      class="oh-btn oh-btn--secondary oh-btn--small ms-auto d-flex align-items-center"
-      style="gap:6px; {% if running %}pointer-events:none; opacity:0.6;{% endif %}"
+      class="oh-btn oh-btn--secondary oh-btn--small"
+      style="{% if running %}pointer-events:none; opacity:0.6;{% endif %}"
       {% if not running %}
       hx-post="{% url 'candidate-job-suggestion-trigger' candidate_id %}"
       hx-target="#jobSuggestionStatus"
@@ -40,88 +41,69 @@
     {% endif %}
   </div>
 
-  {% if latest and latest.status == "suggested" and not latest.acted_on %}
-    <div class="oh-card p-3" style="border: 1px solid #ffcf7a; background: #fff9ef;">
-      <div class="d-flex align-items-center mb-2" style="gap:8px;">
-        <ion-icon name="bulb-outline" style="color:#b7791f;"></ion-icon>
-        <strong>{% trans "Stronger match found" %}</strong>
-      </div>
-      <p class="mb-2">
-        {% blocktrans with job=latest.suggested_recruitment %}
-        This resume scores higher against <strong>{{ job }}</strong>, an open role in the same company.
-        {% endblocktrans %}
-      </p>
+  {% if fit.best_match %}
+    <p class="aii-note" style="margin-bottom:.75rem;">
+      {% if fit.no_other_jobs %}{% trans "No other open jobs to compare against." %}{% else %}{% trans "No stronger match found among other open jobs." %}{% endif %}
+    </p>
+  {% endif %}
 
-      <div class="d-flex align-items-center mb-2" style="gap:1.5rem;">
-        <div class="text-center">
-          <div style="position:relative; width:100px; height:58px;">
-            <canvas id="jobMatchCurrentGauge{{ candidate_id }}" width="100" height="58"></canvas>
-            <div style="position:absolute; left:0; right:0; bottom:2px; text-align:center;">
-              <span style="font-size:17px; font-weight:600; color:#8891A1;">{{ latest.current_score|default:"—" }}</span>
-            </div>
-          </div>
-          <p class="mb-0" style="font-size:11px; color:#565E6C; max-width:110px;">{% trans "Applied" %}: {{ latest.current_recruitment|default:"—" }}</p>
-        </div>
-        <div class="text-center">
-          <div style="position:relative; width:100px; height:58px;">
-            <canvas id="jobMatchSuggestedGauge{{ candidate_id }}" width="100" height="58"></canvas>
-            <div style="position:absolute; left:0; right:0; bottom:2px; text-align:center;">
-              <span style="font-size:17px; font-weight:600; color:#E54F38;">{{ latest.suggested_score }}</span>
-            </div>
-          </div>
-          <p class="mb-0" style="font-size:11px; color:#565E6C; max-width:110px;">{% trans "Suggested" %}: {{ latest.suggested_recruitment }}</p>
-        </div>
-      </div>
-      <script>
-        (function () {
-          if (!window.Chart) { return; }
-          var currentCtx = document.getElementById("jobMatchCurrentGauge{{ candidate_id }}");
-          if (currentCtx) {
-            new Chart(currentCtx, {
-              type: "doughnut",
-              data: {
-                datasets: [{
-                  data: [{{ latest.current_score|default:0 }}, {{ latest.current_score_remaining }}],
-                  backgroundColor: ["#B0B4BC", "#eee"],
-                  borderWidth: 0,
-                }],
-              },
-              options: {
-                rotation: -90,
-                circumference: 180,
-                cutout: "70%",
-                responsive: false,
-                plugins: { legend: { display: false }, tooltip: { enabled: false } },
-              },
-            });
-          }
-          var suggestedCtx = document.getElementById("jobMatchSuggestedGauge{{ candidate_id }}");
-          if (suggestedCtx) {
-            new Chart(suggestedCtx, {
-              type: "doughnut",
-              data: {
-                datasets: [{
-                  data: [{{ latest.suggested_score }}, {{ latest.suggested_score_remaining }}],
-                  backgroundColor: ["#E54F38", "#eee"],
-                  borderWidth: 0,
-                }],
-              },
-              options: {
-                rotation: -90,
-                circumference: 180,
-                cutout: "70%",
-                responsive: false,
-                plugins: { legend: { display: false }, tooltip: { enabled: false } },
-              },
-            });
-          }
-        })();
-      </script>
-
-      {% if latest.reasoning %}
-        <p class="text-muted mb-3">{{ latest.reasoning }}</p>
+  <div class="aii-fit aii-fit--{{ fit.current.tone }}">
+    <div class="aii-fit-icon" style="color:{{ fit.current.color }};"><ion-icon name="locate-outline"></ion-icon></div>
+    <div class="aii-fit-body">
+      <div class="aii-fit-title">{% trans "Job Fit for Current Position" %}</div>
+      <div class="aii-fit-job" title="{{ fit.current_job|default:'' }}">{{ fit.current_job|default:"—" }}</div>
+    </div>
+    <div class="aii-fit-side">
+      <span class="aii-fit-value" style="color:{{ fit.current.color }};">{% if fit.current.value is not None %}{{ fit.current.value }}%{% else %}—{% endif %}</span>
+      {% if fit.best_match_badge %}
+        <span class="aii-pill aii-tone-{{ fit.current.tone }}"><ion-icon name="trophy-outline"></ion-icon>{% trans "Best Match" %}</span>
       {% endif %}
+    </div>
+  </div>
+  {% if fit.current.value is None %}
+    <p class="aii-note" style="margin:-4px 0 12px;">
+      {% if fit.scored_for_other_job %}{% trans "The AI score is for another job. Re-score with AI to see how well they fit this one." %}{% else %}{% trans "Score this candidate with AI to see how well they fit this job." %}{% endif %}
+    </p>
+  {% endif %}
 
+  {% if fit.moved %}
+    <div class="aii-alert aii-alert--success">
+      <ion-icon name="checkmark-circle-outline"></ion-icon>
+      <div>{% blocktrans with job=latest.suggested_recruitment %}Candidate was moved to {{ job }}.{% endblocktrans %}</div>
+    </div>
+  {% elif fit.stale %}
+    <div class="aii-alert aii-alert--neutral">
+      <ion-icon name="information-circle-outline"></ion-icon>
+      <div>
+        <strong>{% trans "Last check is out of date" %}</strong>
+        {% trans "The candidate has changed jobs since it ran. Check again to compare other open jobs with their current job." %}
+      </div>
+    </div>
+  {% elif fit.suggested %}
+    <div class="aii-card" style="border-color:#ffcf7a; background:#fff9ef;">
+      <div class="aii-card-title"><ion-icon name="bulb-outline" style="color:#b7791f;"></ion-icon>{% trans "Stronger match found" %}</div>
+      <p class="aii-note" style="color:var(--aii-soft);">
+        {% blocktrans with job=latest.suggested_recruitment %}This resume scores higher against <strong>{{ job }}</strong>, an open role in the same company.{% endblocktrans %}
+      </p>
+      <div class="aii-compare">
+        <div class="aii-compare-item">
+          <div class="aii-gauge">
+            {% include "candidate/ai_insight_gauge.html" with m=fit.applied_meter %}
+            <div class="aii-gauge-value"><strong style="color:{{ fit.applied_meter.color }};">{% if latest.current_score is not None %}{{ latest.current_score }}{% else %}—{% endif %}</strong></div>
+          </div>
+          <div class="aii-compare-label">{% trans "Applied" %}: {{ latest.current_recruitment|default:"—" }}</div>
+        </div>
+        <div class="aii-compare-item">
+          <div class="aii-gauge">
+            {% include "candidate/ai_insight_gauge.html" with m=fit.suggested_meter %}
+            <div class="aii-gauge-value"><strong style="color:{{ fit.suggested_meter.color }};">{{ latest.suggested_score }}</strong></div>
+          </div>
+          <div class="aii-compare-label">{% trans "Suggested" %}: {{ latest.suggested_recruitment }}</div>
+        </div>
+      </div>
+      {% if latest.reasoning %}
+        <p class="aii-note" style="margin-bottom:12px;">{{ latest.reasoning }}</p>
+      {% endif %}
       {% if perms.recruitment.change_candidate %}
       <button
         type="button"
@@ -132,26 +114,34 @@
         data-toggle="oh-modal-toggle"
         data-target="#genericModal"
       >
+        <ion-icon name="swap-horizontal-outline"></ion-icon>
         {% trans "Move to suggested job" %}
       </button>
       {% endif %}
     </div>
-  {% elif latest and latest.status == "suggested" and latest.acted_on %}
-    <div class="p-2" style="border:1px solid #bfe3d0; background:#f1faf5; border-radius:6px;">
-      <span style="color:seagreen; font-size:12.5px;">
-        <ion-icon name="checkmark-circle-outline" style="vertical-align:middle;"></ion-icon>
-        {% blocktrans with job=latest.suggested_recruitment %}Candidate was moved to {{ job }}.{% endblocktrans %}
-      </span>
+  {% elif fit.best_match %}
+    <div class="aii-alert aii-alert--info">
+      <ion-icon name="information-circle-outline"></ion-icon>
+      <div>
+        {% if fit.no_other_jobs %}
+          <strong>{% trans "No other open jobs" %}</strong>
+          {% trans "There are no other open job openings in this company to compare against right now." %}
+        {% elif fit.weak_fit %}
+          <strong>{% trans "No better job match found" %}</strong>
+          {% trans "None of the other open jobs fits this candidate better, but the fit for this job is weak." %}
+        {% else %}
+          <strong>{% trans "No better job match found" %}</strong>
+          {% trans "This is the best available match among other open jobs based on skills, experience, and role requirements." %}
+        {% endif %}
+      </div>
     </div>
-  {% elif latest and latest.status == "no_better_match" %}
-    <span class="text-muted">{% trans "No stronger match found among other open jobs." %}</span>
-  {% elif latest and latest.status != "suggested" and latest.status != "no_better_match" %}
-    <div class="p-2" style="border:1px solid #f3c6c6; background:#fdf2f2; border-radius:6px;">
-      <span style="color:indianred; font-size:12.5px;">
-        <ion-icon name="warning-outline" style="vertical-align:middle;"></ion-icon>
-        {{ latest.get_status_display }}{% if latest.error_message %}: {{ latest.error_message }}{% endif %}
-      </span>
+  {% elif latest %}
+    <div class="aii-alert aii-alert--danger">
+      <ion-icon name="warning-outline"></ion-icon>
+      <div>{{ latest.get_status_display }}{% if latest.error_message %}: {{ latest.error_message }}{% endif %}</div>
     </div>
+  {% else %}
+    <p class="aii-note">{% trans "Check whether another open job in this company fits this candidate better." %}</p>
   {% endif %}
 </div>
 

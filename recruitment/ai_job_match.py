@@ -34,6 +34,11 @@ NO_BASELINE_SCORE_FLOOR = 70
 # and cost predictable for companies with many simultaneous openings.
 MAX_JOBS_TO_COMPARE = 15
 
+# Stored as the "no_better_match" row's error_message when the company has
+# no other open job at all - the AI Job Match panel words that case
+# differently from "compared, and none was better".
+NO_OTHER_JOBS_MESSAGE = "No other open positions to compare against."
+
 
 class JobMatchError(Exception):
     """Raised when the resume could not be parsed or the LLM call failed."""
@@ -149,7 +154,7 @@ def suggest_job_match(candidate: Candidate) -> CandidateJobSuggestion:
     if not other_jobs:
         return _finish(
             "no_better_match",
-            error_message="No other open positions to compare against.",
+            error_message=NO_OTHER_JOBS_MESSAGE,
         )
 
     try:
