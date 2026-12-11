@@ -56,6 +56,15 @@ class Board:
         """Whether ``column`` (a related object or a choice value) is a valid target."""
         return True
 
+    # A board whose cards must be saved one by one when they change column sets
+    # this and implements save_move(). The others are moved by a bulk update, which
+    # writes no history row and skips the model's save() and its signals.
+    saves_moves = False
+
+    def save_move(self, request, obj, column):
+        """Save a card that was dragged into another column, ``column``."""
+        raise NotImplementedError
+
 
 class RecruitmentCandidateBoard(Board):
     model_path = "recruitment.Candidate"
@@ -89,6 +98,15 @@ class RecruitmentCandidateBoard(Board):
     def column_ok(self, obj, column):
         # a candidate can only move between the stages of its own recruitment
         return getattr(column, "recruitment_id_id", None) == obj.recruitment_id_id
+
+    # a stage change is saved like the pipeline's own one, so it gets a history
+    # row with the user who made it
+    saves_moves = True
+
+    def save_move(self, request, obj, column):
+        from recruitment.cbv.pipeline import move_to_stage
+
+        move_to_stage(request, obj, column)
 
 
 class OnboardingCandidateBoard(Board):

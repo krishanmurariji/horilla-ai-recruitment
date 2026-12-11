@@ -7,16 +7,20 @@ from typing import Any
 from django.contrib import messages
 from django.core.cache import cache as CACHE
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.db.models import Count, F
 from django.http import HttpResponse, JsonResponse
+from django.shortcuts import render
 from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
 from django.utils.http import urlencode
 from django.utils.translation import gettext_lazy as _
 
+from base.methods import eval_validate
 from horilla.decorators import hx_request_required
 from horilla.decorators import login_required as fbv_login_required
 from horilla_views.cbv_methods import login_required
+from horilla_views.forms import DynamicBulkUpdateForm
 from horilla_views.generic.cbv.kanban import HorillaKanbanView
 from horilla_views.generic.cbv.views import (
     HorillaFormView,
@@ -26,6 +30,7 @@ from horilla_views.generic.cbv.views import (
     TemplateView,
     get_short_uuid,
 )
+from horilla_views.kanban_access import board_for
 from recruitment import filters, forms, models
 from recruitment.cbv_decorators import manager_can_enter
 from recruitment.decorators import manager_can_enter as fbv_manager_can_enter
@@ -407,12 +412,85 @@ class CandidateList(HorillaListView):
         },
     ]
 
-    def get_bulk_form(self):
-        form = super().get_bulk_form()
+    def _own_stages_only(self, form):
         form.fields["stage_id"].queryset = form.fields["stage_id"].queryset.filter(
             recruitment_id=self.kwargs["rec_id"]
         )
         return form
+
+    def get_bulk_form(self):
+        return self._own_stages_only(super().get_bulk_form())
+
+    def handle_bulk_submission(self, request):
+        """
+        Bulk Update of the selected candidates (stage, hired date).
+
+        Each candidate is saved on its own, the way dragging the card on the board
+        saves it (move_to_stage), not with the generic form's queryset.update():
+        that wrote no row in the candidate's history, skipped Candidate.save() and
+        its signals, and took a stage of any job. Every selected candidate must be
+        one the user may move (the pipeline board's rule) and the stage must belong
+        to the candidate's own job; otherwise nothing is changed.
+        """
+        if not self.bulk_update_accessibility():
+            return HttpResponse("You dont have permission")
+
+        try:
+            ids = [int(i) for i in eval_validate(request.POST.get("instance_ids", "[]"))]
+        except (ValueError, TypeError, SyntaxError):
+            ids = []
+        form = self._own_stages_only(
+            DynamicBulkUpdateForm(
+                request.POST,
+                request.FILES,
+                root_model=self.model,
+                bulk_update_fields=self.bulk_update_fields,
+                ids=ids,
+            )
+        )
+
+        def show_form_again():
+            return render(
+                request,
+                self.bulk_template,
+                {"form": form, "post_bulk_path": self.post_bulk_path, "instance_ids": ids},
+            )
+
+        if not ids:
+            messages.info(request, _("No records selected"))
+            return show_form_again()
+        # form.errors only checks the values; the form's own is_valid() would also
+        # run its bulk update once (rolled back) to test it
+        if form.errors:
+            return show_form_again()
+
+        stage = form.cleaned_data.get("stage_id")
+        hired_date = form.cleaned_data.get("hired_date")
+        board = board_for("recruitment.Candidate")
+        candidates = list(models.Candidate.objects.filter(id__in=ids))
+        for candidate in candidates:
+            if not board.can_move(request.user, candidate) or (
+                stage and stage.recruitment_id_id != candidate.recruitment_id_id
+            ):
+                form.add_error(
+                    None,
+                    _("%(candidate)s can not be changed here.") % {"candidate": candidate},
+                )
+                return show_form_again()
+
+        try:
+            with transaction.atomic():
+                for candidate in candidates:
+                    if hired_date:
+                        candidate.hired_date = hired_date
+                    if stage and candidate.stage_id_id != stage.pk:
+                        move_to_stage(request, candidate, stage)
+                    elif hired_date:
+                        candidate.save()
+        except DjangoValidationError as exc:
+            form.add_error(None, " ".join(exc.messages))
+            return show_form_again()
+        return self.bulk_update_saved(request)
 
     def bulk_update_accessibility(self):
         """
@@ -639,6 +717,32 @@ def _candidate_reject_eligible(candidate) -> bool:
     return not HorillaUser.objects.filter(username=candidate.email).exists()
 
 
+def _put_in_stage(candidate, stage) -> None:
+    """The fields every stage change sets (the candidate is not saved here)."""
+    candidate.stage_id = stage
+    candidate.hired = bool(stage and stage.stage_type == "hired")
+    candidate.canceled = bool(stage and stage.stage_type == "cancelled")
+    candidate.start_onboard = False
+
+
+def move_to_stage(request, candidate, stage) -> None:
+    """
+    Move a candidate to another stage of the same job, as dragging their card on
+    the pipeline board does (see RecruitmentCandidateBoard in
+    horilla_views/kanban_access.py).
+
+    The candidate is saved on its own, not in a bulk update: that is what writes
+    the row in the candidate's history (with the user who moved them, which the
+    History tab and its AI overview read) and runs Candidate.save() and the save
+    signals and automations. Like any save of a candidate it can raise a
+    ValidationError.
+    """
+    _put_in_stage(candidate, stage)
+    candidate.save()
+    if request.session.session_key:
+        CACHE.delete(request.session.session_key + "pipeline")
+
+
 def _apply_candidate_move(request, candidate, target_recruitment, target_stage) -> bool:
     """
     Shared by CandidateMovePipelineFormView and CandidateUpdateStatusFormView:
@@ -687,10 +791,7 @@ def _apply_candidate_move(request, candidate, target_recruitment, target_stage) 
         return False
 
     candidate.job_position_id = target_job_position
-    candidate.stage_id = target_stage
-    candidate.hired = bool(target_stage and target_stage.stage_type == "hired")
-    candidate.canceled = bool(target_stage and target_stage.stage_type == "cancelled")
-    candidate.start_onboard = False
+    _put_in_stage(candidate, target_stage)
     candidate.has_better_job_suggestion = False
     try:
         candidate.save()
