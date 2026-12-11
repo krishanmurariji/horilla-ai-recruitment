@@ -236,7 +236,7 @@ class HistorySummaryWording(SimpleTestCase):
         return {"when": "5 Nov 2026", "who": who, "kind": "change", "field": field, "old": old, "new": new}
 
     def test_odd_values_never_raise_and_never_show_python_leftovers(self):
-        from recruitment.ai_history_summary import _fallback_sentence, _prompt_line
+        from recruitment.ai_history_summary import _plain_change, _prompt_line
 
         weird = [None, "", "None", True, False, "True", "False", 0, 3.5, [], {}, "x" * 5000, "  ", "Stage - (Job)", "é 🚀", "a\nb"]
         for old in weird:
@@ -244,7 +244,7 @@ class HistorySummaryWording(SimpleTestCase):
                 for field in ("Stage", "Hired", "Canceled", "Profile", "Resume", "Joining date", "Start onboard", "Anything else"):
                     record = self.record(field, old, new)
                     with self.subTest(field=field, old=repr(old)[:20], new=repr(new)[:20]):
-                        sentence = _fallback_sentence(record)
+                        sentence = _plain_change(record)
                         line = _prompt_line(record)
                         self.assertIsInstance(sentence, str)
                         self.assertNotIn("'None'", sentence)

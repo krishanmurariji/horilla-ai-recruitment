@@ -123,11 +123,13 @@ from recruitment.forms import (
     ToSkillZoneForm,
 )
 from onboarding.models import CandidateChecklistTask
+from recruitment.history_feed import filter_options, history_rows
 from recruitment.methods import recruitment_manages
 from recruitment.realtime import broadcast_new_message
 from recruitment.models import (
     Candidate,
     CandidateDocument,
+    CandidateHistorySummary,
     CandidateNote,
     CandidateNoteFiles,
     CandidateRating,
@@ -2058,15 +2060,23 @@ def candidate_document_request_tab(request, pk, **kwargs):
 @manager_can_enter(perm="recruitment.view_candidate")
 def candidate_history_tab(request, pk, **kwargs):
     """
-    method for rendering history tab
+    Renders the History tab: one plain-language row per recorded change,
+    oldest first (recruitment/history_feed.py), with search, a filter by
+    type of change and person, and the AI overview panel.
     """
 
     candidate_obj = Candidate.find(pk)
+    rows = history_rows(candidate_obj) if candidate_obj else []
     return render(
         request,
         "candidate/history.html",
         {
             "candidate": candidate_obj,
+            "rows": rows,
+            "filters": filter_options(rows),
+            "has_overview": CandidateHistorySummary.objects.filter(
+                candidate_id=pk
+            ).exists(),
         },
     )
 

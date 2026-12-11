@@ -1,0 +1,22 @@
+{% load i18n %}
+{% comment %}
+  The History tab's Analyze / Re-analyze button. Rendered by the tab, and
+  again out-of-band by candidate/history_ai_summary_status.html (oob=True)
+  so its label and busy state follow the AI overview's state.
+{% endcomment %}
+<button
+  type="button"
+  id="historyAnalyzeButton"
+  class="ah-btn ah-btn--primary"
+  {% if oob %}hx-swap-oob="true"{% endif %}
+  {% if running %}
+    disabled
+  {% else %}
+    hx-post="{% url 'candidate-history-summary-trigger' candidate_id %}"
+    hx-target="#historyAiSummaryStatus"
+    hx-swap="outerHTML"
+  {% endif %}
+>
+  <ion-icon name="refresh-outline"{% if running %} class="ah-spin"{% endif %}></ion-icon>
+  {% if running %}{% trans "Analyzing..." %}{% elif latest or has_overview %}{% trans "Re-analyze" %}{% else %}{% trans "Analyze" %}{% endif %}
+</button>

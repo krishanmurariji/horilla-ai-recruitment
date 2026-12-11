@@ -1,67 +1,51 @@
 {% load i18n %}
+{% comment %}
+  AI overview on the candidate History tab: a short summary of the
+  candidate's journey, written by recruitment/ai_history_summary.py when
+  Analyze / Re-analyze is pressed. Styles live in candidate/history.html.
+
+  The panel refreshes itself only while the AI is working. Its hx-get must
+  not be there otherwise: htmx's default trigger for a div is a click, so
+  any click inside would reload it.
+{% endcomment %}
 <div
   id="historyAiSummaryStatus"
-  hx-get="{% url 'candidate-history-summary-status' candidate_id %}"
-  {% if running %}hx-trigger="every 5s"{% endif %}
-  hx-swap="outerHTML"
+  {% if running %}
+    hx-get="{% url 'candidate-history-summary-status' candidate_id %}"
+    hx-trigger="every 5s"
+    hx-swap="outerHTML"
+  {% endif %}
 >
-  <div class="hx-card">
-    <div class="flex items-center justify-between gap-3">
-      <h5 class="hx-title">
-        <ion-icon name="sparkles-outline" class="hx-title__icon"></ion-icon>
-        {% trans "AI Analysis" %}
-      </h5>
-      <button
-        type="button"
-        class="hx-btn"
-        style="{% if running %}pointer-events:none; opacity:0.6;{% endif %}"
-        {% if not running %}
-        hx-post="{% url 'candidate-history-summary-trigger' candidate_id %}"
-        hx-target="#historyAiSummaryStatus"
-        hx-swap="outerHTML"
-        {% endif %}
-      >
-        <ion-icon name="refresh-outline"></ion-icon>
-        {% if latest %}{% trans "Re-analyze" %}{% else %}{% trans "Analyze" %}{% endif %}
-      </button>
+  {% if running %}
+    <div class="ah-overview ah-overview--muted">
+      <ion-icon name="sync-outline" class="ah-spin"></ion-icon>
+      <span>{% trans "Writing an AI overview of this history..." %}</span>
     </div>
-
-    <div class="hx-sub">
-      {% if running %}
-        <ion-icon name="sync-outline"></ion-icon>
-        <span>{% trans "Analyzing history..." %}</span>
-      {% elif latest %}
-        <span>{% trans "Last analyzed" %}: {{ latest.created_at }}</span>
-      {% else %}
-        <span>{% trans "No analysis generated yet." %}</span>
-      {% endif %}
+  {% elif latest.status == "summarized" and latest.summary %}
+    <div class="ah-overview">
+      <span class="ah-overview__label"><ion-icon name="sparkles-outline"></ion-icon>{% trans "AI overview" %}</span>
+      <p class="ah-overview__text">{{ latest.summary }}</p>
+      <span class="ah-overview__when">{% trans "Analyzed" %} {{ latest.created_at }}</span>
     </div>
-
-    {% if latest and latest.status == "summarized" %}
-      <div class="hx-steps">
-        <p class="hx-steps__title">{% trans "What happened, step by step" %}</p>
-        <ol class="hx-steps__list">
-          {% for step in latest.milestones %}
-            <li class="hx-step">
-              <span class="hx-step__num">{{ forloop.counter }}</span>
-              <span class="hx-step__text">{{ step }}</span>
-            </li>
-          {% endfor %}
-        </ol>
-      </div>
-    {% elif latest and latest.status == "no_history" %}
-      <p class="text-xs text-[#565E6C] flex items-start gap-1.5 mt-3">
-        <ion-icon name="information-circle-outline"></ion-icon>
-        {% trans "Not enough recorded history to analyze yet." %}
-      </p>
-    {% elif latest %}
-      <p class="text-xs flex items-start gap-1.5 mt-3" style="color:indianred;">
-        <ion-icon name="warning-outline"></ion-icon>
-        {{ latest.get_status_display }}{% if latest.error_message %}: {{ latest.error_message }}{% endif %}
-      </p>
-    {% endif %}
-  </div>
+  {% elif latest.status == "summarized" %}
+    <div class="ah-overview ah-overview--muted">
+      <ion-icon name="sparkles-outline"></ion-icon>
+      <span>{% trans "Press Re-analyze for a short AI overview of this history." %}</span>
+    </div>
+  {% elif latest.status == "no_history" %}
+    <div class="ah-overview ah-overview--muted">
+      <ion-icon name="information-circle-outline"></ion-icon>
+      <span>{% trans "Not enough history for an AI overview yet." %}</span>
+    </div>
+  {% elif latest %}
+    <div class="ah-overview ah-overview--error">
+      <ion-icon name="warning-outline"></ion-icon>
+      <span>{% trans "The AI overview failed" %}{% if latest.error_message %}: {{ latest.error_message }}{% endif %}</span>
+    </div>
+  {% endif %}
 </div>
+
+{% include "candidate/history_analyze_button.html" with oob=True %}
 
 <div id="reloadMessages" hx-swap-oob="true">
   {% include "generic/messages.html" %}

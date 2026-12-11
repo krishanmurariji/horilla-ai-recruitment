@@ -3246,12 +3246,12 @@ class CandidateJobSuggestion(models.Model):
 
 class CandidateHistorySummary(models.Model):
     """
-    A local-AI-generated, step-by-step plain-language narrative of a
-    candidate's tracked history (stage moves, field edits, who made
-    them and when) - one formal sentence per recorded event, rather
-    than a compressed summary. One row per generation attempt -
-    re-generating keeps history rather than overwriting, mirroring
-    CandidateAIScore's shape.
+    An AI overview of a candidate's tracked history (stage moves, field
+    edits, who made them and when), shown on the History tab: `summary`
+    holds two or three sentences on where the candidate stands and the
+    key moments. Older rows hold a step-by-step list in `milestones`
+    instead. One row per generation attempt - re-generating keeps history
+    rather than overwriting, mirroring CandidateAIScore's shape.
     """
 
     statuses = [

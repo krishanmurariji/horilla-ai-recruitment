@@ -1,9 +1,9 @@
 """
 recruitment/views/ai_history_summary.py
 
-Views for the AI history summary on the candidate History tab: the
-manual "Summarize with AI" trigger and its self-refreshing status
-fragment. Mirrors recruitment/views/ai_scoring.py.
+Views for the AI overview on the candidate History tab: the Analyze /
+Re-analyze trigger and its status fragment, which refreshes itself while
+the AI is working. Mirrors recruitment/views/ai_scoring.py.
 """
 
 import threading
@@ -65,12 +65,12 @@ def trigger_candidate_history_summary(request, pk):
         return HorillaRedirect(request)
 
     if not cache.add(_running_cache_key(pk), True, timeout=None):
-        messages.info(request, _("Summary is already being generated."))
+        messages.info(request, _("The AI overview is already being written."))
     else:
         threading.Thread(
             target=_run_summary_in_background, args=(pk,), daemon=True
         ).start()
-        messages.success(request, _("AI summary started."))
+        messages.success(request, _("AI overview started."))
     return render(
         request,
         "candidate/history_ai_summary_status.html",

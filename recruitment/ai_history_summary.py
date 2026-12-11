@@ -1,12 +1,12 @@
 """
 recruitment/ai_history_summary.py
 
-AI-generated plain-language narrative of a candidate's tracked history
-(stage moves, field edits, who made them, and when), using the same
-local Ollama model as AI scoring/email intake (recruitment/ai_scoring.py).
-Unlike a compressed summary, this walks through every recorded event as
-its own formal, easy-to-read sentence - a step-by-step "what happened"
-account a layperson can follow, rather than a handful of highlights.
+AI overview of a candidate's tracked history (stage moves, field edits, who
+made them, and when): two or three sentences on where the candidate stands
+and the key moments, shown above the History tab's rows. The rows
+themselves are built without AI (recruitment/history_feed.py), so this
+only has to tell the story in brief. Uses the configured AI provider
+(recruitment/ai_client.py).
 """
 
 import json
@@ -15,6 +15,7 @@ import re
 
 from horilla_audit.methods import get_diff
 from recruitment import ai_client
+from recruitment.history_feed import HIDDEN_FIELDS
 from recruitment.models import Candidate, CandidateHistorySummary
 
 logger = logging.getLogger(__name__)
@@ -124,6 +125,9 @@ def _event_records(candidate: Candidate) -> list[dict]:
             )
             continue
         for change in entry.get("changes", []):
+            # Same bookkeeping fields the History tab's rows leave out.
+            if change.get("field_name") in HIDDEN_FIELDS:
+                continue
             if change.get("is_fk"):
                 old = _resolve_fk_value(older, change)
                 new = _resolve_fk_value(newer, change)
@@ -148,44 +152,54 @@ def _prompt_line(record: dict) -> str:
     return f"{record['when']} - {_plain_change(record)}"
 
 
-def _fallback_sentence(record: dict) -> str:
-    """
-    Deterministic, template-based formal sentence for one event - used
-    when the LLM doesn't return exactly one sentence per event, so
-    "every step" is still guaranteed to be covered even if the model
-    under-delivers.
-    """
-    if record["kind"] == "created":
-        return f"On {record['when']}, {record['who']} created this candidate record."
-    return f"On {record['when']}, {_plain_change(record)}"
+def _current_state(candidate: Candidate) -> str:
+    """Where the candidate stands now, in plain words, for the prompt."""
+    parts = []
+    stage = _plain_value(candidate.stage_id)
+    if stage:
+        parts.append(f"stage {stage}")
+    if candidate.hired:
+        parts.append("hired")
+    if candidate.canceled:
+        parts.append("cancelled")
+    return ", ".join(parts) or "unknown"
 
 
-def _call_llm(records: list[dict], candidate_name: str) -> list[str]:
+def _display_name(candidate: Candidate) -> str:
+    # Names typed in capitals ("BARUNDEV SHARMA") get misspelled by the
+    # model; normal capitalization does not.
+    name = " ".join(str(candidate.name or "").split())
+    return name.title() if name.isupper() else name
+
+
+def _call_llm(records: list[dict], candidate: Candidate) -> str:
     numbered = "\n".join(
         f"{i + 1}. {_prompt_line(record)}" for i, record in enumerate(records)
     )
     prompt = (
-        "You are an HR assistant explaining a job candidate's record "
-        f"history to someone with no HR background. Below is a "
-        f"numbered, chronological list of every recorded change to "
-        f"{candidate_name}'s candidate record (stage moves, field "
-        "edits, who made them, and when).\n\n"
-        "For EVERY numbered event, write exactly one short, friendly "
-        "sentence in everyday words, as if explaining to a friend who has "
-        "never worked in HR. Start with the date, keep each event's own "
-        "meaning, and keep names and stage names exactly as given. Never "
-        "use quotation marks, the words 'True' or 'False', field names, "
-        "or technical terms (e.g. \"On 10 Aug 2026, Amit Chawla moved "
-        "the candidate from Applied to Screening.\"). Do not skip, "
-        "merge, or summarize multiple events into a single sentence - "
-        "there must be exactly as many sentences as there are numbered "
-        "events below, in the same order.\n\n"
-        "CRITICAL - grounding rule: base every sentence ONLY on the "
-        "event it corresponds to. Do not invent stages, dates, or "
-        "people not present in that event.\n\n"
-        "Respond with ONLY a JSON object with one key: "
-        "steps (a list of strings, exactly one per numbered event "
-        "below, in the same order).\n\n"
+        "You are an HR assistant. Below is a numbered, chronological list "
+        f"of every recorded change to {_display_name(candidate)}'s "
+        "candidate record "
+        "(stage moves, field edits, who made them, and when).\n\n"
+        "Write a short overview of this candidate's journey for a "
+        "recruiter who has not seen the record: 2 or 3 sentences, at most "
+        "70 words in total. Say where the candidate stands now and the key "
+        "moments, such as when the record was created and important stage "
+        "moves. Always mention it if the candidate was hired, cancelled or "
+        "rejected, and if that was later undone. Mention dates and people "
+        "only where they matter. If there are only a few events, one "
+        "sentence is enough. Keep the candidate's name, people's names and "
+        "stage names exactly as given. If the current stage differs from "
+        "where the last event left the candidate, just say where they are "
+        "now, without guessing when or how they got there. Use everyday "
+        "words: no field names, no quotation marks, and never the words "
+        "True or False.\n\n"
+        "CRITICAL - grounding rule: use ONLY the current state and the "
+        "events listed below. Every fact must come from one of them: do "
+        "not invent events, stages, dates, people or reasons.\n\n"
+        "Respond with ONLY a JSON object with one key: overview (a "
+        "string).\n\n"
+        f"Current state: {_current_state(candidate)}.\n"
         f"Events:\n{numbered}"
     )
     try:
@@ -194,18 +208,16 @@ def _call_llm(records: list[dict], candidate_name: str) -> list[str]:
     except (ai_client.AIProviderError, ValueError) as exc:
         raise SummaryError(str(exc)) from exc
 
-    steps = data.get("steps")
-    if not isinstance(steps, list):
+    overview = data.get("overview") if isinstance(data, dict) else None
+    if not isinstance(overview, str) or not overview.strip():
         raise SummaryError(f"LLM response missing required fields: {data}")
-    return [str(s).strip() for s in steps if str(s).strip()]
+    return " ".join(overview.split())
 
 
 def summarize_candidate_history(candidate: Candidate) -> CandidateHistorySummary:
     """
-    Generates a step-by-step, plain-language narrative of one
-    candidate's tracked history - one formal sentence per recorded
-    event, in chronological order. Always creates a
-    CandidateHistorySummary row (one per attempt, history kept),
+    Writes a short AI overview of one candidate's tracked history. Always
+    creates a CandidateHistorySummary row (one per attempt, history kept),
     mirroring CandidateAIScore's audit-trail shape.
     """
     company_id = getattr(candidate.recruitment_id, "company_id", None)
@@ -219,7 +231,7 @@ def summarize_candidate_history(candidate: Candidate) -> CandidateHistorySummary
         )
 
     try:
-        steps = _call_llm(records, candidate.name)
+        overview = _call_llm(records, candidate)
     except SummaryError as exc:
         logger.warning(
             "AI history analysis failed for candidate %s: %s", candidate.pk, exc
@@ -231,23 +243,10 @@ def summarize_candidate_history(candidate: Candidate) -> CandidateHistorySummary
             company_id=company_id,
         )
 
-    if len(steps) != len(records):
-        # The model skipped, merged, or added events - fall back to a
-        # deterministic sentence per event so every step is still
-        # guaranteed to be covered, just less naturally phrased.
-        logger.warning(
-            "AI history analysis for candidate %s returned %d steps for "
-            "%d events; falling back to templated sentences.",
-            candidate.pk,
-            len(steps),
-            len(records),
-        )
-        steps = [_fallback_sentence(record) for record in records]
-
     return CandidateHistorySummary.objects.create(
         candidate=candidate,
         status="summarized",
-        milestones=steps,
+        summary=overview,
         model_used=ai_client.current_model_name(),
         company_id=company_id,
     )
