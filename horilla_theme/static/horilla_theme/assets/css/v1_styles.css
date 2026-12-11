@@ -1974,13 +1974,22 @@ table .oh-btn-group a {
 }
 
 .oh-rate {
+  position: relative;
   display: inline-block;
   padding: 0;
 }
 
+/* The radios stay hidden on the star row itself. They used to sit at top: -9999px, so clicking a star
+   focused a radio far above the page and the browser scrolled the page (or a modal) up to the top. */
 .oh-rate:not(:checked) > input {
   position: absolute;
-  top: -9999px;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .oh-rate:not(:checked) > label {

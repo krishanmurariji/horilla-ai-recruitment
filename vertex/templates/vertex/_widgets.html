@@ -3,8 +3,11 @@
   and by the modal form, so the widgets look the same on a page and in a modal.
 {% endcomment %}
 <style>
-  .vx-stars { display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; gap: .15rem; }
-  .vx-stars input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+  /* position: relative keeps each hidden radio on its own star row. Without it the radio is placed against the modal
+     overlay at the row's unscrolled spot, so clicking a star in a scrolled form scrolled the overlay to it and threw
+     the whole pop-up up. */
+  .vx-stars { position: relative; display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; gap: .15rem; }
+  .vx-stars input { position: absolute; top: 0; left: 0; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
   .vx-stars label { font-size: 1.9rem; line-height: 1; margin: 0 !important; cursor: pointer; color: #d1d5db; transition: color .12s, transform .12s; user-select: none; }
   .vx-stars label:hover, .vx-stars label:hover ~ label, .vx-stars input:checked ~ label { color: #f5a623; }
   .vx-stars label:hover { transform: scale(1.15); }
