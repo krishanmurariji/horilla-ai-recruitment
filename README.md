@@ -196,16 +196,22 @@ LinkedIn post drafting, and a plain-language narrative of a candidate's history.
 
 ## 🚀 Quick start
 
-Requires Docker and Docker Compose.
+Requires Python 3.12 and PostgreSQL.
 
 ```bash
 git clone https://github.com/krishanmurariji/horilla-ai-recruitment.git
 cd horilla-ai-recruitment
-make dev            # web + PostgreSQL + Redis, at http://localhost:8000
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.dist .env                # then set SECRET_KEY and DATABASE_URL in .env
+python manage.py migrate
+python manage.py runserver       # http://localhost:8000
 ```
 
-On the first run in development mode, the login page offers **Initialize Database** (create the first
-admin and company) and **Load Demo Data**. See [`docker/README.md`](docker/README.md) for details.
+On the first run in development mode (`DEBUG=True`), the login page offers **Initialize Database**
+(create the first admin and company) and **Load Demo Data**. Every setting is listed in
+[`.env.dist`](.env.dist).
 
 ## ☁️ Deploy for free
 

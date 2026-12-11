@@ -1424,7 +1424,7 @@ def get_client_ip(request):
     """
     Best-effort client IP for rate-limiting. X-Forwarded-For's first hop
     is client-supplied and trivially spoofed to dodge a rate limit;
-    X-Real-IP is nginx's own view of the connecting peer (docker/nginx.conf
+    X-Real-IP is nginx's own view of the connecting peer (docker/nginx.oracle.conf
     always sets it to $remote_addr), so it's the one header a client can't
     forge. Falls back to REMOTE_ADDR for local/dev setups with no proxy.
     """

@@ -4,7 +4,7 @@
 		max_size 50MB
 	}
 
-	# Uploaded files: same hardening as docker/nginx.conf (script-capable types
+	# Uploaded files: same hardening as docker/nginx.oracle.conf (script-capable types
 	# are forced to download and sandboxed).
 	handle /media/* {
 		root * /srv

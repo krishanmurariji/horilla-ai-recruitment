@@ -28,7 +28,7 @@ RATE_LIMIT_WINDOW_SECONDS = 600
 def _client_ip(request):
     # X-Forwarded-For's first hop is whatever the client sent - trivially
     # spoofable to get a fresh rate-limit bucket per request. X-Real-IP is
-    # nginx's own view of the connecting peer (docker/nginx.conf sets it to
+    # nginx's own view of the connecting peer (docker/nginx.oracle.conf sets it to
     # $remote_addr, always overwriting any client-supplied value), so it's
     # the one header here a client can't forge. Fall back to REMOTE_ADDR
     # for local/dev setups that don't sit behind that proxy.
