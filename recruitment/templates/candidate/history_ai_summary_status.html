@@ -7,6 +7,10 @@
   The panel refreshes itself only while the AI is working. Its hx-get must
   not be there otherwise: htmx's default trigger for a div is a click, so
   any click inside would reload it.
+
+  If the latest run failed, the last overview that worked (last_good) stays
+  up with a note about the failure. Times use the same date and time format
+  spans as the History rows, which the app rewrites into each user's format.
 {% endcomment %}
 <div
   id="historyAiSummaryStatus"
@@ -25,7 +29,17 @@
     <div class="ah-overview">
       <span class="ah-overview__label"><ion-icon name="sparkles-outline"></ion-icon>{% trans "AI overview" %}</span>
       <p class="ah-overview__text">{{ latest.summary }}</p>
-      <span class="ah-overview__when">{% trans "Analyzed" %} {{ latest.created_at }}</span>
+      <span class="ah-overview__when">{% trans "Analyzed" %} <span class="dateformat_changer">{{ latest.created_at|date }}</span>, <span class="timeformat_changer">{{ latest.created_at|time }}</span></span>
+    </div>
+  {% elif latest.status == "error" and last_good %}
+    <div class="ah-overview">
+      <span class="ah-overview__label"><ion-icon name="sparkles-outline"></ion-icon>{% trans "AI overview" %}</span>
+      <p class="ah-overview__text">{{ last_good.summary }}</p>
+      <span class="ah-overview__when">{% trans "Analyzed" %} <span class="dateformat_changer">{{ last_good.created_at|date }}</span>, <span class="timeformat_changer">{{ last_good.created_at|time }}</span></span>
+      <span class="ah-overview__failed">
+        <ion-icon name="warning-outline"></ion-icon>
+        <span>{% trans "The last Re-analyze failed, so this is the earlier overview." %}{% if latest.error_message %} {{ latest.error_message }}{% endif %}</span>
+      </span>
     </div>
   {% elif latest.status == "summarized" %}
     <div class="ah-overview ah-overview--muted">

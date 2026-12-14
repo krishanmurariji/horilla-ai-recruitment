@@ -9,11 +9,11 @@ from django.db import models
 from django.shortcuts import render
 
 from horilla.decorators import apply_decorators
-from horilla_audit.methods import history_updated_by
+from horilla_audit.methods import history_delta, history_updated_by
 
 
 def _check_and_delete(entry1, entry2, dry_run=False):
-    delta = entry1.diff_against(entry2)
+    delta = history_delta(entry1, entry2)
     if not delta.changed_fields:
         if not dry_run:
             entry1.delete()
@@ -75,7 +75,7 @@ def get_diff(instance, history_related_name):
     delta_changes = []
     create_history = history.filter(history_type="+").first()
     for pair in pairs:
-        delta = pair[0].diff_against(pair[1])
+        delta = history_delta(pair[0], pair[1])
         diffs = []
         class_name = pair[0].instance.__class__
         for change in delta.changes:

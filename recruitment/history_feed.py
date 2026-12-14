@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from django.core.exceptions import FieldDoesNotExist
+from django.utils import dateformat, timezone
 
 from horilla_audit.methods import get_diff
 from recruitment.models import Candidate
@@ -120,6 +121,13 @@ FLAG_SENTENCES = {
 # Linked records whose names carry a " - (job or department)" suffix.
 SUFFIXED_FIELDS = {"stage_id", "job_position_id"}
 
+# What a linked record is called once it has been deleted.
+DELETED_NAMES = {
+    "stage_id": "stage",
+    "recruitment_id": "job",
+    "job_position_id": "job position",
+}
+
 MAX_VALUE_LENGTH = 140
 
 
@@ -136,7 +144,13 @@ class HistoryRow:
 
     @property
     def search_text(self):
-        return f"{self.sentence} {self.who} {KINDS[self.kind][0]}".lower()
+        # The date in the forms people type ("2026-12-14", "14 December
+        # 2026", "Dec 14"); the tab's search also matches it as shown.
+        when = self.when
+        if timezone.is_aware(when):
+            when = timezone.localtime(when)
+        dates = dateformat.format(when, "Y-m-d | j F Y | F j, Y | M j | j M")
+        return f"{self.sentence} {self.who} {KINDS[self.kind][0]} {dates}".lower()
 
 
 def _who(updated_by):
@@ -164,16 +178,37 @@ def _field_name(field_name, label):
     )
 
 
-def _resolve_fk(record, field_name):
+class DeletedRecord:
+    """
+    A linked record (a stage, say) deleted since the change: only its id
+    is left, which means nothing to a reader, so it reads "a deleted stage".
+    """
+
+    def __init__(self, field_name):
+        self.field_name = field_name
+
+    def __str__(self):
+        what = DELETED_NAMES.get(self.field_name)
+        if what is None:
+            try:
+                label = Candidate._meta.get_field(self.field_name).verbose_name
+            except FieldDoesNotExist:
+                label = "record"
+            what = _field_name(self.field_name, label)
+        return f"a deleted {what}"
+
+
+def resolve_linked(record, field_name):
     """
     A linked record's current name, as the `fk_history` template filter
-    gets it; the stored id if that record no longer exists.
+    gets it; a DeletedRecord if that record no longer exists.
     """
     try:
         return getattr(record, field_name)
     except Exception:
-        raw_id = record.__dict__.get(f"{field_name}_id")
-        return f"{raw_id} (deleted)" if raw_id is not None else None
+        if record.__dict__.get(f"{field_name}_id") is None:
+            return None
+        return DeletedRecord(field_name)
 
 
 def _choice_label(field_name, value):
@@ -221,15 +256,21 @@ def _is_flag(old, new):
     return values <= {"True", "False", "None", ""} and bool(values & {"True", "False"})
 
 
+def _quote(value, text):
+    """The value in quotes, except a deleted record, which reads as words."""
+    return text if isinstance(value, DeletedRecord) else f'"{text}"'
+
+
 def change_sentence(field_name, label, old, new):
     """One plain sentence, verb first, for one changed field."""
     old_text, new_text = _display(old, field_name), _display(new, field_name)
+    old_quoted, new_quoted = _quote(old, old_text), _quote(new, new_text)
     name = _field_name(field_name, label)
 
     if field_name == "stage_id":
         if old_text and new_text:
-            return f'Moved the candidate from "{old_text}" to "{new_text}".'
-        return f'Moved the candidate to "{new_text}".'
+            return f"Moved the candidate from {old_quoted} to {new_quoted}."
+        return f"Moved the candidate to {new_quoted}."
     if field_name in ("resume", "profile"):
         what = "resume" if field_name == "resume" else "profile photo"
         if not new_text:
@@ -250,9 +291,9 @@ def change_sentence(field_name, label, old, new):
     is_text = kind in ("edit", "contact") or field_name == "reason_to_leave"
     verb = "Updated" if is_text else "Changed"
     if not old_text:
-        return f'Set the {name} to "{new_text}".'
+        return f"Set the {name} to {new_quoted}."
     if not new_text:
-        return f'{verb} the {name} from "{old_text}" to an empty value.'
+        return f"{verb} the {name} from {old_quoted} to an empty value."
     if kind == "salary":
         old_number, new_number = _as_number(old), _as_number(new)
         if old_number is not None and new_number is not None:
@@ -260,7 +301,7 @@ def change_sentence(field_name, label, old, new):
                 verb = "Increased"
             elif new_number < old_number:
                 verb = "Decreased"
-    return f'{verb} the {name} from "{old_text}" to "{new_text}".'
+    return f"{verb} the {name} from {old_quoted} to {new_quoted}."
 
 
 def _row(when, who, kind, sentence, icon=None, tone=None):
@@ -300,8 +341,8 @@ def history_rows(candidate):
             if field_name in HIDDEN_FIELDS:
                 continue
             if change.get("is_fk"):
-                old = _resolve_fk(older, field_name)
-                new = _resolve_fk(newer, field_name)
+                old = resolve_linked(older, field_name)
+                new = resolve_linked(newer, field_name)
             else:
                 old = _choice_label(field_name, change.get("old"))
                 new = _choice_label(field_name, change.get("new"))

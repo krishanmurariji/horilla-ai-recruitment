@@ -13,14 +13,17 @@ import re
 from decimal import Decimal
 from unittest.mock import patch
 
+import requests
 from django.test import Client, SimpleTestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from employee.models import Employee
 from horilla_auth.models import HorillaUser
 from recruitment import ai_client, ai_history_summary, run_lock
 from recruitment.cbv.candidate_profile import CandidateProfileView
 from recruitment.history_feed import (
+    DeletedRecord,
     _display,
     change_sentence,
     filter_options,
@@ -50,6 +53,24 @@ class ChangeSentenceTests(SimpleTestCase):
         self.assertEqual(
             change_sentence("stage_id", "Stage", None, "Applied - (.Net Dev)"),
             'Moved the candidate to "Applied".',
+        )
+
+    def test_a_deleted_stage_reads_as_words(self):
+        # Only the stage's id is left once it is deleted.
+        self.assertEqual(
+            change_sentence(
+                "stage_id", "Stage", DeletedRecord("stage_id"), "Interview - (Dev)"
+            ),
+            'Moved the candidate from a deleted stage to "Interview".',
+        )
+        self.assertEqual(
+            change_sentence(
+                "job_position_id",
+                "Job Position",
+                "Dev",
+                DeletedRecord("job_position_id"),
+            ),
+            'Changed the job position from "Dev" to a deleted job position.',
         )
 
     def test_hiring_flags_read_as_words(self):
@@ -232,6 +253,51 @@ class HistoryRowsTests(AIScoringTestCase):
         self.candidate.save()
         sentences = [row.sentence for row in history_rows(self.candidate)]
         self.assertIn('Moved the candidate from "Applied" to "Screening".', sentences)
+
+    def test_a_deleted_stage_reads_as_a_deleted_stage(self):
+        old, _ = Stage.objects.get_or_create(
+            stage="Old round",
+            recruitment_id=self.recruitment,
+            defaults={"stage_type": "screening"},
+        )
+        final, _ = Stage.objects.get_or_create(
+            stage="Final round",
+            recruitment_id=self.recruitment,
+            defaults={"stage_type": "interview"},
+        )
+        self.candidate.stage_id = old
+        self.candidate.save()
+        self.candidate.stage_id = final
+        self.candidate.save()
+        old.delete()
+        sentences = [row.sentence for row in history_rows(self.candidate)]
+        self.assertIn(
+            'Moved the candidate from a deleted stage to "Final round".', sentences
+        )
+        self.assertFalse([s for s in sentences if "(deleted)" in s], sentences)
+
+    def test_a_hired_date_set_on_its_own_has_a_row(self):
+        # Only the pipeline's Bulk Update sets the hired date (no form can),
+        # in a save that changes nothing else: that save used to be dropped
+        # as a duplicate, and a hired date set with a stage move not shown.
+        self.candidate.hired_date = datetime.date(2026, 12, 1)
+        self.candidate.save()
+        rows = history_rows(self.candidate)
+        self.assertEqual(len(self.history()), 2)
+        self.assertEqual(rows[-1].sentence, 'Set the hired date to "2026-12-01".')
+        self.assertEqual(rows[-1].kind, "date")
+
+    def test_search_matches_the_date(self):
+        self.candidate.mobile = "9027117336"
+        self.candidate.save()
+        row = history_rows(self.candidate)[-1]
+        when = timezone.localtime(row.when)
+        for text in (
+            when.strftime("%Y-%m-%d"),
+            f"{when.day} {when:%B %Y}",
+            f"{when:%b} {when.day}",
+        ):
+            self.assertIn(text.lower(), row.search_text)
 
     def test_bookkeeping_fields_get_no_row(self):
         self.candidate.sequence = 7
@@ -431,6 +497,45 @@ class HistoryTabViewTests(AIScoringTestCase):
         )
         self.assertIn("model offline", self.status())
 
+    def test_a_failed_re_analyze_keeps_the_last_overview(self):
+        good = CandidateHistorySummary.objects.create(
+            candidate=self.candidate,
+            status="summarized",
+            summary="Jane applied on 1 Dec.",
+        )
+        CandidateHistorySummary.objects.filter(pk=good.pk).update(
+            created_at=timezone.now() - datetime.timedelta(hours=1)
+        )
+        CandidateHistorySummary.objects.create(
+            candidate=self.candidate,
+            status="error",
+            error_message=(
+                "The AI service could not be reached. Please try again in a few "
+                "minutes."
+            ),
+        )
+        html = self.status()
+        self.assertIn("Jane applied on 1 Dec.", html)
+        self.assertIn(
+            "The last Re-analyze failed, so this is the earlier overview.", html
+        )
+        self.assertIn("The AI service could not be reached.", html)
+        self.assertNotIn("ah-overview--error", html)
+
+    def test_the_analyzed_time_is_formatted_like_the_rows(self):
+        # The rows' date and time spans are rewritten into each user's format.
+        CandidateHistorySummary.objects.create(
+            candidate=self.candidate, status="summarized", summary="Done."
+        )
+        when = re.search(
+            r'class="ah-overview__when">(.*?)</span>\s*</div>', self.status(), re.S
+        )
+        self.assertIn('class="dateformat_changer"', when.group(1))
+        self.assertIn('class="timeformat_changer"', when.group(1))
+
+    def test_search_also_matches_the_date_as_shown(self):
+        self.assertIn('row.querySelector(".ah-when")', self.tab())
+
     def test_finished_panel_doesnt_reload_on_a_click(self):
         CandidateHistorySummary.objects.create(
             candidate=self.candidate, status="summarized", summary="Done."
@@ -529,6 +634,38 @@ class OverviewTests(AIScoringTestCase):
         result, _prompt = self.run_overview(ai_client.AIProviderError("offline"))
         self.assertEqual(result.status, "error")
         self.assertIn("offline", result.error_message)
+
+    def test_an_unreachable_ai_is_reported_in_plain_words(self):
+        cause = requests.ConnectionError(
+            "HTTPConnectionPool(host='10.0.0.5', port=11434): Max retries exceeded"
+        )
+        error = ai_client.AIProviderError(str(cause))
+        error.__cause__ = cause
+        result, _prompt = self.run_overview(error)
+        self.assertEqual(
+            result.error_message,
+            "The AI service could not be reached. Please try again in a few minutes.",
+        )
+
+    def test_a_deleted_stage_reaches_the_ai_as_words(self):
+        old, _ = Stage.objects.get_or_create(
+            stage="Old round",
+            recruitment_id=self.recruitment,
+            defaults={"stage_type": "screening"},
+        )
+        final, _ = Stage.objects.get_or_create(
+            stage="Final round",
+            recruitment_id=self.recruitment,
+            defaults={"stage_type": "interview"},
+        )
+        self.candidate.stage_id = old
+        self.candidate.save()
+        self.candidate.stage_id = final
+        self.candidate.save()
+        old.delete()
+        _result, prompt = self.run_overview({"overview": "Moved."})
+        self.assertIn("from a deleted stage to Final round", prompt)
+        self.assertNotIn("(deleted)", prompt)
 
     def test_no_history(self):
         self.candidate.history_set.all().delete()

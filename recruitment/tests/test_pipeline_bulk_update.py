@@ -117,6 +117,20 @@ class PipelineBulkUpdateTests(AccessTestCase):
         self.assertEqual(self.stage_of(self.asha), self.new.pk)
         self.assertEqual(self.asha.history_set.first().hired_date, datetime.date(2026, 12, 1))
 
+    def test_a_hired_date_alone_stays_in_a_longer_history(self):
+        # Its save changes no field a form can edit, and the history's
+        # clean-up of duplicate saves (run on every save) used to delete it.
+        from recruitment.history_feed import history_rows
+
+        grant(self.hr_user, "recruitment", "change_candidate")
+        asha = Candidate.objects.get(pk=self.asha.pk)
+        asha.mobile = "9000000001"
+        asha.save()
+        self.bulk(self.hr_user, [self.asha.pk], hired_date="2026-12-01")
+        self.assertEqual(self.asha.history_set.count(), 2)
+        sentences = [row.sentence for row in history_rows(asha)]
+        self.assertIn('Set the hired date to "2026-12-01".', sentences)
+
     def test_a_stage_of_another_job_is_refused(self):
         grant(self.hr_user, "recruitment", "change_candidate")
         response = self.bulk(self.hr_user, [self.asha.pk], stage_id=self.foreign_stage.pk)

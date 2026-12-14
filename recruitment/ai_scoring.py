@@ -499,13 +499,13 @@ def score_candidate(candidate: Candidate) -> CandidateAIScore:
         with candidate.resume.open("rb") as resume_file:
             resume_bytes = resume_file.read()
         resume_text = extract_resume_text(resume_bytes)
-    except Exception as exc:
+    except Exception:
         logger.exception("Failed to read/extract resume for candidate %s", candidate.pk)
         return CandidateAIScore.objects.create(
             candidate=candidate,
             scored_against=candidate.recruitment_id,
             status="error",
-            error_message=str(exc),
+            error_message=_("The resume file could not be opened or read."),
             company_id=company_id,
         )
 
@@ -543,11 +543,12 @@ def score_candidate(candidate: Candidate) -> CandidateAIScore:
     try:
         result_a = _call_llm(resume_text, job)
     except ScoringError as exc:
+        logger.warning("AI scoring failed for candidate %s: %s", candidate.pk, exc)
         return CandidateAIScore.objects.create(
             candidate=candidate,
             scored_against=candidate.recruitment_id,
             status="error",
-            error_message=str(exc),
+            error_message=ai_client.plain_error(exc),
             company_id=company_id,
         )
 

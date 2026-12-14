@@ -11,6 +11,7 @@ model's raw text reply, exactly as before this module existed.
 
 import requests
 from django.conf import settings
+from django.utils.translation import gettext as _
 
 from recruitment.models import AISettings
 
@@ -21,6 +22,56 @@ DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 class AIProviderError(Exception):
     """Raised when the configured AI provider is unreachable, misconfigured,
     or returns a response that can't be read."""
+
+
+def plain_error(exc: BaseException) -> str:
+    """
+    Why an AI request failed, in words for the people using the app, to
+    show in place of the technical error (which can carry the AI server's
+    address and belongs in the log). Looks through the chain of causes, so
+    a feature's own error raised `from` the provider's error works too.
+    """
+    chain, seen = [], set()
+    err = exc
+    while err is not None and id(err) not in seen:
+        seen.add(id(err))
+        chain.append(err)
+        err = err.__cause__ or err.__context__
+    for err in chain:
+        if isinstance(err, requests.Timeout):
+            return _(
+                "The AI service took too long to answer. Please try again in a "
+                "few minutes."
+            )
+        if isinstance(err, requests.ConnectionError):
+            return _(
+                "The AI service could not be reached. Please try again in a few "
+                "minutes."
+            )
+        if isinstance(err, requests.HTTPError):
+            status = getattr(err.response, "status_code", None)
+            if status in (401, 403):
+                return _(
+                    "The AI service turned the request down. Check the API key "
+                    "in AI Settings."
+                )
+            if status == 429:
+                return _(
+                    "The AI service is busy or over its usage limit. Please try "
+                    "again later."
+                )
+            return _(
+                "The AI service ran into a problem. Please try again in a few "
+                "minutes."
+            )
+    for err in chain:
+        # Raised here on purpose, already in plain words (no API key set).
+        if isinstance(err, AIProviderError) and err.__cause__ is None:
+            return str(err)
+    return _(
+        "The AI service sent back an answer that could not be used. Please try "
+        "again."
+    )
 
 
 def _active_settings():

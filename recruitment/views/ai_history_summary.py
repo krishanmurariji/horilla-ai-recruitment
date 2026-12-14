@@ -42,11 +42,16 @@ def _run_summary_in_background(candidate_id, token):
 
 
 def _summary_status_context(candidate_id):
+    summaries = CandidateHistorySummary.objects.filter(candidate_id=candidate_id)
+    latest = summaries.first()
+    # A failed Re-analyze keeps the last overview that worked on screen.
+    last_good = None
+    if latest and latest.status == "error":
+        last_good = summaries.filter(status="summarized").exclude(summary="").first()
     return {
         "running": run_lock.is_running(_lock_name(candidate_id)),
-        "latest": CandidateHistorySummary.objects.filter(
-            candidate_id=candidate_id
-        ).first(),
+        "latest": latest,
+        "last_good": last_good,
         "candidate_id": candidate_id,
     }
 

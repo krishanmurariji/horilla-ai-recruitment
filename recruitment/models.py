@@ -918,6 +918,9 @@ class Candidate(HorillaModel):
             HorillaAuditInfo,
         ],
     )
+    # Read-only fields the History tab still shows changes to (see
+    # horilla_audit.methods.history_delta).
+    history_also_compare = ("hired_date",)
     sequence = models.IntegerField(null=True, default=0)
     latest_ai_score = models.IntegerField(
         null=True,

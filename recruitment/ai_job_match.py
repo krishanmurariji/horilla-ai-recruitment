@@ -135,11 +135,13 @@ def suggest_job_match(candidate: Candidate) -> CandidateJobSuggestion:
         with candidate.resume.open("rb") as resume_file:
             resume_bytes = resume_file.read()
         resume_text = extract_resume_text(resume_bytes)
-    except Exception as exc:
+    except Exception:
         logger.exception(
             "Failed to read/extract resume for candidate %s", candidate.pk
         )
-        return _finish("error", error_message=str(exc))
+        return _finish(
+            "error", error_message="The resume file could not be opened or read."
+        )
 
     if len(resume_text.split()) < MIN_RESUME_WORDS:
         return _finish(
@@ -160,7 +162,8 @@ def suggest_job_match(candidate: Candidate) -> CandidateJobSuggestion:
     try:
         result = _call_llm(resume_text, other_jobs)
     except JobMatchError as exc:
-        return _finish("error", error_message=str(exc))
+        logger.warning("AI job match failed for candidate %s: %s", candidate.pk, exc)
+        return _finish("error", error_message=ai_client.plain_error(exc))
 
     best_index = result.get("best_index")
     suggested_score = _clamp_score(result.get("score"))
