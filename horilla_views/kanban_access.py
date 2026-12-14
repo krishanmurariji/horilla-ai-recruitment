@@ -106,7 +106,7 @@ class RecruitmentCandidateBoard(Board):
     def save_move(self, request, obj, column):
         from recruitment.cbv.pipeline import move_to_stage
 
-        move_to_stage(request, obj, column)
+        move_to_stage(obj, column)
 
 
 class OnboardingCandidateBoard(Board):

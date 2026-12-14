@@ -10,6 +10,7 @@ import datetime
 from django.contrib.auth import get_user_model
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.contrib.sessions.backends.db import SessionStore
+from django.core.cache import cache as CACHE
 from django.test import RequestFactory, override_settings
 from simple_history.models import HistoricalRecords
 
@@ -52,6 +53,9 @@ class PipelineBulkUpdateTests(AccessTestCase):
         request.user = get_user_model().objects.get(pk=user.pk)  # with fresh permissions
         request.session = SessionStore()
         request.session.save()  # a real visitor's session has a key; the page's menus need it
+        self.session_key = request.session.session_key
+        # the pipeline page caches its candidates for the session; its stage lists need it
+        CACHE.set(self.session_key + "pipeline", {"candidates": Candidate.objects.all()})
         request._messages = FallbackStorage(request)
         previous = getattr(_thread_locals, "request", None)
         _thread_locals.request = request
@@ -78,6 +82,13 @@ class PipelineBulkUpdateTests(AccessTestCase):
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0].stage_id_id, self.interview.pk)
             self.assertEqual(rows[0].history_user_id, self.hr_user.pk)
+
+    def test_the_lists_can_reload_after_a_bulk_stage_change(self):
+        # the list reloads each stage's list after saving, and those read the
+        # session's pipeline cache: clearing it made every one of them fail (500)
+        grant(self.hr_user, "recruitment", "change_candidate")
+        self.bulk(self.hr_user, [self.asha.pk], stage_id=self.interview.pk)
+        self.assertIsNotNone(CACHE.get(self.session_key + "pipeline"))
 
     def test_a_bulk_stage_change_runs_the_pipelines_own_stage_change(self):
         grant(self.hr_user, "recruitment", "change_candidate")
