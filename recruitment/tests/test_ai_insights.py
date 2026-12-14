@@ -12,14 +12,13 @@ import json
 import re
 from unittest.mock import patch
 
-from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
 
 from base.models import JobPosition
 from employee.models import Employee
 from horilla_auth.models import HorillaUser
-from recruitment import ai_insights, ai_scoring
+from recruitment import ai_insights, ai_scoring, run_lock
 from recruitment.ai_job_match import NO_OTHER_JOBS_MESSAGE
 from recruitment.models import (
     CandidateAIScore,
@@ -745,12 +744,32 @@ class InsightPanelViewTests(BreakdownTestCase):
             (score_views, self.score_panel, "aiScoreStatus"),
             (match_views, self.match_panel, "jobSuggestionStatus"),
         ):
-            key = views._running_cache_key(self.candidate.id)
-            cache.set(key, True, timeout=None)
-            self.addCleanup(cache.delete, key)
+            run_lock.claim(views._lock_name(self.candidate.id), 600)
             tag = self.panel_tag(panel(), panel_id)
             self.assertIn('hx-trigger="every 5s"', tag)
             self.assertIn('hx-swap="outerHTML"', tag)
+
+    def test_a_restarted_match_check_stops_blocking_after_its_time_limit(self):
+        from recruitment import ai_client
+        from recruitment.tests.test_run_lock import lock_clock
+
+        url = reverse("candidate-job-suggestion-trigger", args=[self.candidate.id])
+        # The check's thread never runs, as when the server is restarted
+        # mid-check, so it never frees its own "running" lock.
+        with patch("recruitment.views.job_suggestion.threading.Thread"):
+            self.client.post(url, HTTP_HX_REQUEST="true")
+
+        limit = ai_client.run_time_limit()
+        with lock_clock(limit - 30):
+            tag = self.panel_tag(self.match_panel(), "jobSuggestionStatus")
+        self.assertIn('hx-trigger="every 5s"', tag)  # still running
+
+        with lock_clock(limit + 1):
+            tag = self.panel_tag(self.match_panel(), "jobSuggestionStatus")
+            self.assertNotIn("hx-trigger", tag)  # no longer shown as running
+            with patch("recruitment.views.job_suggestion.threading.Thread") as thread:
+                self.client.post(url, HTTP_HX_REQUEST="true")
+        thread.return_value.start.assert_called_once()
 
     def test_move_to_suggested_job_fills_the_modal(self):
         self.suggestion(

@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 from django.core.cache import cache
 from django.core.files.base import ContentFile
-from django.test import Client, TestCase, TransactionTestCase
+from django.test import Client, TestCase, TransactionTestCase, override_settings
 from horilla.isolated_testcase import IsolatedTestCase
 
 from base.models import Company, Department, JobPosition
@@ -24,7 +24,7 @@ from employee.models import Employee
 from horilla_auth.models import HorillaUser
 from recruitment.models import Candidate, CandidateAIScore, Recruitment
 from recruitment.tests.test_intake import TINY_PDF
-from recruitment import ai_scoring
+from recruitment import ai_client, ai_scoring, run_lock
 
 
 class AIScoringTestCase(IsolatedTestCase):
@@ -343,10 +343,10 @@ class ManualTriggerViewTests(AIScoringTestCase):
         mocked_thread_cls.return_value.start.assert_called_once()
 
     def test_guard_blocks_concurrent_trigger(self):
-        from recruitment.views.ai_scoring import _running_cache_key
+        from recruitment.views.ai_scoring import _lock_name
 
         candidate = self.make_candidate()
-        cache.set(_running_cache_key(candidate.id), True, timeout=None)
+        run_lock.claim(_lock_name(candidate.id), 600)
 
         with patch("recruitment.views.ai_scoring.threading.Thread") as mocked_thread_cls:
             resp = self.client.post(
@@ -355,6 +355,36 @@ class ManualTriggerViewTests(AIScoringTestCase):
             )
         self.assertEqual(resp.status_code, 200)
         mocked_thread_cls.assert_not_called()
+
+    def test_a_run_killed_by_a_restart_stops_blocking_after_its_time_limit(self):
+        from recruitment.tests.test_run_lock import lock_clock
+
+        candidate = self.make_candidate()
+        url = f"/recruitment/candidate-ai-score-trigger/{candidate.id}/"
+        # The run's thread never runs, as when the server is restarted
+        # mid-run, so it never frees its own "running" lock.
+        with patch("recruitment.views.ai_scoring.threading.Thread"):
+            self.client.post(url, HTTP_HX_REQUEST="true")
+
+        limit = ai_client.run_time_limit(2)  # scoring makes up to two AI calls
+        with lock_clock(limit - 30), patch(
+            "recruitment.views.ai_scoring.threading.Thread"
+        ) as thread:
+            self.client.post(url, HTTP_HX_REQUEST="true")
+        thread.assert_not_called()  # a run within its time limit still blocks
+
+        with lock_clock(limit + 1), patch(
+            "recruitment.views.ai_scoring.threading.Thread"
+        ) as thread:
+            self.client.post(url, HTTP_HX_REQUEST="true")
+        thread.return_value.start.assert_called_once()
+
+
+class RunTimeLimitTests(TestCase):
+    @override_settings(OLLAMA_TIMEOUT=300)
+    def test_each_ai_call_may_take_the_full_timeout_plus_a_minute_overall(self):
+        self.assertEqual(ai_client.run_time_limit(), 360)
+        self.assertEqual(ai_client.run_time_limit(2), 660)
 
 
 class ConcurrentAutomaticScoringTests(TransactionTestCase):
@@ -379,6 +409,7 @@ class ConcurrentAutomaticScoringTests(TransactionTestCase):
     """
 
     def setUp(self):
+        self._threads_at_start = set(threading.enumerate())
         cache.clear()
         self.company = Company.objects.create(
             company="Test Co", address="x", country="x", state="x", city="x", zip="00000"
@@ -397,6 +428,12 @@ class ConcurrentAutomaticScoringTests(TransactionTestCase):
         self.recruitment.open_positions.add(self.job_position)
 
     def tearDown(self):
+        # The signal's background threads go on to the job-match check after
+        # the scores this test waits for: let them finish before the tables
+        # are emptied, instead of writing to candidates that no longer exist
+        # while a later test runs.
+        for thread in set(threading.enumerate()) - self._threads_at_start:
+            thread.join(timeout=15)
         # Same cleanup ManualTriggerViewTests does - ThreadLocalMiddleware
         # stashes the request in a ContextVar that outlives this test.
         from horilla.horilla_middlewares import _thread_locals

@@ -13,13 +13,12 @@ import re
 from decimal import Decimal
 from unittest.mock import patch
 
-from django.core.cache import cache
 from django.test import Client, SimpleTestCase
 from django.urls import reverse
 
 from employee.models import Employee
 from horilla_auth.models import HorillaUser
-from recruitment import ai_client, ai_history_summary
+from recruitment import ai_client, ai_history_summary, run_lock
 from recruitment.cbv.candidate_profile import CandidateProfileView
 from recruitment.history_feed import (
     _display,
@@ -29,7 +28,8 @@ from recruitment.history_feed import (
 )
 from recruitment.models import CandidateHistorySummary, Stage
 from recruitment.tests.test_ai_scoring import AIScoringTestCase
-from recruitment.views.ai_history_summary import _running_cache_key
+from recruitment.tests.test_run_lock import lock_clock
+from recruitment.views.ai_history_summary import _lock_name
 
 
 class ChangeSentenceTests(SimpleTestCase):
@@ -282,7 +282,6 @@ class HistoryTabViewTests(AIScoringTestCase):
         from horilla.horilla_middlewares import _thread_locals
 
         _thread_locals.request = None
-        cache.delete(_running_cache_key(self.candidate.id))
         super().tearDown()
 
     def tab(self):
@@ -370,7 +369,7 @@ class HistoryTabViewTests(AIScoringTestCase):
         self.assertNotIn("hx-trigger", tag)
 
     def test_running_panel_refreshes_and_button_waits(self):
-        cache.set(_running_cache_key(self.candidate.id), True, timeout=None)
+        run_lock.claim(_lock_name(self.candidate.id), 600)
         html = self.status()
         self.assertIn('hx-trigger="every 5s"', self.panel_tag(html))
         button = re.search(r'<button[^>]*id="historyAnalyzeButton"[^>]*>', html).group(
@@ -389,6 +388,30 @@ class HistoryTabViewTests(AIScoringTestCase):
         self.assertEqual(resp.status_code, 200)
         thread.return_value.start.assert_called_once()
         self.assertIn("Writing an AI overview", resp.content.decode())
+
+    def test_an_overview_killed_by_a_restart_stops_blocking_after_its_time_limit(self):
+        url = reverse("candidate-history-summary-trigger", args=[self.candidate.id])
+        # The run's thread never runs, as when the server is restarted
+        # mid-run, so it never frees its own "running" lock.
+        with patch("recruitment.views.ai_history_summary.threading.Thread"):
+            self.client.post(url, HTTP_HX_REQUEST="true")
+
+        limit = ai_client.run_time_limit()
+        with lock_clock(limit - 30):
+            html = self.status()
+        self.assertIn('hx-trigger="every 5s"', self.panel_tag(html))
+        self.assertIn("Analyzing...", html)
+
+        with lock_clock(limit + 1):
+            html = self.status()
+            self.assertNotIn("hx-trigger", self.panel_tag(html))
+            self.assertNotIn("Analyzing...", html)
+            with patch(
+                "recruitment.views.ai_history_summary.threading.Thread"
+            ) as thread:
+                resp = self.client.post(url, HTTP_HX_REQUEST="true")
+        thread.return_value.start.assert_called_once()
+        self.assertIn("AI overview started.", resp.content.decode())
 
 
 class OverviewTests(AIScoringTestCase):

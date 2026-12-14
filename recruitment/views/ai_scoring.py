@@ -8,7 +8,6 @@ Views for the AI candidate scoring tab: the tab content itself, the manual
 import threading
 
 from django.contrib import messages
-from django.core.cache import cache
 from django.shortcuts import render
 from django.utils.translation import gettext_lazy as _
 
@@ -16,16 +15,17 @@ from horilla.background_utils import with_db_cleanup
 from horilla.config import logger
 from horilla.decorators import login_required, permission_required
 from horilla.http.response import HorillaRedirect
+from recruitment import ai_client, run_lock
 from recruitment.ai_insights import score_insight
 from recruitment.models import Candidate, CandidateAIScore
 
 
-def _running_cache_key(candidate_id):
-    return f"candidate_ai_score_running_{candidate_id}"
+def _lock_name(candidate_id):
+    return f"ai_score:{candidate_id}"
 
 
 @with_db_cleanup
-def _run_score_in_background(candidate_id):
+def _run_score_in_background(candidate_id, token):
     from recruitment.ai_scoring import score_candidate
 
     try:
@@ -35,7 +35,7 @@ def _run_score_in_background(candidate_id):
     except Exception:
         logger.exception("Manual AI scoring failed for candidate %s", candidate_id)
     finally:
-        cache.delete(_running_cache_key(candidate_id))
+        run_lock.release(_lock_name(candidate_id), token)
 
 
 def kick_off_rescoring(candidate_id):
@@ -48,10 +48,13 @@ def kick_off_rescoring(candidate_id):
     button - the score is meaningless once it was computed against a job
     the candidate is no longer applying for.
     """
-    if not cache.add(_running_cache_key(candidate_id), True, timeout=None):
+    # Scoring makes up to two AI calls (a second consistency-check pass);
+    # the lock expires in case the run is killed by a restart.
+    token = run_lock.claim(_lock_name(candidate_id), ai_client.run_time_limit(2))
+    if token is None:
         return False
     threading.Thread(
-        target=_run_score_in_background, args=(candidate_id,), daemon=True
+        target=_run_score_in_background, args=(candidate_id, token), daemon=True
     ).start()
     return True
 
@@ -63,7 +66,7 @@ def _score_status_context(candidate_id):
         .first()
     )
     return {
-        "running": bool(cache.get(_running_cache_key(candidate_id))),
+        "running": run_lock.is_running(_lock_name(candidate_id)),
         "latest": latest,
         "insight": score_insight(latest),
         "history": CandidateAIScore.objects.filter(candidate_id=candidate_id)[1:6],

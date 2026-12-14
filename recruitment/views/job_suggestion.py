@@ -11,23 +11,23 @@ modal - see the "Move to suggested job" button in job_suggestion_status.html.
 import threading
 
 from django.contrib import messages
-from django.core.cache import cache
 from django.shortcuts import render
 from django.utils.translation import gettext_lazy as _
 
 from horilla.background_utils import with_db_cleanup
 from horilla.decorators import login_required, permission_required
 from horilla.http.response import HorillaRedirect
+from recruitment import ai_client, run_lock
 from recruitment.ai_insights import job_fit
 from recruitment.models import Candidate, CandidateAIScore, CandidateJobSuggestion
 
 
-def _running_cache_key(candidate_id):
-    return f"candidate_job_suggestion_running_{candidate_id}"
+def _lock_name(candidate_id):
+    return f"job_match:{candidate_id}"
 
 
 @with_db_cleanup
-def _run_suggestion_in_background(candidate_id):
+def _run_suggestion_in_background(candidate_id, token):
     from recruitment.ai_job_match import suggest_job_match
 
     try:
@@ -41,7 +41,7 @@ def _run_suggestion_in_background(candidate_id):
             "Job match suggestion failed for candidate %s", candidate_id
         )
     finally:
-        cache.delete(_running_cache_key(candidate_id))
+        run_lock.release(_lock_name(candidate_id), token)
 
 
 def _suggestion_status_context(candidate_id):
@@ -67,7 +67,7 @@ def _suggestion_status_context(candidate_id):
             .first()
         )
     return {
-        "running": bool(cache.get(_running_cache_key(candidate_id))),
+        "running": run_lock.is_running(_lock_name(candidate_id)),
         "latest": latest,
         "fit": job_fit(candidate, latest, current_score),
         "candidate_id": candidate_id,
@@ -86,11 +86,13 @@ def trigger_candidate_job_suggestion(request, pk):
         messages.error(request, _("Candidate not found"))
         return HorillaRedirect(request)
 
-    if not cache.add(_running_cache_key(pk), True, timeout=None):
+    # One AI call per check; the lock expires in case the run is killed.
+    token = run_lock.claim(_lock_name(pk), ai_client.run_time_limit())
+    if token is None:
         messages.info(request, _("Check is already running for this candidate."))
     else:
         threading.Thread(
-            target=_run_suggestion_in_background, args=(pk,), daemon=True
+            target=_run_suggestion_in_background, args=(pk, token), daemon=True
         ).start()
         messages.success(request, _("Checking for a better job match."))
     return render(
