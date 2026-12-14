@@ -484,7 +484,7 @@ class CandidateList(HorillaListView):
                     if hired_date:
                         candidate.hired_date = hired_date
                     if stage and candidate.stage_id_id != stage.pk:
-                        move_to_stage(request, candidate, stage)
+                        move_to_stage(candidate, stage)
                     elif hired_date:
                         candidate.save()
         except DjangoValidationError as exc:
@@ -725,7 +725,7 @@ def _put_in_stage(candidate, stage) -> None:
     candidate.start_onboard = False
 
 
-def move_to_stage(request, candidate, stage) -> None:
+def move_to_stage(candidate, stage) -> None:
     """
     Move a candidate to another stage of the same job, as dragging their card on
     the pipeline board does (see RecruitmentCandidateBoard in
@@ -736,11 +736,13 @@ def move_to_stage(request, candidate, stage) -> None:
     History tab and its AI overview read) and runs Candidate.save() and the save
     signals and automations. Like any save of a candidate it can raise a
     ValidationError.
+
+    The session's pipeline cache is kept (unlike a move to another job): it holds
+    the board's filters, each stage list filters it by stage again on every load,
+    and the list view's stage lists fail to load without it.
     """
     _put_in_stage(candidate, stage)
     candidate.save()
-    if request.session.session_key:
-        CACHE.delete(request.session.session_key + "pipeline")
 
 
 def _apply_candidate_move(request, candidate, target_recruitment, target_stage) -> bool:
