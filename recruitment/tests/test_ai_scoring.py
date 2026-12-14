@@ -14,6 +14,7 @@ from contextlib import ExitStack
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import requests
 from django.core.cache import cache
 from django.core.files.base import ContentFile
 from django.test import Client, TestCase, TransactionTestCase, override_settings
@@ -100,13 +101,20 @@ class ScoreCandidateTests(AIScoringTestCase):
 
     def test_llm_error_recorded(self):
         candidate = self.make_candidate()
+        # The AI server refuses the connection, under the real AI client.
         with patch(
-            "recruitment.ai_scoring._call_llm",
-            side_effect=ai_scoring.ScoringError("connection refused"),
+            "recruitment.ai_client.requests.post",
+            side_effect=requests.ConnectionError(
+                "HTTPConnectionPool(host='10.0.0.5', port=11434): connection refused"
+            ),
         ):
             result = ai_scoring.score_candidate(candidate)
         self.assertEqual(result.status, "error")
-        self.assertIn("connection refused", result.error_message)
+        # In plain words, without the AI server's address.
+        self.assertEqual(
+            result.error_message,
+            "The AI service could not be reached. Please try again in a few minutes.",
+        )
 
     def test_score_clamped_to_valid_range(self):
         candidate = self.make_candidate()
@@ -385,6 +393,70 @@ class RunTimeLimitTests(TestCase):
     def test_each_ai_call_may_take_the_full_timeout_plus_a_minute_overall(self):
         self.assertEqual(ai_client.run_time_limit(), 360)
         self.assertEqual(ai_client.run_time_limit(2), 660)
+
+
+def _raised(error, cause=None):
+    """`error` as it is when raised from `cause` (its __cause__ set)."""
+    try:
+        if cause is None:
+            raise error
+        try:
+            raise cause
+        except BaseException as inner:
+            raise error from inner
+    except BaseException as caught:
+        return caught
+
+
+def _http_error(status):
+    response = requests.Response()
+    response.status_code = status
+    return requests.HTTPError(
+        f"{status} Error for url: http://10.0.0.5:11434/api/chat", response=response
+    )
+
+
+class PlainErrorTests(TestCase):
+    """What the AI panels show when an AI request fails."""
+
+    def plain(self, cause):
+        # As a feature sees it: its own error from the provider's error,
+        # from the requests (or parsing) error underneath.
+        provider = _raised(ai_client.AIProviderError(str(cause)), cause)
+        feature = _raised(ai_scoring.ScoringError(str(provider)), provider)
+        return ai_client.plain_error(feature)
+
+    def test_each_failure_gets_plain_words_without_the_ai_servers_address(self):
+        pool = "HTTPConnectionPool(host='10.0.0.5', port=11434)"
+        cases = [
+            (requests.ReadTimeout(f"{pool}: Read timed out."), "took too long"),
+            (requests.ConnectTimeout(pool), "took too long"),
+            (requests.ConnectionError(f"{pool}: Max retries"), "could not be reached"),
+            (_http_error(401), "Check the API key in AI Settings"),
+            (_http_error(429), "busy or over its usage limit"),
+            (_http_error(500), "ran into a problem"),
+            (ValueError("Expecting value: line 1 column 1"), "could not be used"),
+            (KeyError("message"), "could not be used"),
+        ]
+        for cause, expected in cases:
+            with self.subTest(cause=repr(cause)):
+                message = self.plain(cause)
+                self.assertIn(expected, message)
+                self.assertNotIn("10.0.0.5", message)
+                self.assertNotIn("11434", message)
+
+    def test_an_unusable_answer_is_said_plainly(self):
+        error = ai_scoring.ScoringError("LLM response missing required fields: {}")
+        self.assertIn("could not be used", ai_client.plain_error(error))
+
+    def test_a_message_raised_in_plain_words_is_kept(self):
+        error = ai_client.AIProviderError(
+            "OpenAI is selected in AI Settings but no API key is configured."
+        )
+        self.assertEqual(
+            ai_client.plain_error(_raised(ai_scoring.ScoringError(str(error)), error)),
+            "OpenAI is selected in AI Settings but no API key is configured.",
+        )
 
 
 class ConcurrentAutomaticScoringTests(TransactionTestCase):

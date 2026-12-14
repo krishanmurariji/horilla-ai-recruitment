@@ -15,7 +15,7 @@ import re
 
 from horilla_audit.methods import get_diff
 from recruitment import ai_client
-from recruitment.history_feed import HIDDEN_FIELDS
+from recruitment.history_feed import HIDDEN_FIELDS, resolve_linked
 from recruitment.models import Candidate, CandidateHistorySummary
 
 logger = logging.getLogger(__name__)
@@ -93,19 +93,6 @@ def _plain_change(record: dict) -> str:
     return f"{who} changed the {key} from {old} to {new}."
 
 
-def _resolve_fk_value(pair_record, change: dict):
-    """
-    Mirrors the `fk_history` template filter: resolves a foreign-key
-    field on a historical record to its current display value, falling
-    back to the raw stored id if the related row no longer exists.
-    """
-    try:
-        return getattr(pair_record, change["field_name"])
-    except Exception:
-        raw_id = pair_record.__dict__.get(f"{change['field_name']}_id")
-        return f"{raw_id} (deleted)"
-
-
 def _event_records(candidate: Candidate) -> list[dict]:
     """
     Structured, chronological (oldest-first) list of every tracked event
@@ -129,8 +116,9 @@ def _event_records(candidate: Candidate) -> list[dict]:
             if change.get("field_name") in HIDDEN_FIELDS:
                 continue
             if change.get("is_fk"):
-                old = _resolve_fk_value(older, change)
-                new = _resolve_fk_value(newer, change)
+                # The History rows' wording, "a deleted stage" included.
+                old = resolve_linked(older, change["field_name"])
+                new = resolve_linked(newer, change["field_name"])
             else:
                 old, new = change.get("old"), change.get("new")
             records.append(
@@ -239,7 +227,7 @@ def summarize_candidate_history(candidate: Candidate) -> CandidateHistorySummary
         return CandidateHistorySummary.objects.create(
             candidate=candidate,
             status="error",
-            error_message=str(exc),
+            error_message=ai_client.plain_error(exc),
             company_id=company_id,
         )
 

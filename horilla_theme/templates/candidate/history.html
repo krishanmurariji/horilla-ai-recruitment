@@ -56,6 +56,7 @@
     .ah-overview__label { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: #1f6fe5; }
     .ah-overview__text { flex: 1 1 320px; margin: 0; }
     .ah-overview__when { font-size: 11px; color: #8891a1; }
+    .ah-overview__failed { flex: 1 1 100%; display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: #b4403f; }
     .ah-overview--muted { background: #f8f9fb; border-color: #e6ebf3; color: #6b7686; align-items: center; }
     .ah-overview--error { background: #fdf2f2; border-color: #f6d5d5; color: #b4403f; align-items: center; }
     .ah-spin { animation: ah-spin 1s linear infinite; }
@@ -118,6 +119,7 @@
     body.dark .ah-list::before { background: #324058; }
     body.dark .ah-overview { background: #1f2c44; border-color: #2d4166; color: #dbe5f3; }
     body.dark .ah-overview--muted { background: #1d2636; border-color: #324058; color: #aab4c3; }
+    body.dark .ah-overview__failed { color: #f19b9a; }
 </style>
 
 <div class="ah" id="activityHistory{{ candidate.id }}">
@@ -243,7 +245,10 @@
             var people = picked("data-ah-person");
             var shown = 0;
             rows.forEach(function (row) {
-                var match = (!query || row.dataset.search.indexOf(query) !== -1)
+                // Also the date and time as shown, in the user's own format.
+                var when = row.querySelector(".ah-when");
+                var text = row.dataset.search + " " + (when ? when.textContent.toLowerCase() : "");
+                var match = (!query || text.indexOf(query) !== -1)
                     && (!kinds.length || kinds.indexOf(row.dataset.kind) !== -1)
                     && (!people.length || people.indexOf(row.dataset.person) !== -1);
                 row.hidden = !match;

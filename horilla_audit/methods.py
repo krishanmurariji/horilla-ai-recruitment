@@ -10,6 +10,7 @@ from django.db import models
 from django.shortcuts import render
 from django.templatetags.static import static
 from django.utils.translation import gettext as _
+from simple_history.models import ModelChange, ModelDelta
 
 from horilla.decorators import apply_decorators
 from horilla.http.response import HorillaRedirect
@@ -64,8 +65,28 @@ def history_updated_by(history_record):
         return HistoryUser(user)
 
 
+def history_delta(newer, older):
+    """
+    What changed between two history records of an object: its editable
+    fields, which is all simple_history compares, plus the read-only fields
+    its model lists in `history_also_compare` (a candidate's hired date, set
+    only through the pipeline's Bulk Update, for one).
+    """
+    delta = newer.diff_against(older)
+    also_compare = getattr(newer.instance_type, "history_also_compare", ())
+    extra = [
+        ModelChange(name, getattr(older, name), getattr(newer, name))
+        for name in also_compare
+        if getattr(older, name) != getattr(newer, name)
+    ]
+    if not extra:
+        return delta
+    changes = sorted([*delta.changes, *extra], key=lambda change: change.field)
+    return ModelDelta(changes, [change.field for change in changes], older, newer)
+
+
 def _check_and_delete(entry1, entry2, dry_run=False):
-    delta = entry1.diff_against(entry2)
+    delta = history_delta(entry1, entry2)
     if not delta.changed_fields:
         if not dry_run:
             entry1.delete()
@@ -127,7 +148,7 @@ def get_diff(instance):
     delta_changes = []
     create_history = history.filter(history_type="+").first()
     for pair in pairs:
-        delta = pair[0].diff_against(pair[1])
+        delta = history_delta(pair[0], pair[1])
         diffs = []
         class_name = pair[0].instance.__class__
         for change in delta.changes:
