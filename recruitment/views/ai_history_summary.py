@@ -9,7 +9,6 @@ the AI is working. Mirrors recruitment/views/ai_scoring.py.
 import threading
 
 from django.contrib import messages
-from django.core.cache import cache
 from django.shortcuts import render
 from django.utils.translation import gettext_lazy as _
 
@@ -17,16 +16,17 @@ from horilla.background_utils import with_db_cleanup
 from horilla.config import logger
 from horilla.decorators import login_required
 from horilla.http.response import HorillaRedirect
+from recruitment import ai_client, run_lock
 from recruitment.decorators import manager_can_enter
 from recruitment.models import Candidate, CandidateHistorySummary
 
 
-def _running_cache_key(candidate_id):
-    return f"candidate_history_summary_running_{candidate_id}"
+def _lock_name(candidate_id):
+    return f"history_summary:{candidate_id}"
 
 
 @with_db_cleanup
-def _run_summary_in_background(candidate_id):
+def _run_summary_in_background(candidate_id, token):
     from recruitment.ai_history_summary import summarize_candidate_history
 
     try:
@@ -38,12 +38,12 @@ def _run_summary_in_background(candidate_id):
             "Manual AI history summary failed for candidate %s", candidate_id
         )
     finally:
-        cache.delete(_running_cache_key(candidate_id))
+        run_lock.release(_lock_name(candidate_id), token)
 
 
 def _summary_status_context(candidate_id):
     return {
-        "running": bool(cache.get(_running_cache_key(candidate_id))),
+        "running": run_lock.is_running(_lock_name(candidate_id)),
         "latest": CandidateHistorySummary.objects.filter(
             candidate_id=candidate_id
         ).first(),
@@ -64,11 +64,13 @@ def trigger_candidate_history_summary(request, pk):
         messages.error(request, _("Candidate not found"))
         return HorillaRedirect(request)
 
-    if not cache.add(_running_cache_key(pk), True, timeout=None):
+    # One AI call per overview; the lock expires in case the run is killed.
+    token = run_lock.claim(_lock_name(pk), ai_client.run_time_limit())
+    if token is None:
         messages.info(request, _("The AI overview is already being written."))
     else:
         threading.Thread(
-            target=_run_summary_in_background, args=(pk,), daemon=True
+            target=_run_summary_in_background, args=(pk, token), daemon=True
         ).start()
         messages.success(request, _("AI overview started."))
     return render(

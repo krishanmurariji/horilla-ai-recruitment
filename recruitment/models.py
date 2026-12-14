@@ -3049,6 +3049,26 @@ class IntakePollLock(models.Model):
         return f"IntakePollLock(locked_at={self.locked_at})"
 
 
+class AIRunLock(models.Model):
+    """
+    One row per background AI job and candidate (AI Score, Job Match, the
+    History tab's AI overview), marking that a run is in progress so a
+    second one isn't started alongside it. Claimed and released with
+    atomic conditional UPDATEs by recruitment.run_lock - see there.
+    """
+
+    name = models.CharField(max_length=100, unique=True, editable=False)
+    token = models.CharField(max_length=32, blank=True, editable=False)
+    expires_at = models.DateTimeField(null=True, blank=True, editable=False)
+
+    class Meta:
+        verbose_name = _("AI Run Lock")
+        verbose_name_plural = _("AI Run Locks")
+
+    def __str__(self):
+        return f"AIRunLock({self.name}, expires_at={self.expires_at})"
+
+
 class CandidateAIScore(models.Model):
     """
     A local-AI-generated ATS-style match score for a candidate against the

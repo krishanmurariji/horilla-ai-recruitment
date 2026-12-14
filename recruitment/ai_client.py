@@ -45,6 +45,21 @@ def current_model_name() -> str:
     return settings.OLLAMA_INTAKE_MODEL
 
 
+def run_time_limit(ai_calls: int = 1) -> int:
+    """
+    The longest, in seconds, a background job that makes `ai_calls` chat()
+    calls one after another can run: each call gives up after OLLAMA_TIMEOUT
+    (both providers), plus a minute for the work around them.
+
+    A candidate's AI job claims its "running" lock (recruitment.run_lock) for
+    this long. The job frees the lock itself when it ends, but a job killed by
+    a restart or redeploy never does, and the lock (in the database, so it
+    outlives the process) would otherwise mark the candidate as busy for
+    good: the panel stuck on "Analyzing...", polling, refusing a new run.
+    """
+    return ai_calls * settings.OLLAMA_TIMEOUT + 60
+
+
 def _strict_json_schema(schema):
     """
     OpenAI's structured-output mode ("strict" json_schema) requires every
