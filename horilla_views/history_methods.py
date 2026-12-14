@@ -9,21 +9,7 @@ from django.db import models
 from django.shortcuts import render
 
 from horilla.decorators import apply_decorators
-from horilla_auth.models import HorillaUser
-
-
-class Bot:
-    def __init__(self) -> None:
-        self.__str__()
-
-    def __str__(self) -> str:
-        return "Ariel Bot"
-
-    def get_avatar(self):
-        """
-        Get avatar
-        """
-        return "https://ui-avatars.com/api/?name=Ariel+Bot&background=random"
+from horilla_audit.methods import history_updated_by
 
 
 def _check_and_delete(entry1, entry2, dry_run=False):
@@ -119,11 +105,7 @@ def get_diff(instance, history_related_name):
                     "new": new,
                 }
             )
-        updated_by = (
-            HorillaUser.objects.get(id=pair[0].history_user.id).employee_get
-            if pair[0].history_user
-            else Bot()
-        )
+        updated_by = history_updated_by(pair[0])
         delta_changes.append(
             {
                 "type": "Changes",
@@ -133,10 +115,7 @@ def get_diff(instance, history_related_name):
             }
         )
     if create_history:
-        try:
-            updated_by = create_history.history_user.employee_get
-        except:
-            updated_by = Bot()
+        updated_by = history_updated_by(create_history)
         delta_changes.append(
             {
                 "type": f"{create_history.instance.__class__._meta.verbose_name.capitalize()} created",

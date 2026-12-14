@@ -13,7 +13,7 @@ import re
 from decimal import Decimal
 from unittest.mock import patch
 
-from django.test import Client, SimpleTestCase
+from django.test import Client, SimpleTestCase, override_settings
 from django.urls import reverse
 
 from employee.models import Employee
@@ -26,10 +26,17 @@ from recruitment.history_feed import (
     filter_options,
     history_rows,
 )
-from recruitment.models import CandidateHistorySummary, Stage
+from recruitment.models import Candidate, CandidateHistorySummary, Stage
 from recruitment.tests.test_ai_scoring import AIScoringTestCase
 from recruitment.tests.test_run_lock import lock_clock
 from recruitment.views.ai_history_summary import _lock_name
+
+# The avatar of a user with no employee profile is a static file's URL; the
+# hashed storage needs collectstatic output, which a test run doesn't have.
+PLAIN_STATIC = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 
 
 class ChangeSentenceTests(SimpleTestCase):
@@ -238,6 +245,59 @@ class HistoryRowsTests(AIScoringTestCase):
         self.assertEqual(row.who, "Ariel Bot")
         self.assertTrue(row.is_bot)
 
+    def plain_user(self, **names):
+        """A user with no employee profile."""
+        return HorillaUser.objects.create_user(
+            username="plainuser", password="Pass123!", **names
+        )
+
+    @override_settings(STORAGES=PLAIN_STATIC)
+    def test_change_by_a_user_without_an_employee_profile_names_them(self):
+        self.candidate._history_user = self.plain_user(
+            first_name="Pat", last_name="Lee"
+        )
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        row = history_rows(self.candidate)[-1]
+        self.assertEqual(row.sentence, 'Set the city to "Chandigarh".')
+        self.assertEqual(row.who, "Pat Lee")
+        self.assertFalse(row.is_bot)
+        self.assertTrue(row.avatar.endswith("images/ui/default_avatar.jpg"))
+
+    def test_user_without_a_name_shows_by_username(self):
+        self.candidate._history_user = self.plain_user()
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        row = history_rows(self.candidate)[-1]
+        self.assertEqual((row.who, row.is_bot), ("plainuser", False))
+
+    def test_record_created_by_a_user_without_an_employee_profile(self):
+        candidate = Candidate(
+            name="Sam Roe",
+            email="sam@example.com",
+            recruitment_id=self.recruitment,
+            job_position_id=self.job_position,
+        )
+        candidate._history_user = self.plain_user(first_name="Pat", last_name="Lee")
+        candidate.save()
+        row = history_rows(candidate)[0]
+        self.assertEqual(row.sentence, "Created the candidate record for Sam Roe.")
+        self.assertEqual((row.who, row.is_bot), ("Pat Lee", False))
+
+    def test_change_by_an_employee_shows_the_employee(self):
+        user = self.plain_user(first_name="Login", last_name="Name")
+        Employee.objects.create(
+            employee_user_id=user,
+            employee_first_name="Asha",
+            employee_last_name="Verma",
+            email="asha@example.com",
+        )
+        self.candidate._history_user = user
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        row = history_rows(self.candidate)[-1]
+        self.assertEqual((row.who, row.is_bot), ("Asha Verma", False))
+
     def test_cancelling_gets_a_red_cross(self):
         self.candidate.canceled = True
         self.candidate.save()
@@ -321,6 +381,17 @@ class HistoryTabViewTests(AIScoringTestCase):
         ):
             self.assertIn(text, html)
         self.assertNotIn("Re-analyze", html)
+
+    def test_change_by_a_user_without_an_employee_profile(self):
+        # Used to be a server error: get_diff looked up the user's employee.
+        self.candidate._history_user = HorillaUser.objects.create_user(
+            username="plainuser", password="Pass123!", first_name="Pat", last_name="Lee"
+        )
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        html = self.tab()
+        self.assertIn("Set the city to &quot;Chandigarh&quot;.", html)
+        self.assertIn('data-person="Pat Lee"', html)
 
     def test_ai_text_and_values_are_escaped(self):
         self.candidate.city = "<script>alert(1)</script>"

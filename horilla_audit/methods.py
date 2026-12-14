@@ -4,14 +4,15 @@ methods.py
 This module is used to write methods related to the history
 """
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.core.paginator import Paginator
 from django.db import models
 from django.shortcuts import render
+from django.templatetags.static import static
 from django.utils.translation import gettext as _
 
 from horilla.decorators import apply_decorators
 from horilla.http.response import HorillaRedirect
-from horilla_auth.models import HorillaUser
 
 
 class Bot:
@@ -23,6 +24,44 @@ class Bot:
 
     def get_avatar(self):
         return "https://ui-avatars.com/api/?name=Ariel+Bot&background=random"
+
+
+class HistoryUser:
+    """
+    Who saved a change, when that user has no employee profile: shown by
+    their full name, else their username, wherever an employee's name and
+    avatar would show. (Bot is for a change saved with no user at all.)
+    """
+
+    def __init__(self, user):
+        self.user = user
+
+    def get_full_name(self):
+        return (self.user.get_full_name() or "").strip() or self.user.get_username()
+
+    def get_avatar(self):
+        return static("images/ui/default_avatar.jpg")
+
+    def __str__(self):
+        return self.get_full_name()
+
+
+def history_updated_by(history_record):
+    """
+    Who saved a history record: the user's employee profile, a HistoryUser
+    for a user without one, or Bot when no user was recorded (a change made
+    outside a request, or by a user since deleted).
+    """
+    try:
+        user = history_record.history_user
+    except ObjectDoesNotExist:
+        user = None
+    if user is None:
+        return Bot()
+    try:
+        return user.employee_get
+    except ObjectDoesNotExist:
+        return HistoryUser(user)
 
 
 def _check_and_delete(entry1, entry2, dry_run=False):
@@ -118,11 +157,7 @@ def get_diff(instance):
                     "new": new,
                 }
             )
-        updated_by = (
-            HorillaUser.objects.get(id=pair[0].history_user.id).employee_get
-            if pair[0].history_user
-            else Bot()
-        )
+        updated_by = history_updated_by(pair[0])
         delta_changes.append(
             {
                 "type": "Changes",
@@ -132,10 +167,7 @@ def get_diff(instance):
             }
         )
     if create_history:
-        try:
-            updated_by = create_history.history_user.employee_get
-        except:
-            updated_by = Bot()
+        updated_by = history_updated_by(create_history)
         delta_changes.append(
             {
                 "type": f"{create_history.instance.__class__._meta.verbose_name.capitalize()} created",
