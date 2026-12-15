@@ -3,6 +3,8 @@
   AI Score panel of the candidate profile's AI Insights tab. Display values
   (gauge, rings, experience card) come from recruitment/ai_insights.py
   score_insight(); styles live in candidate/ai_score_tab.html.
+  The score's Key Insights and concerns are shown in the tab's other column,
+  under AI Job Match: see #aiScoreInsights at the end of this template.
 {% endcomment %}
 {% comment %}
   The panel refreshes itself only while a run is in progress. Its hx-get must
@@ -136,61 +138,6 @@
           <p class="aii-note">{% trans "No skills were matched. Add skills to the job opening to see which of them the resume covers." %}</p>
         {% endif %}
       </div>
-
-      <div class="aii-card">
-        <div class="aii-card-title"><ion-icon name="bulb-outline"></ion-icon>{% trans "Key Insights" %}</div>
-        {% if insight.strengths %}
-          <ul class="aii-list">
-            {% for point in insight.strengths %}
-              <li><ion-icon name="checkmark-circle" class="aii-ok"></ion-icon><span>{{ point }}</span></li>
-            {% endfor %}
-          </ul>
-        {% else %}
-          <p class="aii-note">{% trans "The AI found no particular strengths for this job." %}</p>
-        {% endif %}
-      </div>
-
-      {% if insight.concern_count or latest.reasoning %}
-        <details class="aii-details">
-          <summary>
-            {% if insight.concern_count %}{% trans "Show concerns" %} ({{ insight.concern_count }}){% else %}{% trans "Show AI summary" %}{% endif %}
-          </summary>
-          {% if insight.concerns %}
-            <ul class="aii-list">
-              {% for point in insight.concerns %}
-                <li><ion-icon name="alert-circle" class="aii-warn"></ion-icon><span>{{ point }}</span></li>
-              {% endfor %}
-            </ul>
-          {% endif %}
-          {% if insight.missing_skills %}
-            <div class="aii-sub">{% if insight.missing_from_resume_text %}{% trans "Job skills not found in the resume" %}{% else %}{% trans "Missing skills" %}{% endif %}</div>
-            <div class="aii-chips">
-              {% for skill in insight.missing_skills %}
-                <span class="aii-chip aii-chip--missing"><ion-icon name="close-outline"></ion-icon>{{ skill }}</span>
-              {% endfor %}
-            </div>
-          {% endif %}
-          {% if latest.reasoning %}
-            <div class="aii-sub">{% trans "AI summary" %}</div>
-            <p class="aii-note">{{ latest.reasoning }}</p>
-          {% endif %}
-        </details>
-      {% endif %}
-    {% else %}
-      <div class="aii-card">
-        <div class="aii-card-title"><ion-icon name="bulb-outline"></ion-icon>{% trans "Key Insights" %}</div>
-        {% if latest.key_points %}
-          <ul class="aii-list mb-3">
-            {% for point in latest.key_points %}
-              <li><ion-icon name="ellipse" class="aii-dot"></ion-icon><span>{{ point }}</span></li>
-            {% endfor %}
-          </ul>
-        {% endif %}
-        {% if latest.reasoning %}<p class="aii-note">{{ latest.reasoning }}</p>{% endif %}
-        <p class="aii-note">
-          {% trans "This score was saved before the detailed breakdown existed. Re-score with AI to see skills, experience and education." %}
-        </p>
-      </div>
     {% endif %}
   {% elif latest %}
     <div class="aii-alert aii-alert--danger">
@@ -218,6 +165,78 @@
           {% endfor %}
         </tbody>
       </table>
+    </div>
+  {% endif %}
+</div>
+
+{% comment %}
+  The score's Key Insights and concerns sit in the tab's right column, below
+  AI Job Match, where there is room for them. This block replaces that
+  column's #aiScoreInsights out of band, so whatever refreshes the panel above
+  (the tab loading, polling while scoring runs, Re-score, a move to another
+  pipeline) refreshes it too. Like the panel, it has no hx-get, so a click
+  inside (opening "Show concerns") reloads nothing.
+{% endcomment %}
+<div id="aiScoreInsights" class="aii" hx-swap-oob="true">
+  {% if insight %}
+    <div class="aii-section">
+      <h6 class="text-xs font-semibold uppercase tracking-wide text-[#8891A1] mb-3">{% trans "AI Score Insights" %}</h6>
+      {% if insight.has_breakdown %}
+        <div class="aii-card">
+          <div class="aii-card-title"><ion-icon name="bulb-outline"></ion-icon>{% trans "Key Insights" %}</div>
+          {% if insight.strengths %}
+            <ul class="aii-list">
+              {% for point in insight.strengths %}
+                <li><ion-icon name="checkmark-circle" class="aii-ok"></ion-icon><span>{{ point }}</span></li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="aii-note">{% trans "The AI found no particular strengths for this job." %}</p>
+          {% endif %}
+        </div>
+
+        {% if insight.concern_count or latest.reasoning %}
+          <details class="aii-details">
+            <summary>
+              {% if insight.concern_count %}{% trans "Show concerns" %} ({{ insight.concern_count }}){% else %}{% trans "Show AI summary" %}{% endif %}
+            </summary>
+            {% if insight.concerns %}
+              <ul class="aii-list">
+                {% for point in insight.concerns %}
+                  <li><ion-icon name="alert-circle" class="aii-warn"></ion-icon><span>{{ point }}</span></li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+            {% if insight.missing_skills %}
+              <div class="aii-sub">{% if insight.missing_from_resume_text %}{% trans "Job skills not found in the resume" %}{% else %}{% trans "Missing skills" %}{% endif %}</div>
+              <div class="aii-chips">
+                {% for skill in insight.missing_skills %}
+                  <span class="aii-chip aii-chip--missing"><ion-icon name="close-outline"></ion-icon>{{ skill }}</span>
+                {% endfor %}
+              </div>
+            {% endif %}
+            {% if latest.reasoning %}
+              <div class="aii-sub">{% trans "AI summary" %}</div>
+              <p class="aii-note">{{ latest.reasoning }}</p>
+            {% endif %}
+          </details>
+        {% endif %}
+      {% else %}
+        <div class="aii-card">
+          <div class="aii-card-title"><ion-icon name="bulb-outline"></ion-icon>{% trans "Key Insights" %}</div>
+          {% if latest.key_points %}
+            <ul class="aii-list mb-3">
+              {% for point in latest.key_points %}
+                <li><ion-icon name="ellipse" class="aii-dot"></ion-icon><span>{{ point }}</span></li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+          {% if latest.reasoning %}<p class="aii-note">{{ latest.reasoning }}</p>{% endif %}
+          <p class="aii-note">
+            {% trans "This score was saved before the detailed breakdown existed. Re-score with AI to see skills, experience and education." %}
+          </p>
+        </div>
+      {% endif %}
     </div>
   {% endif %}
 </div>

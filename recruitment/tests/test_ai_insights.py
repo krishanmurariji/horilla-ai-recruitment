@@ -20,6 +20,7 @@ from employee.models import Employee
 from horilla_auth.models import HorillaUser
 from recruitment import ai_insights, ai_scoring, run_lock
 from recruitment.ai_job_match import NO_OTHER_JOBS_MESSAGE
+from recruitment.cbv.candidate_profile import CandidateProfileView
 from recruitment.models import (
     CandidateAIScore,
     CandidateJobSuggestion,
@@ -599,6 +600,76 @@ class InsightPanelViewTests(BreakdownTestCase):
         html = self.score_panel()
         self.assertIn("Not scored yet.", html)
         self.assertIn("Score with AI", html)
+
+    # Score insights, shown under AI Job Match
+
+    INSIGHTS_TAG = '<div id="aiScoreInsights" class="aii" hx-swap-oob="true">'
+
+    def split_score_panel(self):
+        """The score panel's own part, and the insights it swaps in out of band."""
+        html = self.score_panel()
+        panel, insights = html.split(self.INSIGHTS_TAG)
+        return panel, insights.split('<div id="reloadMessages"')[0]
+
+    def test_tab_keeps_room_for_the_insights_under_job_match(self):
+        CandidateProfileView()  # profile tab URLs are registered when it's first built
+        resp = self.client.get(
+            f"/candidateprofileview-AI Insights/{self.candidate.id}/",
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode()
+        self.assertIn('<div id="aiScoreInsights"></div>', html)
+        self.assertLess(
+            html.index('id="jobSuggestionStatus"'), html.index('id="aiScoreInsights"')
+        )
+
+    def test_key_insights_and_concerns_move_to_the_job_match_column(self):
+        self.add_job_skills("Python", "Django", "Kubernetes")
+        self.score(FULL_LLM_RESULT, candidate=self.candidate)
+        panel, insights = self.split_score_panel()
+        for text in ("Skills Match", "Experience Match", "Matched Skills"):
+            self.assertIn(text, panel)
+        for text in (
+            "AI Score Insights",
+            "Key Insights",
+            "Five years of Python/Django backend work",
+            "Show concerns (2)",
+            "No team leadership shown",
+            "Kubernetes",
+            "Strong backend match.",
+        ):
+            self.assertIn(text, insights)
+            self.assertNotIn(text, panel)
+        # Opening "Show concerns" must not reload the block.
+        self.assertNotIn("hx-get", insights)
+
+    def test_score_saved_before_breakdowns_shows_its_points_under_job_match(self):
+        CandidateAIScore.objects.create(
+            candidate=self.candidate, status="scored", score=70, key_points=["Old point"]
+        )
+        panel, insights = self.split_score_panel()
+        self.assertIn("Old point", insights)
+        self.assertNotIn("Old point", panel)
+
+    def test_no_insights_without_a_score(self):
+        CandidateAIScore.objects.create(
+            candidate=self.candidate, status="error", error_message="connection refused"
+        )
+        panel, insights = self.split_score_panel()
+        self.assertIn("connection refused", panel)
+        self.assertNotIn("AI Score Insights", insights)
+        CandidateAIScore.objects.all().delete()
+        self.assertNotIn("AI Score Insights", self.split_score_panel()[1])
+
+    def test_rescoring_refreshes_the_insights_too(self):
+        self.score(FULL_LLM_RESULT, candidate=self.candidate)
+        with patch("recruitment.views.ai_scoring.threading.Thread"):
+            resp = self.client.post(
+                reverse("candidate-ai-score-trigger", args=[self.candidate.id]),
+                HTTP_HX_REQUEST="true",
+            )
+        self.assertIn(self.INSIGHTS_TAG, resp.content.decode())
 
     # AI Job Match panel
 
