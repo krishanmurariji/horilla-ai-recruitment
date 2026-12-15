@@ -242,6 +242,7 @@ class AppraisalsView(TemplateView):
 @method_decorator(login_required, name="dispatch")
 @method_decorator(permission_required("vertex.view_appraisal"), name="dispatch")
 class AppraisalsNavView(HorillaNavView):
+    nav_title = _("Employee Assessments")
     filter_form_context_name = "form"
     filter_instance = AppraisalFilter()
     search_swap_target = "#listContainer"
@@ -541,7 +542,7 @@ class GoalFormView(VertexModal, HorillaFormView):
             notify_employees(
                 me, [goal.employee],
                 str(_("A new goal was assigned to you: %(title)s")) % {"title": goal.title},
-                reverse("vertex-goals"), icon="flag-outline",
+                reverse("vertex-my-goals"), icon="flag-outline",
             )
             messages.success(self.request, _("Goal assigned."))
         else:

@@ -68,17 +68,22 @@ BREADCRUMB_URL_NAMES = {
     "performance-reports": "Performance Reports",
     "improvement-plans": "Improvement Plans",
     "appraisal-cycles": "Appraisal Cycles",
-    "appraisals": "Appraisals",
+    "appraisals": "Employee Assessments",
     "goals": "Goals",
     "promotions": "Promotion & Hike",
     "learning": "Learning",
     "expenses": "Expenses",
     "expense-settings": "Expense Settings",
-    "my-performance": "My Performance",
+    "my-performance": "My Summary",
+    "my-appraisals": "My Appraisals",
+    "my-goals": "My Goals",
+    "my-learning": "My Learning",
+    "my-improvement-plans": "My Improvement Plans",
+    "bills": "Bills & Invoices",
     "overview": "Dashboard",
     "appraisal-forms": "Appraisal Forms",
     "talent-analytics": "Talent Analytics",
-    "reports": "Reports",
+    "reports": "Project Reports",
 }
 
 sidebar_urls = [
@@ -101,6 +106,11 @@ sidebar_urls = [
     "expenses",
     "expense-settings",
     "my-performance",
+    "my-appraisals",
+    "my-goals",
+    "my-learning",
+    "my-improvement-plans",
+    "bills",
     "overview",
     "talent-analytics",
     "reports",
@@ -300,6 +310,9 @@ remove_urls = [
 # so the trail must not show "Exit Process" in front of it.
 SEPARATE_PAGES = {("exit-process", "my-tasks"): "My Exit Tasks"}
 
+# Vertex full pages whose last step ("new", "edit") would otherwise show as that bare word
+VERTEX_PAGE_NAMES = {("bills", "new"): "Add bill", ("bills", "edit"): "Edit bill"}
+
 user_breadcrumbs = {}
 
 
@@ -434,6 +447,8 @@ def breadcrumbs(request):
 
             if i > 0 and tuple(parts[i - 1 : i + 1]) in SEPARATE_PAGES:
                 new_dict["name"] = SEPARATE_PAGES[tuple(parts[i - 1 : i + 1])]
+            elif i > 1 and parts[0] == "vertex" and (parts[1], item) in VERTEX_PAGE_NAMES:
+                new_dict["name"] = VERTEX_PAGE_NAMES[(parts[1], item)]
             elif item == "dashboard" and i > 0 and parts[i - 1] == "offboarding":
                 # a bare "dashboard" crumb is hidden (see remove_urls), which left the trail
                 # reading "Offboarding" only, as if this were a landing page

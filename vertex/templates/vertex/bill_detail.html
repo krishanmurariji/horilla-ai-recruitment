@@ -1,0 +1,84 @@
+{% extends "index.html" %}
+{% load i18n %}
+{% block content %}
+{% include "vertex/_vx.html" %}
+<style>
+  .bill-doc-frame { width: 100%; height: 70vh; border: 1px solid var(--vx-border); border-radius: 8px; display: block; }
+  .bill-doc-img { max-width: 100%; border: 1px solid var(--vx-border); border-radius: 8px; display: block; }
+</style>
+<div class="oh-wrapper">
+<div class="vx-page" style="max-width:980px">
+  <a href="{% url 'vertex-bills' %}" class="vx-back"><ion-icon name="arrow-back-outline"></ion-icon>{% trans "Bills & Invoices" %}</a>
+
+  <div class="vx-stack">
+    {% for warning in warnings %}
+      <div class="vx-banner" style="display:flex;gap:.6rem"><ion-icon name="warning-outline" style="font-size:1.1rem;flex-shrink:0"></ion-icon><div>{{ warning }}</div></div>
+    {% endfor %}
+
+    <div class="vx-card vx-card--pad">
+      <div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap">
+        <div style="min-width:0">
+          <h1 class="vx-title">{{ bill.vendor_name|default:_("Bill") }}</h1>
+          <div class="vx-meta">
+            {% if bill.bill_number %}{% trans "Bill no." %} {{ bill.bill_number }} &middot; {% endif %}{{ bill.get_category_display }}{% if bill.created_by %} &middot; {% trans "entered by" %} {{ bill.created_by.get_full_name }}{% endif %}
+          </div>
+          <div class="vx-chips"><span class="vx-chip">{{ bill.get_status_html }}</span>{% if bill.due_date %}<span class="vx-chip">{% trans "Due" %}: {{ bill.get_due_display }}</span>{% endif %}</div>
+        </div>
+        <div style="text-align:right"><div class="vx-big">{{ bill.get_total_display }}</div></div>
+      </div>
+      <div class="vx-actions" style="margin-top:1rem">
+        {% if can_pay %}
+          <button type="button" class="oh-btn oh-btn--secondary" hx-get="{{ bill.get_pay_url }}" hx-target="#genericModalBody" data-toggle="oh-modal-toggle" data-target="#genericModal"><ion-icon name="cash-outline" class="me-1"></ion-icon>{% trans "Mark as paid" %}</button>
+        {% endif %}
+        {% if can_edit %}
+          <a class="oh-btn oh-btn--light" href="{{ bill.get_edit_url }}"><ion-icon name="create-outline" class="me-1"></ion-icon>{% trans "Edit" %}</a>
+        {% endif %}
+        {% if can_open %}
+          <a class="oh-btn oh-btn--light" href="{{ bill.get_document_url }}?download=1"><ion-icon name="download-outline" class="me-1"></ion-icon>{% trans "Download document" %}</a>
+        {% endif %}
+        {% if can_cancel %}
+          <form method="post" action="{% url 'vertex-bill-cancel' bill.pk %}" onsubmit="return confirm('{% trans "Cancel this bill? It stays on record but is no longer due."|escapejs %}');">{% csrf_token %}<button type="submit" class="oh-btn oh-btn--light"><ion-icon name="close-circle-outline" class="me-1"></ion-icon>{% trans "Cancel bill" %}</button></form>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="vx-card vx-card--pad">
+      <h2 class="vx-section-title">{% trans "Bill details" %}</h2>
+      <div class="row">
+        <div class="col-md-4" style="margin-bottom:1rem"><div class="vx-label">{% trans "Vendor" %}</div><p class="vx-text">{{ bill.vendor_name|default:"-" }}</p></div>
+        <div class="col-md-4" style="margin-bottom:1rem"><div class="vx-label">{% trans "Vendor GSTIN" %}</div><p class="vx-text">{{ bill.vendor_gstin|default:"-" }}</p></div>
+        <div class="col-md-4" style="margin-bottom:1rem"><div class="vx-label">{% trans "Bill / invoice number" %}</div><p class="vx-text">{{ bill.bill_number|default:"-" }}</p></div>
+        <div class="col-md-4" style="margin-bottom:1rem"><div class="vx-label">{% trans "Bill date" %}</div><p class="vx-text">{{ bill.bill_date|date:"j M Y"|default:"-" }}</p></div>
+        <div class="col-md-4" style="margin-bottom:1rem"><div class="vx-label">{% trans "Due date" %}</div><p class="vx-text">{{ bill.due_date|date:"j M Y"|default:"-" }}</p></div>
+        <div class="col-md-4" style="margin-bottom:1rem"><div class="vx-label">{% trans "Category" %}</div><p class="vx-text">{{ bill.get_category_display }}</p></div>
+        <div class="col-md-4" style="margin-bottom:1rem"><div class="vx-label">{% trans "Amount before tax" %}</div><p class="vx-text">{{ bill.get_subtotal_display }}</p></div>
+        <div class="col-md-4" style="margin-bottom:1rem"><div class="vx-label">{% trans "GST / tax" %}</div><p class="vx-text">{{ bill.get_tax_display }}</p></div>
+        <div class="col-md-4" style="margin-bottom:1rem"><div class="vx-label">{% trans "Total amount" %}</div><p class="vx-text">{{ bill.get_total_display }}</p></div>
+      </div>
+      {% if bill.description %}<div class="vx-label">{% trans "Description" %}</div><p class="vx-text">{{ bill.description }}</p>{% endif %}
+    </div>
+
+    {% if bill.status == "paid" %}
+    <div class="vx-card vx-card--pad">
+      <h2 class="vx-section-title">{% trans "Payment" %}</h2>
+      <div class="row">
+        <div class="col-md-4" style="margin-bottom:1rem"><div class="vx-label">{% trans "Paid on" %}</div><p class="vx-text">{{ bill.paid_on|date:"j M Y"|default:"-" }}</p></div>
+        <div class="col-md-4" style="margin-bottom:1rem"><div class="vx-label">{% trans "Payment mode" %}</div><p class="vx-text">{{ bill.get_payment_mode_display|default:"-" }}</p></div>
+        <div class="col-md-4" style="margin-bottom:1rem"><div class="vx-label">{% trans "Payment reference" %}</div><p class="vx-text">{{ bill.payment_reference|default:"-" }}</p></div>
+      </div>
+      {% if bill.payment_note %}<div class="vx-label">{% trans "Note" %}</div><p class="vx-text">{{ bill.payment_note }}</p>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="vx-card vx-card--pad">
+      <h2 class="vx-section-title">{% trans "Document" %}</h2>
+      {% if can_open %}
+        {% if bill.is_image %}<img class="bill-doc-img" src="{{ bill.get_document_url }}" alt="{% trans 'Bill document' %}">{% else %}<iframe class="bill-doc-frame" src="{{ bill.get_document_url }}#navpanes=0&view=FitH" title="{% trans 'Bill document' %}"></iframe>{% endif %}
+      {% else %}
+        <p class="vx-text" style="color:var(--vx-muted)">{% trans "No document attached." %}</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+</div>
+{% endblock content %}

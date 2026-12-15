@@ -374,12 +374,14 @@ class FeedbackWorkflowTests(VertexTestBase):
 
     def test_full_flow_draft_to_published_hides_internal_notes_from_the_employee(self):
         feedback = make_feedback(self.author, self.subject)
+        # a summary of its own: the page's title, "My Summary", already holds the word "Summary"
+        Feedback.objects.filter(pk=feedback.pk).update(constructive_summary="Steady quarter overall")
         self.act(self.author_client, "vertex-feedback-submit", feedback)
         feedback.refresh_from_db()
         self.assertEqual(feedback.status, FeedbackStatus.SUBMITTED)
         # nothing is employee visible yet
         page = self.login(self.subject).get(reverse("vertex-my-performance"))
-        self.assertNotContains(page, "Summary")
+        self.assertNotContains(page, "Steady quarter overall")
         self.act(self.hr_client, "vertex-feedback-approve", feedback)
         feedback.refresh_from_db()
         self.assertEqual(feedback.status, FeedbackStatus.APPROVED)
@@ -390,7 +392,7 @@ class FeedbackWorkflowTests(VertexTestBase):
         self.assertIsNotNone(feedback.published_at)
         self.assertEqual(Notification.objects.filter(recipient=self.subject.employee_user_id).count(), 1)
         page = self.login(self.subject).get(reverse("vertex-my-performance"))
-        self.assertContains(page, "Summary")
+        self.assertContains(page, "Steady quarter overall")
         self.assertNotContains(page, "Secret")  # internal notes never reach the employee
 
     def test_submit_is_refused_without_all_scores(self):

@@ -42,7 +42,7 @@ def activate_cycle(cycle, by=None):
         by,
         [appraisal.employee for appraisal in created],
         _t("'%(cycle)s' is open. Please submit your self assessment.") % {"cycle": cycle.name},
-        reverse("vertex-appraisals"),
+        reverse("vertex-my-appraisals"),
         icon="ribbon-outline",
     )
     return created

@@ -46,6 +46,8 @@ TRACKED = {
     "Expense": [],
     "ExpenseSetting": [],
     "ScheduledNotice": [],
+    # the reading's progress and the alert bookkeeping are machinery, not changes to the bill
+    "Bill": ["updated_at", "reading", "reading_started_at", "reading_error", "filled_fields", "last_alert"],
 }
 MASKED = {"ExpenseSetting": ["teams_webhook_url"]}
 

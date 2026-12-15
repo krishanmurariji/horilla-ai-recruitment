@@ -114,6 +114,6 @@ def suggest(employee, by):
         notify_employees(
             by, [employee],
             _t("%(n)s training path(s) were suggested for you.") % {"n": len(created)},
-            reverse("vertex-training"), icon="school-outline",
+            reverse("vertex-my-training"), icon="school-outline",
         )
     return created

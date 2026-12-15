@@ -1,0 +1,31 @@
+{% extends "index.html" %}
+{% load i18n %}
+{% block content %}
+{% include "vertex/_vx.html" %}
+<div class="oh-wrapper">
+<div class="vx-page" style="max-width:980px">
+  <div class="vx-header">
+    <div>
+      <h1 class="vx-h1">{% trans "My Improvement Plans" %}</h1>
+      <p class="vx-sub">{% trans "Plans agreed with HR and your manager, newest first." %}</p>
+    </div>
+  </div>
+
+  <div class="vx-stack">
+    {% for p in pips %}
+      <div class="vx-card vx-card--pad">
+        <div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap">
+          <div class="vx-chips" style="margin-top:0"><span class="vx-chip">{{ p.get_status_html }}</span><span class="vx-chip">{{ p.get_outcome_html }}</span></div>
+          <div class="vx-item__sub">{% trans "Started" %} {{ p.start_date|date:"j M Y" }}</div>
+        </div>
+        <p class="vx-text" style="margin-top:.6rem">{{ p.reason }}</p>
+        {% if p.expected_improvement %}<div class="vx-label" style="margin-top:.6rem">{% trans "Expected improvement" %}</div><p class="vx-text">{{ p.expected_improvement }}</p>{% endif %}
+        {% if p.support_provided %}<div class="vx-label" style="margin-top:.6rem">{% trans "Support" %}</div><p class="vx-text">{{ p.support_provided }}</p>{% endif %}
+      </div>
+    {% empty %}
+      <div class="vx-empty"><ion-icon name="checkmark-circle-outline"></ion-icon>{% trans "You have no improvement plan." %}</div>
+    {% endfor %}
+  </div>
+</div>
+</div>
+{% endblock content %}

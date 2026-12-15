@@ -12,7 +12,7 @@
     .status-manager_completed { border-left: 3.4px solid #f59e0b !important; border-radius: 4px 0 0 4px; }
     .status-released { border-left: 3.4px solid #16a34a !important; border-radius: 4px 0 0 4px; }
 </style>
-<div hx-get="{% url 'vertex-appraisal-nav' %}?{{request.GET.urlencode}}" hx-trigger="load"></div>
+<div hx-get="{% url nav_name|default:'vertex-appraisal-nav' %}?{{request.GET.urlencode}}" hx-trigger="load"></div>
 <div class="oh-wrapper" id="listContainer">
     <div class="animated-background"></div>
 </div>

@@ -12,7 +12,9 @@ The automatic jobs of ArielVertex, on Ariel HR's scheduler (see vertex/scheduler
                       developer / QA person, and HR is told they are ready to review;
 * comment summary   - every evening after 18:00: the project comments of the last 24 hours, with the hours
                       business people logged on them, go to the project manager, coordinator and business
-                      person of each active project that had any.
+                      person of each active project that had any;
+* bill alerts       - every morning after 09:00: unpaid bills coming up to their due date, due today or
+                      overdue are announced in the bell and by e-mail (vertex/bills.py).
 
 (The daily and weekly expense summaries are in vertex/expenses.py.)
 
@@ -45,6 +47,7 @@ logger = logging.getLogger(__name__)
 
 STATUS_REMINDER_FROM_HOUR = 16
 COMMENT_SUMMARY_FROM_HOUR = 18
+BILL_ALERTS_FROM_HOUR = 9
 SUMMARY_ROLES = (ProjectRole.PROJECT_MANAGER, ProjectRole.PROJECT_COORDINATOR, ProjectRole.BUSINESS_PERSON)
 QUARTER_END_MONTHS = (3, 6, 9, 12)
 QUARTER_WINDOW_FROM_DAY = 24
@@ -205,6 +208,16 @@ def _due_comment_summary(now):
     return now.hour >= COMMENT_SUMMARY_FROM_HOUR
 
 
+def _due_bill_alerts(now):
+    return now.hour >= BILL_ALERTS_FROM_HOUR
+
+
+def bill_alerts(today):
+    from vertex import bills
+
+    return bills.send_due_alerts(today)
+
+
 def _due_status(now):
     return now.weekday() < 5 and now.hour >= STATUS_REMINDER_FROM_HOUR
 
@@ -223,6 +236,7 @@ JOBS = {
     "quarterly_feedback": (_due_feedback, lambda now: current_quarter(now.date()), lambda now: quarterly_feedback_requests(now.date())),
     "monthly_reports": (_due_reports, lambda now: previous_month(now.date()), lambda now: monthly_reports(now.date())),
     "comment_summary": (_due_comment_summary, lambda now: now.date().isoformat(), lambda now: comment_summary(now)),
+    "bill_alerts": (_due_bill_alerts, lambda now: now.date().isoformat(), lambda now: bill_alerts(now.date())),
 }
 
 

@@ -1,0 +1,36 @@
+{% load i18n %}
+<div class="oh-dropdown__filter-body">
+    <div class="oh-accordion">
+        <div class="oh-accordion-header"
+            onclick="event.stopImmediatePropagation();$(this).parent().toggleClass('oh-accordion--show');"
+        >{% trans "Bill" %}</div>
+        <div class="oh-accordion-body">
+            <div class="row">
+                <div class="col-sm-12 col-md-12 col-lg-6">
+                    <div class="oh-input-group">
+                        <label class="oh-label" for="{{form.status.id_for_label}}">{{ form.status.label }}</label>
+                        {{form.status}}
+                    </div>
+                    <div class="oh-input-group">
+                        <label class="oh-label" for="{{form.payment_mode.id_for_label}}">{{ form.payment_mode.label }}</label>
+                        {{form.payment_mode}}
+                    </div>
+                    <div class="oh-input-group">
+                        <label class="oh-label" for="{{form.due_to.id_for_label}}">{{ form.due_to.label }}</label>
+                        {{form.due_to}}
+                    </div>
+                </div>
+                <div class="col-sm-12 col-md-12 col-lg-6">
+                    <div class="oh-input-group">
+                        <label class="oh-label" for="{{form.category.id_for_label}}">{{ form.category.label }}</label>
+                        {{form.category}}
+                    </div>
+                    <div class="oh-input-group">
+                        <label class="oh-label" for="{{form.due_from.id_for_label}}">{{ form.due_from.label }}</label>
+                        {{form.due_from}}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

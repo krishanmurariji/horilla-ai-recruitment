@@ -39,6 +39,7 @@ ROLES = {
         "delete_trainingrecommendation", "view_alltraining",
         "view_schedulednotice", "add_schedulednotice", "change_schedulednotice",
         "view_expense", "view_allexpenses", "view_expensesetting",
+        "view_bill", "view_allbills",
         "view_talentanalytics", "view_payrollexport", "view_managementreport",
     ],
     "Vertex - Project Manager": [
@@ -80,7 +81,7 @@ ROLES = {
         "view_allreviewrequests", "view_reviewrequest",
         "view_appraisalcycle", "view_appraisal", "view_allappraisals", "view_goal", "view_allgoals",
         "view_promotion", "view_allpromotions", "view_trainingrecommendation", "view_alltraining",
-        "view_expense", "view_allexpenses",
+        "view_expense", "view_allexpenses", "view_bill", "view_allbills",
         "view_talentanalytics", "view_managementreport",
     ],
     "Vertex - Leadership Approver": [
@@ -88,15 +89,20 @@ ROLES = {
         "view_appraisal", "view_allappraisals", "view_goal", "view_allgoals",
         "view_promotion", "view_allpromotions", "change_promotionapproval",
         "view_trainingrecommendation", "view_alltraining",
-        "view_expense", "view_allexpenses",
+        "view_expense", "view_allexpenses", "view_bill", "view_allbills",
         "view_talentanalytics", "view_payrollexport", "view_managementreport",
     ],
-    # finance: approves and sees every expense, and can read the expense settings
+    # finance: approves and sees every expense, can read the expense settings, and looks after every bill
+    # (enters them, marks them paid, gets the due-date alerts)
     "Vertex - Accountant": [
         *PROJECTS_VIEW, "view_expense", "view_allexpenses", "change_expenseapproval", "view_expensesetting",
+        "view_bill", "add_bill", "change_bill", "delete_bill", "view_allbills",
     ],
-    # front desk: raises payment requests, uploads the invoice and marks its own expenses paid
-    "Vertex - Front Desk": [*PROJECTS_VIEW, "view_expense", "add_expense", "change_expense"],
+    # front desk: raises payment requests, uploads the invoice and marks its own expenses paid; enters the
+    # bills that arrive and sees the ones it entered
+    "Vertex - Front Desk": [
+        *PROJECTS_VIEW, "view_expense", "add_expense", "change_expense", "view_bill", "add_bill", "change_bill",
+    ],
 }
 
 # (username, first name, last name, group or None, role on the demo project or None)

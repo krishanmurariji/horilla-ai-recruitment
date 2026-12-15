@@ -11,6 +11,8 @@ from horilla.filters import HorillaFilterSet
 from vertex.models import (
     Appraisal,
     AppraisalCycle,
+    Bill,
+    BillStatus,
     Expense,
     Feedback,
     Goal,
@@ -301,3 +303,34 @@ class ExpenseFilter(HorillaFilterSet):
             | Q(raised_by__employee_first_name__icontains=value)
             | Q(raised_by__employee_last_name__icontains=value)
         )
+
+
+class BillFilter(HorillaFilterSet):
+    """Bills & Invoices: "Overdue" is a status to filter on although it is worked out from the due date."""
+
+    search = django_filters.CharFilter(method="filter_search")
+    status = django_filters.ChoiceFilter(
+        choices=[*BillStatus.choices, ("overdue", _("Overdue"))], method="filter_status", label=_("Status")
+    )
+    due_from = django_filters.DateFilter(field_name="due_date", lookup_expr="gte", widget=forms.DateInput(attrs={"type": "date"}), label=_("Due from"))
+    due_to = django_filters.DateFilter(field_name="due_date", lookup_expr="lte", widget=forms.DateInput(attrs={"type": "date"}), label=_("Due to"))
+
+    class Meta:
+        model = Bill
+        fields = ["category", "payment_mode"]
+
+    def filter_search(self, queryset, name, value):
+        return queryset.filter(
+            Q(vendor_name__icontains=value)
+            | Q(bill_number__icontains=value)
+            | Q(vendor_gstin__icontains=value)
+            | Q(description__icontains=value)
+        )
+
+    def filter_status(self, queryset, name, value):
+        from django.utils import timezone
+
+        today = timezone.localdate()
+        if value == "overdue":
+            return queryset.filter(status=BillStatus.UNPAID, due_date__lt=today)
+        return queryset.filter(status=value)

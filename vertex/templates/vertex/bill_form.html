@@ -1,0 +1,101 @@
+{% extends "index.html" %}
+{% load i18n %}
+{% block content %}
+{% include "vertex/_vx.html" %}
+<style>
+  .bill-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; align-items: start; }
+  .bill-grid--doc { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+  @media (max-width: 1000px) { .bill-grid--doc { grid-template-columns: 1fr; } }
+  .bill-doc { padding: 0; overflow: hidden; position: sticky; top: 1rem; }
+  .bill-doc iframe { width: 100%; height: 78vh; border: 0; display: block; }
+  .bill-doc img { width: 100%; height: auto; display: block; }
+  .bill-field { margin-bottom: 1rem; }
+  .bill-field small { color: var(--vx-muted); font-size: .72rem; display: block; margin-top: .2rem; }
+  .bill-field .errorlist { color: var(--vx-bad); font-size: .78rem; margin: .25rem 0 0; padding: 0; list-style: none; }
+  .bill-filled input, .bill-filled select, .bill-filled textarea, .bill-filled .select2-selection { background: #fffbeb !important; border-color: #f59e0b !important; }
+  .bill-filled-tag { font-size: .66rem; font-weight: 600; color: #b45309; background: #fef3c7; border-radius: 999px; padding: .05rem .45rem; margin-left: .35rem; }
+  .bill-or { text-align: center; color: var(--vx-muted); font-size: .8rem; margin: .9rem 0; }
+  .bill-banner { display: flex; gap: .6rem; align-items: flex-start; margin-bottom: 1rem; }
+  .bill-banner--info { border-color: #bfdbfe; background: #eff6ff; color: #1e3a8a; }
+  .bill-banner--bad { border-color: #fecaca; background: #fef2f2; color: #991b1b; }
+  .bill-spin { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: bill-spin .8s linear infinite; flex-shrink: 0; margin-top: .15rem; }
+  @keyframes bill-spin { to { transform: rotate(360deg); } }
+  .bill-upload { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+  .bill-upload input[type=file] { flex: 1; min-width: 220px; }
+</style>
+<div class="oh-wrapper">
+<div class="vx-page" style="max-width:1280px">
+  <a href="{% url 'vertex-bills' %}" class="vx-back"><ion-icon name="arrow-back-outline"></ion-icon>{% trans "Bills & Invoices" %}</a>
+  <div class="vx-header">
+    <div>
+      <h1 class="vx-h1">{% if not bill %}{% trans "Add bill" %}{% elif bill.status == "draft" %}{% trans "Check the bill" %}{% else %}{% trans "Edit bill" %}{% endif %}</h1>
+      <p class="vx-sub">{% if not bill %}{% trans "Upload the bill and let the details be read, or type them in." %}{% else %}{% trans "Check every detail against the document, then save." %}{% endif %}</p>
+    </div>
+  </div>
+
+  {% if not bill %}
+  <div class="vx-card vx-card--pad">
+    <h2 class="vx-section-title">{% trans "Upload the bill / invoice" %}</h2>
+    <p class="vx-text" style="color:var(--vx-muted);margin-bottom:.75rem">{% trans "A PDF, PNG or JPG, up to 10 MB. The details are read with the AI set up in AI Settings and filled in for you to check." %}</p>
+    <form method="post" action="{% url 'vertex-bill-upload' %}" enctype="multipart/form-data" class="bill-upload">
+      {% csrf_token %}
+      <input type="file" name="document" accept=".pdf,.png,.jpg,.jpeg" required class="oh-input">
+      <button type="submit" class="oh-btn oh-btn--secondary"><ion-icon name="sparkles-outline" class="me-1"></ion-icon>{% trans "Upload and read" %}</button>
+    </form>
+  </div>
+  <div class="bill-or">{% trans "or enter the details yourself" %}</div>
+  {% endif %}
+
+  {% if reading %}
+    <div class="vx-banner bill-banner bill-banner--info"><span class="bill-spin"></span><div>{% trans "Reading the document. This can take a minute or two; the page fills in by itself. The bill is kept as a draft, so you can also come back later." %}</div></div>
+    <div hx-get="{% url 'vertex-bill-reading' bill.pk %}" hx-trigger="every 3s" hx-swap="innerHTML" hidden></div>
+  {% elif reading_failed %}
+    <div class="vx-banner bill-banner bill-banner--bad">
+      <ion-icon name="alert-circle-outline" style="font-size:1.1rem;flex-shrink:0"></ion-icon>
+      <div style="flex:1">{{ reading_error }}</div>
+      {% if bill.document %}
+        <form method="post" action="{% url 'vertex-bill-read-again' bill.pk %}">{% csrf_token %}<button type="submit" class="oh-btn oh-btn--light">{% trans "Read again" %}</button></form>
+      {% endif %}
+    </div>
+  {% elif filled %}
+    <div class="vx-banner bill-banner bill-banner--info"><ion-icon name="sparkles-outline" style="font-size:1.1rem;flex-shrink:0"></ion-icon><div>{% trans "The highlighted fields were filled from the document. Check them before saving." %}</div></div>
+  {% endif %}
+  {% for warning in warnings %}
+    <div class="vx-banner bill-banner"><ion-icon name="warning-outline" style="font-size:1.1rem;flex-shrink:0"></ion-icon><div>{{ warning }}</div></div>
+  {% endfor %}
+
+  <div class="bill-grid{% if bill.document %} bill-grid--doc{% endif %}">
+    {% if bill.document %}
+      <div class="vx-card bill-doc">
+        {% if bill.is_image %}<img src="{{ bill.get_document_url }}" alt="{% trans 'Bill document' %}">{% else %}<iframe src="{{ bill.get_document_url }}#navpanes=0&view=FitH" title="{% trans 'Bill document' %}"></iframe>{% endif %}
+      </div>
+    {% endif %}
+    <div class="vx-card vx-card--pad">
+      <form method="post" enctype="multipart/form-data" action="{% if bill %}{{ bill.get_edit_url }}{% else %}{% url 'vertex-bill-new' %}{% endif %}">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="vx-banner bill-banner bill-banner--bad">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="row">
+          {% for field in form %}
+            <div class="col-md-{% if field.name == 'description' or field.name == 'document_file' or field.name == 'vendor_name' %}12{% else %}6{% endif %} bill-field{% if field.name in filled %} bill-filled{% endif %}">
+              <label class="oh-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}{% if field.name in filled %}<span class="bill-filled-tag">{% trans "from document" %}</span>{% endif %}</label>
+              {% if field.name == 'document_file' and bill.document %}<div class="vx-item__sub" style="margin-bottom:.3rem">{% trans "Current file" %}: {{ bill.document_name }}</div>{% endif %}
+              {{ field }}
+              {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+              {{ field.errors }}
+            </div>
+          {% endfor %}
+        </div>
+        <div class="vx-actions">
+          <button type="submit" class="oh-btn oh-btn--secondary"><ion-icon name="checkmark-outline" class="me-1"></ion-icon>{% trans "Save bill" %}</button>
+          {% if bill and bill.status == "draft" %}
+            <button type="submit" class="oh-btn oh-btn--light" formaction="{% url 'vertex-bill-discard' bill.pk %}" formnovalidate onclick="return confirm('{% trans "Discard this draft and its file?"|escapejs %}');"><ion-icon name="trash-outline" class="me-1"></ion-icon>{% trans "Discard draft" %}</button>
+          {% elif bill %}
+            <a class="oh-btn oh-btn--light" href="{{ bill.get_absolute_url }}">{% trans "Cancel" %}</a>
+          {% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+</div>
+{% endblock content %}

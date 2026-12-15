@@ -9,6 +9,8 @@ should branch on provider - callers only ever call chat() and get back the
 model's raw text reply, exactly as before this module existed.
 """
 
+import base64
+
 import requests
 from django.conf import settings
 from django.utils.translation import gettext as _
@@ -141,6 +143,7 @@ def chat(
     json_mode: bool = False,
     json_schema: dict | None = None,
     temperature: float | None = None,
+    images: list | None = None,
 ) -> str:
     """
     Sends one prompt to the configured provider and returns the raw text of
@@ -152,6 +155,11 @@ def chat(
     models - see resume_ai_fill._RESPONSE_SCHEMA). json_mode alone just
     asks for "valid JSON, any shape". temperature=None leaves whichever
     provider's own default sampling behavior in place.
+
+    images, if given, is a list of PNG / JPEG file contents (bytes) sent with
+    the prompt, for a model that can read pictures (a photographed bill, a
+    scanned PDF page). A text-only model either ignores them or refuses: the
+    provider's answer decides, the caller only sees AIProviderError.
     """
     ai_settings = _active_settings()
     provider = ai_settings.provider if ai_settings else "ollama"
@@ -167,6 +175,7 @@ def chat(
             json_mode=json_mode,
             json_schema=json_schema,
             temperature=temperature,
+            images=images,
         )
     return _call_ollama(
         prompt,
@@ -174,16 +183,24 @@ def chat(
         json_mode=json_mode,
         json_schema=json_schema,
         temperature=temperature,
+        images=images,
     )
 
 
-def _call_ollama(prompt, ai_settings, *, json_mode, json_schema, temperature):
+def _image_type(data: bytes) -> str:
+    return "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
+
+
+def _call_ollama(prompt, ai_settings, *, json_mode, json_schema, temperature, images=None):
     base_url = (ai_settings.ollama_base_url if ai_settings else "") or settings.OLLAMA_BASE_URL
     model = (ai_settings.ollama_model if ai_settings else "") or settings.OLLAMA_INTAKE_MODEL
 
+    message = {"role": "user", "content": prompt}
+    if images:
+        message["images"] = [base64.b64encode(image).decode("ascii") for image in images]
     payload = {
         "model": model,
-        "messages": [{"role": "user", "content": prompt}],
+        "messages": [message],
         "stream": False,
     }
     if json_schema is not None:
@@ -205,10 +222,21 @@ def _call_ollama(prompt, ai_settings, *, json_mode, json_schema, temperature):
         raise AIProviderError(str(exc)) from exc
 
 
-def _call_openai(prompt, ai_settings, *, json_mode, json_schema, temperature):
+def _call_openai(prompt, ai_settings, *, json_mode, json_schema, temperature, images=None):
+    content = prompt
+    if images:
+        content = [{"type": "text", "text": prompt}] + [
+            {
+                "type": "image_url",
+                "image_url": {
+                    "url": f"data:{_image_type(image)};base64,{base64.b64encode(image).decode('ascii')}"
+                },
+            }
+            for image in images
+        ]
     payload = {
         "model": ai_settings.openai_model or DEFAULT_OPENAI_MODEL,
-        "messages": [{"role": "user", "content": prompt}],
+        "messages": [{"role": "user", "content": content}],
     }
     if json_schema is not None:
         payload["response_format"] = {

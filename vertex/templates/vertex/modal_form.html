@@ -5,7 +5,7 @@
   vertex.cbv.VertexModal, so it replaces only the Vertex modals and leaves the
   rest of Ariel HR untouched.
   Optional form attributes: vm_icon (ion-icon name), vm_hint (one line under the
-  title), vm_add_another (False hides "Save and add another").
+  title), vm_add_another (False hides "Save and add another"), vm_submit (the save button's words).
 {% endcomment %}
 <style>
   .oh-modal__dialog:has(.vm) { padding: 0 !important; overflow: hidden; max-width: 760px; width: 94vw; border-radius: 14px; }
@@ -126,7 +126,7 @@
           {% trans "Save and add another" %}
         </button>
       {% endif %}
-      <button type="submit" class="vm-btn vm-btn--primary"><ion-icon name="checkmark-outline"></ion-icon>{% if form.instance.pk %}{% trans "Save changes" %}{% else %}{% trans "Save" %}{% endif %}</button>
+      <button type="submit" class="vm-btn vm-btn--primary"><ion-icon name="checkmark-outline"></ion-icon>{% if form.vm_submit %}{{ form.vm_submit }}{% elif form.instance.pk %}{% trans "Save changes" %}{% else %}{% trans "Save" %}{% endif %}</button>
     </div>
   </div>
 </div>

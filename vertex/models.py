@@ -1973,6 +1973,212 @@ class ScheduledNotice(models.Model):
 
 
 # ---------------------------------------------------------------------------
+# Bills & Invoices: the bills (or invoices) the company receives and has to pay. A bill is entered by
+# hand, or by uploading its PDF / photo, which the configured AI reads to fill the form in for review.
+# Unpaid bills with a due date are reminded in the bell and by e-mail; "Mark as paid" keeps the payment
+# date, mode and reference. There is no approval step.
+#
+# * view_bill / add_bill / change_bill / delete_bill   the Bills & Invoices page, raising and editing bills
+# * view_allbills    every bill, not only the ones you entered; with change_bill also the due-date alerts
+# ---------------------------------------------------------------------------
+
+
+class BillStatus(models.TextChoices):
+    DRAFT = "draft", _("Draft")
+    UNPAID = "unpaid", _("Unpaid")
+    PAID = "paid", _("Paid")
+    CANCELLED = "cancelled", _("Cancelled")
+
+
+class BillReading(models.TextChoices):
+    """Where the automatic reading of the uploaded document stands."""
+
+    NONE = "", _("Not read")
+    READING = "reading", _("Reading")
+    DONE = "done", _("Read")
+    FAILED = "failed", _("Could not be read")
+
+
+def bill_document_path(instance, filename):
+    import uuid
+
+    extension = os.path.splitext(filename)[1].lower()
+    return f"vertex/bill/document/{uuid.uuid4().hex}{extension}"
+
+
+class Bill(models.Model):
+    """One bill / invoice to pay. Amounts are in rupees; "overdue" is worked out from the due date, never stored."""
+
+    vendor_name = models.CharField(max_length=150, blank=True, default="", verbose_name=_("Vendor"))
+    vendor_gstin = models.CharField(max_length=15, blank=True, default="", verbose_name=_("Vendor GSTIN"))
+    bill_number = models.CharField(max_length=60, blank=True, default="", verbose_name=_("Bill / invoice number"))
+    bill_date = models.DateField(null=True, blank=True, verbose_name=_("Bill date"))
+    due_date = models.DateField(null=True, blank=True, verbose_name=_("Due date"))
+    category = models.CharField(max_length=20, choices=ExpenseCategory.choices, default=ExpenseCategory.OTHER)
+    description = models.TextField(blank=True, default="")
+    subtotal = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("9999999999.99"))],
+        verbose_name=_("Amount before tax"),
+    )
+    tax_amount = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("9999999999.99"))],
+        verbose_name=_("GST / tax"),
+    )
+    total_amount = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.01")), MaxValueValidator(Decimal("9999999999.99"))],
+        verbose_name=_("Total amount"),
+    )
+    document = models.FileField(upload_to=bill_document_path, blank=True, null=True)
+    document_name = models.CharField(max_length=255, blank=True, default="")
+    document_size = models.BigIntegerField(default=0)
+    # the same file uploaded twice is the same bill: the hash finds it
+    document_sha256 = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    status = models.CharField(max_length=10, choices=BillStatus.choices, default=BillStatus.UNPAID)
+    paid_on = models.DateField(null=True, blank=True, verbose_name=_("Paid on"))
+    payment_mode = models.CharField(
+        max_length=15, choices=PaymentMethod.choices, blank=True, default="", verbose_name=_("Payment mode")
+    )
+    payment_reference = models.CharField(
+        max_length=100, blank=True, default="", verbose_name=_("Payment reference"),
+        help_text=_("UTR, cheque or transaction number"),
+    )
+    payment_note = models.TextField(blank=True, default="", verbose_name=_("Payment note"))
+    reading = models.CharField(max_length=10, choices=BillReading.choices, blank=True, default=BillReading.NONE)
+    reading_started_at = models.DateTimeField(null=True, blank=True)
+    reading_error = models.CharField(max_length=255, blank=True, default="")
+    # the fields the reading filled in, highlighted on the form until the bill is saved
+    filled_fields = models.JSONField(default=list, blank=True)
+    # the last due-date alert sent ("before-7", "due", "overdue-2", ...), so none is sent twice
+    last_alert = models.CharField(max_length=20, blank=True, default="")
+    created_by = models.ForeignKey(
+        "employee.Employee", null=True, blank=True, on_delete=models.SET_NULL, related_name="vertex_bills"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = _("Bill")
+        verbose_name_plural = _("Bills & Invoices")
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.vendor_name or _('Bill')} {self.bill_number}".strip()
+
+    def get_absolute_url(self):
+        from django.urls import reverse
+
+        return reverse("vertex-bill", args=[self.pk])
+
+    def get_edit_url(self):
+        from django.urls import reverse
+
+        return reverse("vertex-bill-edit", args=[self.pk])
+
+    def get_pay_url(self):
+        from django.urls import reverse
+
+        return reverse("vertex-bill-pay", args=[self.pk])
+
+    def get_document_url(self):
+        from django.urls import reverse
+
+        return reverse("vertex-bill-document", args=[self.pk])
+
+    @property
+    def is_image(self):
+        return os.path.splitext(self.document_name or (self.document.name if self.document else ""))[1].lower() in (
+            ".png", ".jpg", ".jpeg",
+        )
+
+    @property
+    def is_overdue(self):
+        from django.utils import timezone
+
+        return self.status == BillStatus.UNPAID and self.due_date is not None and self.due_date < timezone.localdate()
+
+    @property
+    def days_to_due(self):
+        from django.utils import timezone
+
+        if self.status != BillStatus.UNPAID or self.due_date is None:
+            return None
+        return (self.due_date - timezone.localdate()).days
+
+    def get_vendor_display(self):
+        return conditional_escape(self.vendor_name) if self.vendor_name else "-"
+
+    def get_bill_number_display(self):
+        return conditional_escape(self.bill_number) if self.bill_number else "-"
+
+    def get_total_display(self):
+        return rupees(self.total_amount)
+
+    def get_subtotal_display(self):
+        return rupees(self.subtotal)
+
+    def get_tax_display(self):
+        return rupees(self.tax_amount)
+
+    def get_bill_date_display(self):
+        from django.utils.formats import date_format
+
+        return date_format(self.bill_date, "j M Y") if self.bill_date else "-"
+
+    def get_due_display(self):
+        from django.utils.formats import date_format
+        from django.utils.html import format_html
+
+        if self.due_date is None:
+            return "-"
+        shown = date_format(self.due_date, "j M Y")
+        days = self.days_to_due
+        if days is None:
+            return shown
+        if days < 0:
+            note, colour = _("%(n)s days overdue") % {"n": -days}, "#dc2626"
+        elif days == 0:
+            note, colour = _("due today"), "#f59e0b"
+        elif days <= 7:
+            note, colour = _("in %(n)s days") % {"n": days}, "#f59e0b"
+        else:
+            return shown
+        return format_html('{} <span style="color:{};font-size:.75rem">({})</span>', shown, colour, note)
+
+    def get_status_key(self):
+        return "overdue" if self.is_overdue else self.status
+
+    def get_status_html(self):
+        if self.is_overdue:
+            return _colour_html("#dc2626", _("Overdue"))
+        colour = {"draft": "#6b7280", "unpaid": "#3b82f6", "paid": "#16a34a", "cancelled": "#9ca3af"}.get(
+            self.status, "#6b7280"
+        )
+        return _colour_html(colour, self.get_status_display())
+
+    def get_payment_display(self):
+        if self.status != BillStatus.PAID:
+            return "-"
+        return self.get_payment_mode_display() or "-"
+
+
+def rupees(amount):
+    """₹11,800.00, or "-" for no amount."""
+    return f"₹{amount:,.2f}" if amount is not None else "-"
+
+
+class AllBills(Bill):
+    """Permission switch only: ``view_allbills`` shows every bill, not only the ones you entered."""
+
+    class Meta:
+        proxy = True
+        verbose_name = _("Bills (all)")
+        verbose_name_plural = _("Bills (all)")
+
+
+# ---------------------------------------------------------------------------
 # Dashboard and talent analytics: permission switches only
 # ---------------------------------------------------------------------------
 

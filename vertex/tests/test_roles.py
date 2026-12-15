@@ -205,6 +205,38 @@ class ScreenAccessTests(RoleMatrixBase):
                     self.assertEqual(present, name in shown, f"{who} / {name}")
 
 
+    def sidebar_links(self, who):
+        """The page each person lands on, with the whole Vertex menu in its sidebar."""
+        page = self.get(who, reverse("vertex-projects") if who != "none" else "/")
+        return page.content.decode() if page.status_code == 200 else self.get(who, "/").content.decode()
+
+    def test_own_records_sit_under_my_performance_and_team_pages_only_for_those_with_a_team(self):
+        wanted = {
+            # own records: everyone who has them
+            "vertex-my-appraisals": {"hr", "pm", "lead", "dev", "dev2", "boss", "ceo"},
+            "vertex-my-goals": {"hr", "pm", "lead", "dev", "dev2", "boss", "ceo"},
+            "vertex-my-training": {"hr", "pm", "lead", "dev", "dev2", "boss", "ceo"},
+            "vertex-my-pip": set(),  # nobody here has an improvement plan
+            # team pages: HR / leadership see everyone, the PM has people reporting to them
+            "vertex-goals": {"hr", "pm", "boss", "ceo"},
+            "vertex-training": {"hr", "pm", "boss", "ceo"},
+            "vertex-appraisals": {"hr", "pm", "boss", "ceo"},
+            # bills: whoever sees expenses
+            "vertex-bills": {"hr", "boss", "ceo", "acct", "desk"},
+        }
+        pages = {who: self.sidebar_links(who) for who in ALL}
+        for name, shown in wanted.items():
+            for who in sorted(ALL):
+                with self.subTest(menu=name, user=who):
+                    self.assertEqual(f'href="{reverse(name)}"' in pages[who], who in shown, f"{who} / {name}")
+
+    def test_my_improvement_plans_is_listed_once_the_person_has_one(self):
+        self.assertNotIn(f'href="{reverse("vertex-my-pip")}"', self.sidebar_links("dev"))
+        Pip.objects.create(subject=self.people["dev"], reason="Below target", start_date=date(2026, 6, 1))
+        self.assertIn(f'href="{reverse("vertex-my-pip")}"', self.sidebar_links("dev"))
+        self.assertNotIn(f'href="{reverse("vertex-my-pip")}"', self.sidebar_links("dev2"))
+
+
 class WorkflowAsEachUserTests(RoleMatrixBase):
     """Real work done by the people who would do it, and what the others then see."""
 

@@ -1,0 +1,32 @@
+{% extends "index.html" %}
+{% load i18n static %}
+
+{% block content %}
+{% include "vertex/_vx.html" %}
+<style>
+    {% for key, label, colour in status_dots %}
+    .{{ key }}--dot { background-color: {{ colour }}; }
+    .status-{{ key }} { border-left: 3.4px solid {{ colour }} !important; border-radius: 4px 0 0 4px; }
+    {% endfor %}
+    .vx-stats--compact { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .7rem; margin-bottom: .4rem; }
+    .vx-stats--compact .vx-stat { padding: .7rem .9rem; display: flex; align-items: center; gap: .75rem; border-left-width: 4px; }
+    .vx-stats--compact .vx-stat__icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 1.15rem; background: var(--vx-primary-soft); color: var(--vx-primary-ink); flex-shrink: 0; }
+    .vx-stats--compact .vx-stat b { font-size: 1.1rem; margin: 0; }
+    .vx-stats--compact .vx-stat .vx-label { font-size: .66rem; line-height: 1.3; }
+    .vx-stats--compact .vx-stat small { display: block; font-size: .72rem; color: var(--vx-muted); }
+    .vx-stat--info { border-left-color: var(--vx-info) !important; } .vx-stat--warn { border-left-color: var(--vx-warn) !important; }
+    .vx-stat--bad { border-left-color: var(--vx-bad) !important; } .vx-stat--ok { border-left-color: var(--vx-ok) !important; }
+</style>
+<div class="oh-wrapper" style="padding-bottom:0">
+  <div class="vx-stats vx-stats--compact">
+    <div class="vx-card vx-stat vx-stat--warn"><span class="vx-stat__icon"><ion-icon name="time-outline"></ion-icon></span><div><span class="vx-label">{% trans "Due in the next 7 days" %}</span><b>{{ summary.due_soon_count }}</b><small>{{ money.due_soon_amount }}</small></div></div>
+    <div class="vx-card vx-stat vx-stat--bad"><span class="vx-stat__icon"><ion-icon name="alert-circle-outline"></ion-icon></span><div><span class="vx-label">{% trans "Overdue" %}</span><b>{{ summary.overdue_count }}</b><small>{{ money.overdue_amount }}</small></div></div>
+    <div class="vx-card vx-stat vx-stat--info"><span class="vx-stat__icon"><ion-icon name="receipt-outline"></ion-icon></span><div><span class="vx-label">{% trans "Unpaid" %}</span><b>{{ summary.unpaid_count }}</b><small>{{ money.unpaid_amount }}</small></div></div>
+    <div class="vx-card vx-stat vx-stat--ok"><span class="vx-stat__icon"><ion-icon name="checkmark-done-outline"></ion-icon></span><div><span class="vx-label">{% trans "Paid this month" %}</span><b>{{ summary.paid_month_count }}</b><small>{{ money.paid_month_amount }}</small></div></div>
+  </div>
+</div>
+<div hx-get="{% url 'vertex-bill-nav' %}?{{request.GET.urlencode}}" hx-trigger="load"></div>
+<div class="oh-wrapper" id="listContainer">
+    <div class="animated-background"></div>
+</div>
+{% endblock %}
