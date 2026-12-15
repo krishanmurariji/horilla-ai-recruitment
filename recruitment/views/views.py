@@ -123,7 +123,9 @@ from recruitment.forms import (
     ToSkillZoneForm,
 )
 from onboarding.models import CandidateChecklistTask
-from recruitment.history_feed import filter_options, history_rows
+from recruitment.ai_history_summary import current_wording
+from recruitment.views.ai_history_summary import reword_new_rows_in_background
+from recruitment.history_feed import apply_wording, filter_options, history_rows
 from recruitment.methods import recruitment_manages
 from recruitment.realtime import broadcast_new_message
 from recruitment.models import (
@@ -2061,12 +2063,18 @@ def candidate_document_request_tab(request, pk, **kwargs):
 def candidate_history_tab(request, pk, **kwargs):
     """
     Renders the History tab: one plain-language row per recorded change,
-    oldest first (recruitment/history_feed.py), with search, a filter by
-    type of change and person, and the AI overview panel.
+    oldest first (recruitment/history_feed.py), in the AI's everyday words
+    once Analyze has been pressed, with search and a filter by type of
+    change and person. Rows added since the last rewording get reworded in
+    the background, and the tab's status panel brings their new wording.
     """
 
     candidate_obj = Candidate.find(pk)
     rows = history_rows(candidate_obj) if candidate_obj else []
+    wording = current_wording(pk)
+    apply_wording(rows, wording)
+    if candidate_obj:
+        reword_new_rows_in_background(candidate_obj, rows, wording)
     return render(
         request,
         "candidate/history.html",
@@ -2074,7 +2082,7 @@ def candidate_history_tab(request, pk, **kwargs):
             "candidate": candidate_obj,
             "rows": rows,
             "filters": filter_options(rows),
-            "has_overview": CandidateHistorySummary.objects.filter(
+            "analyzed": CandidateHistorySummary.objects.filter(
                 candidate_id=pk
             ).exists(),
         },

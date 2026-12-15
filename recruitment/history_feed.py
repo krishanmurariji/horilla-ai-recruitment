@@ -6,7 +6,9 @@ change, plus one for the record's creation. Each row says when it
 happened, who made it, what type of change it was (the icon and the
 filter) and what changed, e.g. 'Increased the current salary (per month)
 from "25000.00" to "35000.00".' Built straight from the audit history,
-without AI, so a change shows as soon as it is saved.
+without AI, so a change shows as soon as it is saved. Analyze / Re-analyze
+has the AI say each sentence in simpler words (recruitment/
+ai_history_summary.py); apply_wording() puts that wording on the rows.
 """
 
 import datetime
@@ -141,6 +143,17 @@ class HistoryRow:
     icon: str
     tone: str
     sentence: str
+    # Identifies the row across page loads: its history record and field.
+    key: str = ""
+    # The values the sentence quotes, which a re-wording must keep.
+    kept: tuple = ()
+    # The AI's plain-language wording of the sentence, if there is one.
+    plain: str = ""
+
+    @property
+    def text(self):
+        """What the row says: the AI's plain wording, else the sentence."""
+        return self.plain or self.sentence
 
     @property
     def search_text(self):
@@ -150,7 +163,9 @@ class HistoryRow:
         if timezone.is_aware(when):
             when = timezone.localtime(when)
         dates = dateformat.format(when, "Y-m-d | j F Y | F j, Y | M j | j M")
-        return f"{self.sentence} {self.who} {KINDS[self.kind][0]} {dates}".lower()
+        return (
+            f"{self.sentence} {self.plain} {self.who} {KINDS[self.kind][0]} {dates}"
+        ).lower()
 
 
 def _who(updated_by):
@@ -304,7 +319,23 @@ def change_sentence(field_name, label, old, new):
     return f"{verb} the {name} from {old_quoted} to {new_quoted}."
 
 
-def _row(when, who, kind, sentence, icon=None, tone=None):
+def _kept_values(field_name, old, new):
+    """
+    The values change_sentence() quotes for this change, as it shows them:
+    the AI's wording must name them too. Flags and files quote no value,
+    and a deleted record reads as words the AI may put its own way.
+    """
+    if field_name in ("resume", "profile") or _is_flag(old, new):
+        return ()
+    return tuple(
+        text
+        for value in (old, new)
+        if not isinstance(value, DeletedRecord)
+        and (text := _display(value, field_name))
+    )
+
+
+def _row(when, who, kind, sentence, key, icon=None, tone=None, kept=()):
     name, avatar, is_bot = who
     label, default_icon, default_tone = KINDS[kind]
     return HistoryRow(
@@ -316,6 +347,8 @@ def _row(when, who, kind, sentence, icon=None, tone=None):
         icon=icon or default_icon,
         tone=tone or default_tone,
         sentence=sentence,
+        key=key,
+        kept=kept,
     )
 
 
@@ -333,6 +366,7 @@ def history_rows(candidate):
                     who,
                     "created",
                     f"Created the candidate record for {candidate.name}.",
+                    f"{newer.history_id}-created",
                 )
             )
             continue
@@ -362,10 +396,26 @@ def history_rows(candidate):
                     change_sentence(
                         field_name, change.get("field", field_name), old, new
                     ),
+                    f"{newer.history_id}-{field_name}",
                     icon,
                     tone,
+                    _kept_values(field_name, old, new),
                 )
             )
+    return rows
+
+
+def apply_wording(rows, wording):
+    """
+    Puts the AI's plain-language wording (sentence -> plain sentence, from
+    the latest rewording that worked) on the rows; a row it does not cover,
+    such as a change made since, or whose sentence maps to itself (the AI's
+    wording was not used), keeps its own sentence.
+    """
+    wording = wording or {}
+    for row in rows:
+        plain = wording.get(row.sentence, "")
+        row.plain = plain if plain != row.sentence else ""
     return rows
 
 

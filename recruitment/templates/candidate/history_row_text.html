@@ -1,0 +1,6 @@
+{% load i18n %}{% comment %}
+  What one History row says: the AI's plain wording, with the system's own
+  sentence on hover, or the sentence itself. Rendered by the tab, and again
+  out of band (oob=True) by candidate/history_ai_summary_status.html once
+  an Analyze / Re-analyze has ended. Needs row and candidate_id.
+{% endcomment %}<span class="ah-text" id="ahText{{ candidate_id }}-{{ row.key }}"{% if oob %} hx-swap-oob="true"{% endif %}{% if row.plain %} title="{% trans 'As the system recorded it:' %} {{ row.sentence }}"{% endif %}>{{ row.text }}</span>

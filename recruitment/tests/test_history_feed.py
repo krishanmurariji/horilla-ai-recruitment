@@ -3,8 +3,9 @@ recruitment/tests/test_history_feed.py
 
 The redesigned candidate History tab: the plain-language rows built from
 the audit history (recruitment/history_feed.py), the tab itself with its
-search and filter, and the AI overview that Analyze / Re-analyze writes
-(recruitment/ai_history_summary.py). Only the AI call is mocked.
+search and filter, and the AI's plain-language wording of each row that
+Analyze / Re-analyze writes (recruitment/ai_history_summary.py). Only the
+AI call is mocked.
 """
 
 import datetime
@@ -25,6 +26,7 @@ from recruitment.cbv.candidate_profile import CandidateProfileView
 from recruitment.history_feed import (
     DeletedRecord,
     _display,
+    apply_wording,
     change_sentence,
     filter_options,
     history_rows,
@@ -32,7 +34,7 @@ from recruitment.history_feed import (
 from recruitment.models import Candidate, CandidateHistorySummary, Stage
 from recruitment.tests.test_ai_scoring import AIScoringTestCase
 from recruitment.tests.test_run_lock import lock_clock
-from recruitment.views.ai_history_summary import _lock_name
+from recruitment.views.ai_history_summary import RETRY_AFTER, _lock_name
 
 # The avatar of a user with no employee profile is a static file's URL; the
 # hashed storage needs collectstatic output, which a test run doesn't have.
@@ -385,6 +387,56 @@ class HistoryRowsTests(AIScoringTestCase):
         )
         self.assertEqual(options["people"], [{"name": "Ariel Bot", "count": 3}])
 
+    def stages(self, *names):
+        return [
+            Stage.objects.get_or_create(
+                stage=name,
+                recruitment_id=self.recruitment,
+                defaults={"stage_type": "test"},
+            )[0]
+            for name in names
+        ]
+
+    def test_each_row_has_a_key_and_the_values_it_names(self):
+        applied, screening = self.stages("Applied", "Screening")
+        self.candidate.stage_id = applied
+        self.candidate.save()
+        self.candidate.stage_id = screening
+        self.candidate.is_salary_negotiable = True
+        self.candidate.save()
+        rows = history_rows(self.candidate)
+        created, _first, last = self.history()
+        self.assertEqual(rows[0].key, f"{created.history_id}-created")
+        move = [r for r in rows if r.sentence.startswith("Moved the candidate from")][0]
+        self.assertEqual(move.key, f"{last.history_id}-stage_id")
+        self.assertEqual(move.kept, ("Applied", "Screening"))
+        flag = [r for r in rows if r.sentence.startswith("Marked the salary")][0]
+        self.assertEqual(flag.kept, ())
+        self.assertEqual(len({r.key for r in rows}), len(rows))
+
+    def test_a_deleted_stage_is_not_a_value_to_keep(self):
+        old, final = self.stages("Old round", "Final round")
+        self.candidate.stage_id = old
+        self.candidate.save()
+        self.candidate.stage_id = final
+        self.candidate.save()
+        old.delete()
+        row = history_rows(self.candidate)[-1]
+        self.assertEqual(row.kept, ("Final round",))
+
+    def test_rows_show_the_ai_wording_of_their_sentence(self):
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        rows = apply_wording(
+            history_rows(self.candidate),
+            {'Set the city to "Chandigarh".': "Added Jane's city: Chandigarh."},
+        )
+        self.assertEqual(rows[0].text, "Created the candidate record for Jane Doe.")
+        self.assertEqual(rows[0].plain, "")
+        self.assertEqual(rows[1].text, "Added Jane's city: Chandigarh.")
+        self.assertIn("added jane's city", rows[1].search_text)
+        self.assertIn('set the city to "chandigarh"', rows[1].search_text)
+
 
 class HistoryTabViewTests(AIScoringTestCase):
     def setUp(self):
@@ -400,9 +452,9 @@ class HistoryTabViewTests(AIScoringTestCase):
         )
         self.client = Client()
         self.client.login(username="historyuser", password="Pass123!")
-        self.candidate = self.make_candidate()
         # Profile tab URLs are registered when the profile view is first built.
         CandidateProfileView()
+        self.candidate = self.make_candidate()
 
     def tearDown(self):
         from horilla.horilla_middlewares import _thread_locals
@@ -465,44 +517,80 @@ class HistoryTabViewTests(AIScoringTestCase):
         html = self.tab()
         self.assertNotIn("<script>alert(1)</script>", html)
 
-    def test_re_analyze_once_an_overview_exists(self):
-        CandidateHistorySummary.objects.create(
+    def status_rows(self):
+        resp = self.client.get(
+            reverse("candidate-history-summary-status", args=[self.candidate.id])
+            + "?rows=1",
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(resp.status_code, 200)
+        return resp.content.decode()
+
+    def reworded(self, **fields):
+        return CandidateHistorySummary.objects.create(
             candidate=self.candidate,
             status="summarized",
-            summary="Applied and moved on.",
+            plain_steps={
+                "Created the candidate record for Jane Doe.": (
+                    "Added Jane Doe as a new candidate."
+                )
+            },
+            **fields,
         )
+
+    def test_re_analyze_once_analyzed(self):
+        self.reworded()
         self.assertIn("Re-analyze", self.tab())
 
-    def test_overview_is_shown(self):
+    def tab_starting_runs(self):
+        """The tab, and the Thread mock of any rewording it started."""
+        with patch("recruitment.views.ai_history_summary.threading.Thread") as thread:
+            html = self.tab()
+        return html, thread
+
+    def test_rows_show_the_ai_wording(self):
+        self.reworded()
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        html, _thread = self.tab_starting_runs()
+        text = re.search(
+            r'<span class="ah-text"[^>]*>Added Jane Doe as a new candidate\.</span>',
+            html,
+        )
+        self.assertIsNotNone(text, html)
+        # The system's own wording is on hover; a row added since keeps it.
+        self.assertIn(
+            'title="As the system recorded it: Created the candidate record for '
+            'Jane Doe."',
+            text.group(0),
+        )
+        self.assertIn("Set the city to &quot;Chandigarh&quot;.", html)
+        self.assertNotIn("AI overview", html)
+
+    def test_an_older_overview_is_no_longer_shown(self):
         CandidateHistorySummary.objects.create(
             candidate=self.candidate,
             status="summarized",
             summary="Jane applied on 1 Dec.",
+            milestones=["Step one."],
         )
-        html = self.status()
-        self.assertIn("AI overview", html)
-        self.assertIn("Jane applied on 1 Dec.", html)
+        html = self.tab() + self.status()
+        for text in ("Jane applied on 1 Dec.", "Step one.", "AI overview"):
+            self.assertNotIn(text, html)
+        self.assertIn("Created the candidate record for Jane Doe.", html)
+        self.assertNotIn("ah-note", self.status())
 
-    def test_older_step_list_asks_for_a_re_analyze(self):
-        CandidateHistorySummary.objects.create(
-            candidate=self.candidate, status="summarized", milestones=["Step one."]
-        )
-        html = self.status()
-        self.assertIn("Press Re-analyze for a short AI overview", html)
-        self.assertNotIn("Step one.", html)
-
-    def test_failed_overview(self):
+    def test_failed_rewording(self):
         CandidateHistorySummary.objects.create(
             candidate=self.candidate, status="error", error_message="model offline"
         )
-        self.assertIn("model offline", self.status())
+        html = self.status()
+        self.assertIn("The steps could not be reworded in plain words.", html)
+        self.assertIn("model offline", html)
+        self.assertIn("Created the candidate record for Jane Doe.", self.tab())
 
-    def test_a_failed_re_analyze_keeps_the_last_overview(self):
-        good = CandidateHistorySummary.objects.create(
-            candidate=self.candidate,
-            status="summarized",
-            summary="Jane applied on 1 Dec.",
-        )
+    def test_a_failed_re_analyze_keeps_the_earlier_wording(self):
+        good = self.reworded()
         CandidateHistorySummary.objects.filter(pk=good.pk).update(
             created_at=timezone.now() - datetime.timedelta(hours=1)
         )
@@ -515,39 +603,56 @@ class HistoryTabViewTests(AIScoringTestCase):
             ),
         )
         html = self.status()
-        self.assertIn("Jane applied on 1 Dec.", html)
         self.assertIn(
-            "The last Re-analyze failed, so this is the earlier overview.", html
+            "The last rewording by AI failed, so the steps keep their earlier "
+            "wording.",
+            html,
         )
         self.assertIn("The AI service could not be reached.", html)
-        self.assertNotIn("ah-overview--error", html)
+        self.assertIn("Added Jane Doe as a new candidate.", self.tab())
 
-    def test_the_analyzed_time_is_formatted_like_the_rows(self):
-        # The rows' date and time spans are rewritten into each user's format.
-        CandidateHistorySummary.objects.create(
-            candidate=self.candidate, status="summarized", summary="Done."
-        )
-        when = re.search(
-            r'class="ah-overview__when">(.*?)</span>\s*</div>', self.status(), re.S
-        )
-        self.assertIn('class="dateformat_changer"', when.group(1))
-        self.assertIn('class="timeformat_changer"', when.group(1))
-
-    def test_search_also_matches_the_date_as_shown(self):
-        self.assertIn('row.querySelector(".ah-when")', self.tab())
+    def test_search_also_matches_the_row_as_shown(self):
+        # Its date and time in the user's format, and its current wording.
+        self.assertIn("row.textContent.toLowerCase()", self.tab())
 
     def test_finished_panel_doesnt_reload_on_a_click(self):
-        CandidateHistorySummary.objects.create(
-            candidate=self.candidate, status="summarized", summary="Done."
-        )
-        tag = self.panel_tag(self.status())
+        self.reworded()
+        html = self.status()
+        tag = self.panel_tag(html)
         self.assertNotIn("hx-get", tag)
         self.assertNotIn("hx-trigger", tag)
+        self.assertNotIn("ah-note", html)
+
+    def test_the_tab_loads_the_panel_without_the_rows(self):
+        self.reworded()
+        self.assertNotIn('class="ah-text"', self.status())
+
+    def test_a_finished_run_brings_the_rows_new_wording(self):
+        self.reworded()
+        created = self.candidate.history_set.get(history_type="+")
+        html = self.status_rows()
+        span = re.search(
+            rf'<span class="ah-text" id="ahText{self.candidate.id}-'
+            rf'{created.history_id}-created"[^>]*>([^<]*)</span>',
+            html,
+        )
+        self.assertIsNotNone(span, html)
+        self.assertIn('hx-swap-oob="true"', span.group(0))
+        self.assertEqual(span.group(1), "Added Jane Doe as a new candidate.")
+        # The tab's rows carry the same ids, for the swap to find them.
+        self.assertIn(
+            f'id="ahText{self.candidate.id}-{created.history_id}-created"', self.tab()
+        )
 
     def test_running_panel_refreshes_and_button_waits(self):
         run_lock.claim(_lock_name(self.candidate.id), 600)
-        html = self.status()
-        self.assertIn('hx-trigger="every 5s"', self.panel_tag(html))
+        html = self.status_rows()
+        tag = self.panel_tag(html)
+        self.assertIn('hx-trigger="every 5s"', tag)
+        self.assertIn("?rows=1", tag)
+        self.assertIn("Rewording the steps in simple, everyday words...", html)
+        # The rows wait for the run to end.
+        self.assertNotIn('class="ah-text"', html)
         button = re.search(r'<button[^>]*id="historyAnalyzeButton"[^>]*>', html).group(
             0
         )
@@ -555,7 +660,7 @@ class HistoryTabViewTests(AIScoringTestCase):
         self.assertIn("disabled", button)
         self.assertNotIn("hx-post", button)
 
-    def test_analyze_starts_the_overview(self):
+    def test_analyze_starts_the_rewording(self):
         with patch("recruitment.views.ai_history_summary.threading.Thread") as thread:
             resp = self.client.post(
                 reverse("candidate-history-summary-trigger", args=[self.candidate.id]),
@@ -563,9 +668,79 @@ class HistoryTabViewTests(AIScoringTestCase):
             )
         self.assertEqual(resp.status_code, 200)
         thread.return_value.start.assert_called_once()
-        self.assertIn("Writing an AI overview", resp.content.decode())
+        html = resp.content.decode()
+        self.assertIn("Rewording the steps", html)
+        self.assertIn("Rewording the history in plain words.", html)
 
-    def test_an_overview_killed_by_a_restart_stops_blocking_after_its_time_limit(self):
+    def test_the_lock_lasts_for_every_ai_request_of_a_long_history(self):
+        self.candidate.city = "Chandigarh"
+        self.candidate.mobile = "9027117336"
+        self.candidate.save()
+        with patch.object(ai_history_summary, "BATCH_SIZE", 2), patch(
+            "recruitment.views.ai_history_summary.threading.Thread"
+        ):
+            self.client.post(
+                reverse("candidate-history-summary-trigger", args=[self.candidate.id]),
+                HTTP_HX_REQUEST="true",
+            )
+        # Three rows, two to a request: longer than one request's time limit.
+        with lock_clock(ai_client.run_time_limit(1) + 30):
+            self.assertTrue(run_lock.is_running(_lock_name(self.candidate.id)))
+        with lock_clock(ai_client.run_time_limit(2) + 1):
+            self.assertFalse(run_lock.is_running(_lock_name(self.candidate.id)))
+
+    def test_rows_added_since_are_reworded_when_the_tab_opens(self):
+        self.reworded()
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        html, thread = self.tab_starting_runs()
+        thread.return_value.start.assert_called_once()
+        candidate_id, _token, new_only = thread.call_args.kwargs["args"]
+        self.assertEqual((candidate_id, new_only), (self.candidate.id, True))
+        self.assertTrue(run_lock.is_running(_lock_name(self.candidate.id)))
+        # The tab's status panel shows the run and polls for its wording.
+        self.assertIn("Rewording the steps", self.status())
+        self.assertIn('hx-trigger="load"', html)
+
+    def test_no_rewording_on_its_own_before_the_first_analyze(self):
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        _html, thread = self.tab_starting_runs()
+        thread.assert_not_called()
+
+    def test_no_rewording_when_every_row_has_its_wording(self):
+        self.reworded()
+        _html, thread = self.tab_starting_runs()
+        thread.assert_not_called()
+
+    def test_no_second_run_while_one_is_going(self):
+        self.reworded()
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        run_lock.claim(_lock_name(self.candidate.id), 600)
+        _html, thread = self.tab_starting_runs()
+        thread.assert_not_called()
+
+    def test_a_failed_rewording_is_tried_again_only_after_a_while(self):
+        good = self.reworded()
+        CandidateHistorySummary.objects.filter(pk=good.pk).update(
+            created_at=timezone.now() - datetime.timedelta(hours=2)
+        )
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        failed = CandidateHistorySummary.objects.create(
+            candidate=self.candidate, status="error", error_message="offline"
+        )
+        _html, thread = self.tab_starting_runs()
+        thread.assert_not_called()
+
+        CandidateHistorySummary.objects.filter(pk=failed.pk).update(
+            created_at=timezone.now() - RETRY_AFTER - datetime.timedelta(minutes=1)
+        )
+        _html, thread = self.tab_starting_runs()
+        thread.return_value.start.assert_called_once()
+
+    def test_a_run_killed_by_a_restart_stops_blocking_after_its_time_limit(self):
         url = reverse("candidate-history-summary-trigger", args=[self.candidate.id])
         # The run's thread never runs, as when the server is restarted
         # mid-run, so it never frees its own "running" lock.
@@ -587,51 +762,181 @@ class HistoryTabViewTests(AIScoringTestCase):
             ) as thread:
                 resp = self.client.post(url, HTTP_HX_REQUEST="true")
         thread.return_value.start.assert_called_once()
-        self.assertIn("AI overview started.", resp.content.decode())
+        self.assertIn("Rewording the history in plain words.", resp.content.decode())
 
 
-class OverviewTests(AIScoringTestCase):
+class RewordTests(AIScoringTestCase):
     def setUp(self):
         super().setUp()
         self.candidate = self.make_candidate(name="BARUNDEV SHARMA")
 
-    def run_overview(self, reply):
+    def run_reword(self, reply=lambda sentence: f"Plain: {sentence}"):
+        """
+        reply: the AI's wording of each line (a function of the line), a
+        whole reply (a dict), or an error to raise.
+        """
         prompts = []
 
         def fake_chat(prompt, **kwargs):
             prompts.append(prompt)
             if isinstance(reply, Exception):
                 raise reply
-            return json.dumps(reply)
+            if isinstance(reply, dict):
+                return json.dumps(reply)
+            lines = prompt.split("Lines:\n", 1)[1].splitlines()
+            return json.dumps(
+                {
+                    number: reply(sentence)
+                    for number, sentence in (line.split(". ", 1) for line in lines)
+                }
+            )
 
         with patch.object(ai_client, "chat", side_effect=fake_chat):
-            result = ai_history_summary.summarize_candidate_history(self.candidate)
-        return result, prompts[0] if prompts else ""
+            result = ai_history_summary.reword_candidate_history(self.candidate)
+        return result, prompts
 
-    def test_overview_is_saved(self):
-        result, prompt = self.run_overview(
-            {"overview": "  Barundev applied.\n He waits.  "}
+    def test_each_row_is_reworded(self):
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        result, prompts = self.run_reword(
+            lambda sentence: {
+                "Created the candidate record for BARUNDEV SHARMA.": (
+                    '  "Added Barundev Sharma\n as a new candidate."  '
+                ),
+                'Set the city to "Chandigarh".': "Added Barundev's city, Chandigarh.",
+            }[sentence]
         )
         self.assertEqual(result.status, "summarized")
-        self.assertEqual(result.summary, "Barundev applied. He waits.")
-        self.assertEqual(result.milestones, [])
-        self.assertIn("Barundev Sharma's", prompt)
+        self.assertEqual(
+            result.plain_steps,
+            {
+                "Created the candidate record for BARUNDEV SHARMA.": (
+                    "Added Barundev Sharma as a new candidate."
+                ),
+                'Set the city to "Chandigarh".': "Added Barundev's city, Chandigarh.",
+            },
+        )
+        self.assertEqual(result.summary, "")
+        self.assertEqual(len(prompts), 1)
+        self.assertIn("Barundev Sharma's history", prompts[0])
+        self.assertIn("Call the candidate Barundev, never he or she.", prompts[0])
+        self.assertIn('2. Set the city to "Chandigarh".', prompts[0])
+
+    def test_the_reply_must_have_every_line(self):
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        with patch.object(ai_client, "chat", return_value="{}") as chat:
+            ai_history_summary.reword_candidate_history(self.candidate)
+        schema = chat.call_args.kwargs["json_schema"]
+        self.assertEqual(schema["required"], ["1", "2"])
+
+    def test_a_wording_that_drops_a_stage_is_not_used(self):
+        applied, screening = (
+            Stage.objects.get_or_create(
+                stage=name,
+                recruitment_id=self.recruitment,
+                defaults={"stage_type": "test"},
+            )[0]
+            for name in ("Applied", "Screening")
+        )
+        self.candidate.stage_id = applied
+        self.candidate.save()
+        self.candidate.stage_id = screening
+        self.candidate.save()
+        result, _prompts = self.run_reword(
+            lambda sentence: (
+                "Moved Barundev to the next round."
+                if "Screening" in sentence
+                else f"Plain: {sentence}"
+            )
+        )
+        self.assertEqual(result.status, "summarized")
+        # Stored as its own wording: the row keeps it, and it isn't sent again.
+        dropped = 'Moved the candidate from "Applied" to "Screening".'
+        self.assertEqual(result.plain_steps[dropped], dropped)
+        self.assertEqual(
+            result.plain_steps['Moved the candidate to "Applied".'],
+            'Plain: Moved the candidate to "Applied".',
+        )
+        rows = history_rows(self.candidate)
+        self.assertEqual(ai_history_summary.new_steps(rows, result.plain_steps), {})
+        apply_wording(rows, result.plain_steps)
+        row = [r for r in rows if r.sentence == dropped][0]
+        self.assertEqual((row.plain, row.text), ("", dropped))
+
+    def test_a_line_the_ai_left_out_keeps_its_sentence(self):
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        result, _prompts = self.run_reword({"1": "Added Barundev as a new candidate."})
+        self.assertEqual(result.status, "summarized")
+        self.assertEqual(
+            result.plain_steps['Set the city to "Chandigarh".'],
+            'Set the city to "Chandigarh".',
+        )
+
+    def test_amounts_and_dates_may_be_written_the_everyday_way(self):
+        self.candidate.current_salary = 25000
+        self.candidate.joining_date = datetime.date(2026, 12, 20)
+        self.candidate.save()
+        result, _prompts = self.run_reword(
+            lambda sentence: {
+                'Set the current salary (per month) to "25000.00".': (
+                    "Set Barundev's monthly salary to 25,000."
+                ),
+                'Set the joining date to "2026-12-20".': (
+                    "Set Barundev's joining date to 20 December 2026."
+                ),
+            }.get(sentence, f"Plain: {sentence}")
+        )
+        self.assertEqual(
+            result.plain_steps['Set the current salary (per month) to "25000.00".'],
+            "Set Barundev's monthly salary to 25,000.",
+        )
+        self.assertEqual(
+            result.plain_steps['Set the joining date to "2026-12-20".'],
+            "Set Barundev's joining date to 20 December 2026.",
+        )
+
+    def test_a_sentence_that_repeats_is_sent_once(self):
+        for hired in (True, False, True):
+            self.candidate.hired = hired
+            self.candidate.save()
+        result, prompts = self.run_reword()
+        self.assertEqual(prompts[0].count("Marked the candidate as hired."), 1)
+        self.assertEqual(
+            result.plain_steps["Marked the candidate as hired."],
+            "Plain: Marked the candidate as hired.",
+        )
+
+    def test_a_long_history_goes_in_batches(self):
+        self.candidate.city = "Chandigarh"
+        self.candidate.mobile = "9027117336"
+        self.candidate.save()
+        with patch.object(ai_history_summary, "BATCH_SIZE", 2):
+            self.assertEqual(ai_history_summary.ai_calls_needed(self.candidate), 2)
+            result, prompts = self.run_reword()
+        self.assertEqual(len(prompts), 2)
+        self.assertEqual(len(result.plain_steps), 3)
+        self.assertIn("1. Created the candidate record", prompts[0])
+        self.assertNotIn(
+            "Created the candidate record", prompts[1].split("Lines:\n", 1)[1]
+        )
 
     def test_bookkeeping_changes_are_left_out_of_the_prompt(self):
         self.candidate.stage_type_at_rejection = "cancelled"
         self.candidate.canceled = True
         self.candidate.save()
-        _result, prompt = self.run_overview({"overview": "Cancelled."})
-        self.assertIn("cancelled the candidate", prompt)
-        self.assertNotIn("stage type at rejection", prompt)
-        self.assertIn("Current state:", prompt)
+        _result, prompts = self.run_reword()
+        self.assertIn("Cancelled the candidate.", prompts[0])
+        self.assertNotIn("stage type at rejection", prompts[0].lower())
 
-    def test_missing_overview_is_an_error(self):
-        result, _prompt = self.run_overview({"steps": ["a"]})
+    def test_a_reply_without_the_lines_is_an_error(self):
+        result, _prompts = self.run_reword({"steps": ["a"]})
         self.assertEqual(result.status, "error")
+        self.assertEqual(result.plain_steps, {})
 
     def test_ai_failure_is_an_error(self):
-        result, _prompt = self.run_overview(ai_client.AIProviderError("offline"))
+        result, _prompts = self.run_reword(ai_client.AIProviderError("offline"))
         self.assertEqual(result.status, "error")
         self.assertIn("offline", result.error_message)
 
@@ -641,7 +946,7 @@ class OverviewTests(AIScoringTestCase):
         )
         error = ai_client.AIProviderError(str(cause))
         error.__cause__ = cause
-        result, _prompt = self.run_overview(error)
+        result, _prompts = self.run_reword(error)
         self.assertEqual(
             result.error_message,
             "The AI service could not be reached. Please try again in a few minutes.",
@@ -663,12 +968,127 @@ class OverviewTests(AIScoringTestCase):
         self.candidate.stage_id = final
         self.candidate.save()
         old.delete()
-        _result, prompt = self.run_overview({"overview": "Moved."})
-        self.assertIn("from a deleted stage to Final round", prompt)
-        self.assertNotIn("(deleted)", prompt)
+        result, prompts = self.run_reword(
+            lambda sentence: (
+                "Moved Barundev from a stage that was later removed to the Final "
+                "round stage."
+                if "deleted" in sentence
+                else f"Plain: {sentence}"
+            )
+        )
+        self.assertIn('from a deleted stage to "Final round"', prompts[0])
+        self.assertNotIn("(deleted)", prompts[0])
+        self.assertIn(
+            'Moved the candidate from a deleted stage to "Final round".',
+            result.plain_steps,
+        )
 
     def test_no_history(self):
         self.candidate.history_set.all().delete()
-        result, prompt = self.run_overview({"overview": "x"})
+        result, prompts = self.run_reword()
         self.assertEqual(result.status, "no_history")
-        self.assertEqual(prompt, "")
+        self.assertEqual(prompts, [])
+
+    def reworded(self, wording):
+        good = CandidateHistorySummary.objects.create(
+            candidate=self.candidate, status="summarized", plain_steps=wording
+        )
+        CandidateHistorySummary.objects.filter(pk=good.pk).update(
+            created_at=timezone.now() - datetime.timedelta(hours=1)
+        )
+        return good
+
+    def run_new_steps(self, reply=lambda sentence: f"Plain: {sentence}"):
+        prompts = []
+
+        def fake_chat(prompt, **kwargs):
+            prompts.append(prompt)
+            if isinstance(reply, Exception):
+                raise reply
+            lines = prompt.split("Lines:\n", 1)[1].splitlines()
+            return json.dumps(
+                {
+                    number: reply(sentence)
+                    for number, sentence in (line.split(". ", 1) for line in lines)
+                }
+            )
+
+        with patch.object(ai_client, "chat", side_effect=fake_chat):
+            result = ai_history_summary.reword_new_steps(self.candidate)
+        return result, prompts
+
+    def test_only_rows_added_since_go_to_the_ai(self):
+        created = "Created the candidate record for BARUNDEV SHARMA."
+        self.reworded({created: "Added Barundev Sharma as a new candidate."})
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        result, prompts = self.run_new_steps()
+        self.assertEqual(len(prompts), 1)
+        self.assertEqual(
+            prompts[0].split("Lines:\n", 1)[1], '1. Set the city to "Chandigarh".'
+        )
+        self.assertEqual(result.status, "summarized")
+        self.assertEqual(
+            result.plain_steps,
+            {
+                created: "Added Barundev Sharma as a new candidate.",
+                'Set the city to "Chandigarh".': (
+                    'Plain: Set the city to "Chandigarh".'
+                ),
+            },
+        )
+        self.assertEqual(
+            ai_history_summary.current_wording(self.candidate.id), result.plain_steps
+        )
+
+    def test_wording_of_sentences_no_longer_in_the_history_is_let_go(self):
+        self.reworded(
+            {
+                "Created the candidate record for BARUNDEV SHARMA.": "Added him.",
+                "Set the city to nowhere.": "Gone.",
+            }
+        )
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        result, _prompts = self.run_new_steps()
+        self.assertNotIn("Set the city to nowhere.", result.plain_steps)
+
+    def test_nothing_new_makes_no_call(self):
+        self.reworded({"Created the candidate record for BARUNDEV SHARMA.": "Added."})
+        result, prompts = self.run_new_steps()
+        self.assertIsNone(result)
+        self.assertEqual(prompts, [])
+
+    def test_never_reworded_makes_no_call(self):
+        # Analyze does the first rewording of all the rows.
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        result, prompts = self.run_new_steps()
+        self.assertIsNone(result)
+        self.assertEqual(prompts, [])
+
+    def test_a_failed_rewording_of_new_rows_is_recorded(self):
+        self.reworded({"Created the candidate record for BARUNDEV SHARMA.": "Added."})
+        self.candidate.city = "Chandigarh"
+        self.candidate.save()
+        result, _prompts = self.run_new_steps(ai_client.AIProviderError("offline"))
+        self.assertEqual(result.status, "error")
+        self.assertEqual(
+            ai_history_summary.current_wording(self.candidate.id),
+            {"Created the candidate record for BARUNDEV SHARMA.": "Added."},
+        )
+
+    def test_the_latest_wording_that_worked_is_used(self):
+        self.assertEqual(ai_history_summary.current_wording(self.candidate.id), {})
+        good = CandidateHistorySummary.objects.create(
+            candidate=self.candidate, status="summarized", plain_steps={"a": "b"}
+        )
+        CandidateHistorySummary.objects.filter(pk=good.pk).update(
+            created_at=timezone.now() - datetime.timedelta(hours=1)
+        )
+        CandidateHistorySummary.objects.create(
+            candidate=self.candidate, status="error", error_message="offline"
+        )
+        self.assertEqual(
+            ai_history_summary.current_wording(self.candidate.id), {"a": "b"}
+        )

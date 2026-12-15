@@ -1,63 +1,43 @@
 {% load i18n %}
 {% comment %}
-  AI overview on the candidate History tab: a short summary of the
-  candidate's journey, written by recruitment/ai_history_summary.py when
-  Analyze / Re-analyze is pressed. Styles live in candidate/history.html.
+  Status of the AI's plain-language wording of the History tab's rows
+  (recruitment/ai_history_summary.py), written when Analyze / Re-analyze is
+  pressed, and for rows added since when the tab is opened. Shows a line
+  only while the AI is working or after it failed; the wording itself is
+  on the rows. Styles live in candidate/history.html.
 
   The panel refreshes itself only while the AI is working. Its hx-get must
   not be there otherwise: htmx's default trigger for a div is a click, so
-  any click inside would reload it.
+  any click inside would reload it. Once the run it polled for has ended,
+  the response brings each row's new wording out of band (rows).
 
-  If the latest run failed, the last overview that worked (last_good) stays
-  up with a note about the failure. Times use the same date and time format
-  spans as the History rows, which the app rewrites into each user's format.
+  If the latest run failed, the rows keep the wording of the last run that
+  worked (has_wording), or the system's own wording.
 {% endcomment %}
 <div
   id="historyAiSummaryStatus"
   {% if running %}
-    hx-get="{% url 'candidate-history-summary-status' candidate_id %}"
+    hx-get="{% url 'candidate-history-summary-status' candidate_id %}?rows=1"
     hx-trigger="every 5s"
     hx-swap="outerHTML"
   {% endif %}
 >
   {% if running %}
-    <div class="ah-overview ah-overview--muted">
+    <div class="ah-note ah-note--muted">
       <ion-icon name="sync-outline" class="ah-spin"></ion-icon>
-      <span>{% trans "Writing an AI overview of this history..." %}</span>
+      <span>{% trans "Rewording the steps in simple, everyday words..." %}</span>
     </div>
-  {% elif latest.status == "summarized" and latest.summary %}
-    <div class="ah-overview">
-      <span class="ah-overview__label"><ion-icon name="sparkles-outline"></ion-icon>{% trans "AI overview" %}</span>
-      <p class="ah-overview__text">{{ latest.summary }}</p>
-      <span class="ah-overview__when">{% trans "Analyzed" %} <span class="dateformat_changer">{{ latest.created_at|date }}</span>, <span class="timeformat_changer">{{ latest.created_at|time }}</span></span>
-    </div>
-  {% elif latest.status == "error" and last_good %}
-    <div class="ah-overview">
-      <span class="ah-overview__label"><ion-icon name="sparkles-outline"></ion-icon>{% trans "AI overview" %}</span>
-      <p class="ah-overview__text">{{ last_good.summary }}</p>
-      <span class="ah-overview__when">{% trans "Analyzed" %} <span class="dateformat_changer">{{ last_good.created_at|date }}</span>, <span class="timeformat_changer">{{ last_good.created_at|time }}</span></span>
-      <span class="ah-overview__failed">
-        <ion-icon name="warning-outline"></ion-icon>
-        <span>{% trans "The last Re-analyze failed, so this is the earlier overview." %}{% if latest.error_message %} {{ latest.error_message }}{% endif %}</span>
-      </span>
-    </div>
-  {% elif latest.status == "summarized" %}
-    <div class="ah-overview ah-overview--muted">
-      <ion-icon name="sparkles-outline"></ion-icon>
-      <span>{% trans "Press Re-analyze for a short AI overview of this history." %}</span>
-    </div>
-  {% elif latest.status == "no_history" %}
-    <div class="ah-overview ah-overview--muted">
-      <ion-icon name="information-circle-outline"></ion-icon>
-      <span>{% trans "Not enough history for an AI overview yet." %}</span>
-    </div>
-  {% elif latest %}
-    <div class="ah-overview ah-overview--error">
+  {% elif latest.status == "error" %}
+    <div class="ah-note ah-note--error">
       <ion-icon name="warning-outline"></ion-icon>
-      <span>{% trans "The AI overview failed" %}{% if latest.error_message %}: {{ latest.error_message }}{% endif %}</span>
+      <span>{% if has_wording %}{% trans "The last rewording by AI failed, so the steps keep their earlier wording." %}{% else %}{% trans "The steps could not be reworded in plain words." %}{% endif %}{% if latest.error_message %} {{ latest.error_message }}{% endif %}</span>
     </div>
   {% endif %}
 </div>
+
+{% for row in rows %}
+  {% include "candidate/history_row_text.html" with oob=True %}
+{% endfor %}
 
 {% include "candidate/history_analyze_button.html" with oob=True %}
 

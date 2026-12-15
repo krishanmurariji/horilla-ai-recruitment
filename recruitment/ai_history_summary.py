@@ -1,156 +1,50 @@
 """
 recruitment/ai_history_summary.py
 
-AI overview of a candidate's tracked history (stage moves, field edits, who
-made them, and when): two or three sentences on where the candidate stands
-and the key moments, shown above the History tab's rows. The rows
-themselves are built without AI (recruitment/history_feed.py), so this
-only has to tell the story in brief. Uses the configured AI provider
-(recruitment/ai_client.py).
+Plain-language wording of the candidate History tab's rows. Each row's
+sentence is built without AI from the audit history
+(recruitment/history_feed.py), e.g. 'Moved the candidate from "Applied" to
+"Screening".'. Analyze / Re-analyze asks the configured AI provider
+(recruitment/ai_client.py) to say each one in simple, everyday words, e.g.
+"Moved Jane from the Applied stage to the Screening stage.", and the rows
+show that wording instead.
+
+The wording is stored per sentence, so rows that read the same share it.
+Once a history has been reworded, rows added since are reworded on their
+own when the tab is opened (reword_new_steps: only those lines go to the
+AI), and show their own sentence until then. A wording that drops or
+changes a stage, job or other value the sentence names is not used: that
+row keeps its own sentence, and is stored as its own wording so it is not
+sent again.
 """
 
 import json
 import logging
+import math
 import re
 
-from horilla_audit.methods import get_diff
 from recruitment import ai_client
-from recruitment.history_feed import HIDDEN_FIELDS, resolve_linked
+from recruitment.history_feed import history_rows
 from recruitment.models import Candidate, CandidateHistorySummary
 
 logger = logging.getLogger(__name__)
 
-# Caps prompt size for candidates with unusually long change histories.
-MAX_EVENTS = 60
+# The newest distinct sentences reworded in one run, and how many go to
+# the AI in one request: a long history takes a few requests, not one huge
+# one that a small model answers badly.
+MAX_STEPS = 200
+BATCH_SIZE = 40
+
+MAX_LENGTH = 300
+
+# Numbers, amounts and dates the AI may write its own way (35,000 for
+# "35000.00", 20 December 2026 for "2026-12-20"); long text it may shorten.
+_REFORMATTABLE = re.compile(r"^[\d\s.,:/+-]+$")
+MAX_KEPT_LENGTH = 60
 
 
 class SummaryError(Exception):
-    """Raised when the history could not be analyzed."""
-
-
-def _who(entry: dict) -> str:
-    updated_by = entry.get("updated_by")
-    get_full_name = getattr(updated_by, "get_full_name", None)
-    if callable(get_full_name):
-        name = get_full_name()
-        if name:
-            return name
-    name = str(updated_by)
-    return "Ariel Bot" if name in ("None", "") else name
-
-
-def _plain_value(value):
-    """
-    Strips the technical dressing a layperson does not need: the
-    "- (Job Opening)" suffix on stage names and Python-style booleans.
-    """
-    if value is None:
-        return ""
-    text = str(value).strip()
-    if text in ("True", "False"):
-        return "Yes" if text == "True" else "No"
-    if text in ("None", ""):
-        return ""
-    return re.sub(r"\s*-\s*\(.*\)\s*$", "", text).strip()
-
-
-def _plain_change(record: dict) -> str:
-    """
-    One short, everyday-English sentence for a change, e.g. "Admin User
-    marked the candidate as hired." Used both as the model's input (so it
-    only has to polish, not decode field names) and as the fallback.
-    """
-    who = record["who"]
-    field = record["field"]
-    key = field.lower()
-    old = _plain_value(record["old"])
-    new = _plain_value(record["new"])
-    if key == "stage":
-        if old and new:
-            return f"{who} moved the candidate from {old} to {new}."
-        return f"{who} moved the candidate to {new}."
-    if new in ("Yes", "No") and old in ("Yes", "No", ""):
-        flags = {
-            "hired": ("marked the candidate as hired", "took off the hired mark"),
-            "canceled": ("cancelled the candidate", "reopened the cancelled candidate"),
-            "start onboard": ("started onboarding", "stopped onboarding"),
-            "joining date confirmed": (
-                "confirmed the joining date",
-                "un-confirmed the joining date",
-            ),
-        }
-        yes, no = flags.get(
-            key, (f"turned on {key}", f"turned off {key}")
-        )
-        return f"{who} {yes if new == 'Yes' else no}."
-    if key in ("profile", "resume"):
-        what = "profile picture" if key == "profile" else "resume"
-        return f"{who} updated the candidate's {what}."
-    if not new:
-        return f"{who} cleared the {key}."
-    if not old:
-        return f"{who} set the {key} to {new}."
-    return f"{who} changed the {key} from {old} to {new}."
-
-
-def _event_records(candidate: Candidate) -> list[dict]:
-    """
-    Structured, chronological (oldest-first) list of every tracked event
-    for this candidate - each a dict describing when it happened, who
-    did it, and what changed.
-    """
-    tracking = get_diff(candidate)
-    records = []
-    # `tracking` is newest-first; reverse for a chronological narrative.
-    for entry in reversed(tracking):
-        newer, older = entry["pair"]
-        when = newer.history_date.strftime("%d %b %Y").lstrip("0")
-        who = _who(entry)
-        if entry["type"] != "Changes":
-            records.append(
-                {"when": when, "who": who, "kind": "created", "text": entry["type"]}
-            )
-            continue
-        for change in entry.get("changes", []):
-            # Same bookkeeping fields the History tab's rows leave out.
-            if change.get("field_name") in HIDDEN_FIELDS:
-                continue
-            if change.get("is_fk"):
-                # The History rows' wording, "a deleted stage" included.
-                old = resolve_linked(older, change["field_name"])
-                new = resolve_linked(newer, change["field_name"])
-            else:
-                old, new = change.get("old"), change.get("new")
-            records.append(
-                {
-                    "when": when,
-                    "who": who,
-                    "kind": "change",
-                    "field": change["field"],
-                    "old": old,
-                    "new": new,
-                }
-            )
-    return records[-MAX_EVENTS:]
-
-
-def _prompt_line(record: dict) -> str:
-    if record["kind"] == "created":
-        return f"{record['when']} - {record['who']} created the candidate record."
-    return f"{record['when']} - {_plain_change(record)}"
-
-
-def _current_state(candidate: Candidate) -> str:
-    """Where the candidate stands now, in plain words, for the prompt."""
-    parts = []
-    stage = _plain_value(candidate.stage_id)
-    if stage:
-        parts.append(f"stage {stage}")
-    if candidate.hired:
-        parts.append("hired")
-    if candidate.canceled:
-        parts.append("cancelled")
-    return ", ".join(parts) or "unknown"
+    """Raised when the history could not be reworded."""
 
 
 def _display_name(candidate: Candidate) -> str:
@@ -160,81 +54,242 @@ def _display_name(candidate: Candidate) -> str:
     return name.title() if name.isupper() else name
 
 
-def _call_llm(records: list[dict], candidate: Candidate) -> str:
-    numbered = "\n".join(
-        f"{i + 1}. {_prompt_line(record)}" for i, record in enumerate(records)
-    )
-    prompt = (
-        "You are an HR assistant. Below is a numbered, chronological list "
-        f"of every recorded change to {_display_name(candidate)}'s "
-        "candidate record "
-        "(stage moves, field edits, who made them, and when).\n\n"
-        "Write a short overview of this candidate's journey for a "
-        "recruiter who has not seen the record: 2 or 3 sentences, at most "
-        "70 words in total. Say where the candidate stands now and the key "
-        "moments, such as when the record was created and important stage "
-        "moves. Always mention it if the candidate was hired, cancelled or "
-        "rejected, and if that was later undone. Mention dates and people "
-        "only where they matter. If there are only a few events, one "
-        "sentence is enough. Keep the candidate's name, people's names and "
-        "stage names exactly as given. If the current stage differs from "
-        "where the last event left the candidate, just say where they are "
-        "now, without guessing when or how they got there. Use everyday "
-        "words: no field names, no quotation marks, and never the words "
-        "True or False.\n\n"
-        "CRITICAL - grounding rule: use ONLY the current state and the "
-        "events listed below. Every fact must come from one of them: do "
-        "not invent events, stages, dates, people or reasons.\n\n"
-        "Respond with ONLY a JSON object with one key: overview (a "
-        "string).\n\n"
-        f"Current state: {_current_state(candidate)}.\n"
-        f"Events:\n{numbered}"
-    )
-    try:
-        content = ai_client.chat(prompt, json_mode=True, temperature=0)
-        data = json.loads(content)
-    except (ai_client.AIProviderError, ValueError) as exc:
-        raise SummaryError(str(exc)) from exc
-
-    overview = data.get("overview") if isinstance(data, dict) else None
-    if not isinstance(overview, str) or not overview.strip():
-        raise SummaryError(f"LLM response missing required fields: {data}")
-    return " ".join(overview.split())
-
-
-def summarize_candidate_history(candidate: Candidate) -> CandidateHistorySummary:
+def _all_steps(rows) -> dict:
     """
-    Writes a short AI overview of one candidate's tracked history. Always
-    creates a CandidateHistorySummary row (one per attempt, history kept),
-    mirroring CandidateAIScore's audit-trail shape.
+    The distinct sentences of these History rows, oldest first, each with
+    the values its wording must keep.
     """
-    company_id = getattr(candidate.recruitment_id, "company_id", None)
+    steps = {}
+    for row in rows:
+        steps.setdefault(row.sentence, row.kept)
+    return steps
 
-    records = _event_records(candidate)
-    if not records:
-        return CandidateHistorySummary.objects.create(
-            candidate=candidate,
-            status="no_history",
-            company_id=company_id,
-        )
 
-    try:
-        overview = _call_llm(records, candidate)
-    except SummaryError as exc:
-        logger.warning(
-            "AI history analysis failed for candidate %s: %s", candidate.pk, exc
-        )
-        return CandidateHistorySummary.objects.create(
-            candidate=candidate,
-            status="error",
-            error_message=ai_client.plain_error(exc),
-            company_id=company_id,
-        )
+def _newest(steps: dict) -> dict:
+    return dict(list(steps.items())[-MAX_STEPS:])
 
+
+def _steps(candidate: Candidate) -> dict:
+    """The steps a Re-analyze rewords: the newest MAX_STEPS."""
+    return _newest(_all_steps(history_rows(candidate)))
+
+
+def new_steps(rows, wording: dict) -> dict:
+    """
+    The steps of these rows that the wording does not cover yet, such as
+    changes made since the history was last reworded: none if it never was.
+    """
+    if not wording:
+        return {}
+    return {
+        sentence: kept
+        for sentence, kept in _newest(_all_steps(rows)).items()
+        if sentence not in wording
+    }
+
+
+def ai_calls_for(count: int) -> int:
+    """How many AI requests rewording this many steps takes."""
+    return max(1, math.ceil(count / BATCH_SIZE))
+
+
+def ai_calls_needed(candidate: Candidate) -> int:
+    """How many AI requests rewording this candidate's history takes."""
+    return ai_calls_for(len(_steps(candidate)))
+
+
+def _keeps_values(plain: str, kept) -> bool:
+    """True if the wording still names every value the sentence quotes."""
+    lowered = plain.lower()
+    for value in kept:
+        if (
+            len(value) > MAX_KEPT_LENGTH
+            or value.endswith("…")
+            or _REFORMATTABLE.match(value)
+        ):
+            continue
+        if value.lower() not in lowered:
+            return False
+    return True
+
+
+def _prompt(sentences: list[str], candidate: Candidate) -> str:
+    name = _display_name(candidate)
+    first = name.split()[0] if name else ""
+    them = first or "the candidate"
+    their = f"{first}'s" if first else "the candidate's"
+    numbered = "\n".join(f"{i}. {s}" for i, s in enumerate(sentences, 1))
+    return (
+        "You help people who are not recruitment experts read a candidate's "
+        "activity history. Each numbered line below is one step from "
+        f"{name or 'a candidate'}'s history, as the system words it. Rewrite "
+        "each line as one short sentence in simple, everyday English that "
+        "anyone can understand at a glance.\n\n"
+        "Rules:\n"
+        "- Keep the exact meaning. Keep every name, stage, job, email, phone "
+        "number and link exactly as written, and every amount, number and "
+        "date with the same value. Add nothing: no reasons, guesses or "
+        "advice.\n"
+        "- Start with what was done, in the past tense, as the line does. Do "
+        "not say who did it or when: that is shown next to each line.\n"
+        f"- Call the candidate {them}, never he or she.\n"
+        "- Say system terms in plain words, write dates like 20 December "
+        "2026 and amounts like 35,000, and never use the words True, False, "
+        "None or field.\n"
+        "- At most 25 words per line.\n\n"
+        "Examples:\n"
+        f"Created the candidate record for {name or 'Jane Doe'}. -> "
+        f"Added {name or 'Jane Doe'} as a new candidate.\n"
+        'Moved the candidate from "Applied" to "Screening". -> '
+        f"Moved {them} from the Applied stage to the Screening stage.\n"
+        'Increased the current salary (per month) from "25000.00" to '
+        f'"35000.00". -> Raised {their} current monthly salary from 25,000 '
+        "to 35,000.\n"
+        'Set the joining date to "2026-12-20". -> '
+        f"Set {their} joining date to 20 December 2026.\n\n"
+        "Respond with ONLY a JSON object that maps each line's number, as a "
+        "string, to its rewritten sentence.\n\n"
+        f"Lines:\n{numbered}"
+    )
+
+
+def _schema(count: int) -> dict:
+    keys = [str(i) for i in range(1, count + 1)]
+    return {
+        "type": "object",
+        "properties": {key: {"type": "string"} for key in keys},
+        "required": keys,
+    }
+
+
+def _clean(text) -> str:
+    if not isinstance(text, str):
+        return ""
+    text = " ".join(text.split()).strip().strip('"').strip()
+    if len(text) > MAX_LENGTH:
+        text = text[: MAX_LENGTH - 1].rstrip() + "…"
+    return text
+
+
+def _reword(steps: dict, candidate: Candidate) -> dict:
+    """
+    Sentence -> plain wording for every sentence. One the AI left out, or
+    reworded with a value dropped or changed, maps to itself: the row keeps
+    its own sentence, and the sentence is not sent again.
+    """
+    sentences = list(steps)
+    wording = {}
+    answered = 0
+    for start in range(0, len(sentences), BATCH_SIZE):
+        batch = sentences[start : start + BATCH_SIZE]
+        try:
+            content = ai_client.chat(
+                _prompt(batch, candidate),
+                json_schema=_schema(len(batch)),
+                temperature=0,
+            )
+            data = json.loads(content)
+        except (ai_client.AIProviderError, ValueError) as exc:
+            raise SummaryError(str(exc)) from exc
+        if not isinstance(data, dict):
+            raise SummaryError(f"LLM response is not a JSON object: {data}")
+        for number, sentence in enumerate(batch, 1):
+            plain = _clean(data.get(str(number)))
+            answered += bool(plain)
+            if plain and not _keeps_values(plain, steps[sentence]):
+                logger.info(
+                    "AI wording of a History row for candidate %s dropped a "
+                    "value; keeping the system's wording: %r -> %r",
+                    candidate.pk,
+                    sentence,
+                    plain,
+                )
+                plain = ""
+            wording[sentence] = plain or sentence
+    if not answered:
+        raise SummaryError("LLM response has none of the reworded steps.")
+    return wording
+
+
+def _save(candidate: Candidate, **fields) -> CandidateHistorySummary:
     return CandidateHistorySummary.objects.create(
         candidate=candidate,
-        status="summarized",
-        summary=overview,
-        model_used=ai_client.current_model_name(),
-        company_id=company_id,
+        company_id=getattr(candidate.recruitment_id, "company_id", None),
+        **fields,
     )
+
+
+def _failed(candidate: Candidate, exc: SummaryError) -> CandidateHistorySummary:
+    logger.warning("AI history wording failed for candidate %s: %s", candidate.pk, exc)
+    return _save(candidate, status="error", error_message=ai_client.plain_error(exc))
+
+
+def reword_candidate_history(candidate: Candidate) -> CandidateHistorySummary:
+    """
+    Has the AI say each of the candidate's History rows in plain words.
+    Always creates a CandidateHistorySummary row (one per attempt, history
+    kept), mirroring CandidateAIScore's audit-trail shape.
+    """
+    steps = _steps(candidate)
+    if not steps:
+        return _save(candidate, status="no_history")
+
+    try:
+        wording = _reword(steps, candidate)
+    except SummaryError as exc:
+        return _failed(candidate, exc)
+
+    return _save(
+        candidate,
+        status="summarized",
+        plain_steps=wording,
+        model_used=ai_client.current_model_name(),
+    )
+
+
+def reword_new_steps(candidate: Candidate) -> CandidateHistorySummary | None:
+    """
+    Rewords only the rows the latest wording does not cover, such as
+    changes made since, and saves them with that wording as a new
+    CandidateHistorySummary row. None if there are none, or the history has
+    never been reworded (Analyze does that).
+    """
+    wording = current_wording(candidate.pk)
+    rows = history_rows(candidate)
+    missing = new_steps(rows, wording)
+    if not missing:
+        return None
+
+    try:
+        added = _reword(missing, candidate)
+    except SummaryError as exc:
+        return _failed(candidate, exc)
+
+    # Wording for sentences no longer in the history is let go.
+    merged = {}
+    for sentence in _all_steps(rows):
+        plain = added.get(sentence) or wording.get(sentence)
+        if plain:
+            merged[sentence] = plain
+    return _save(
+        candidate,
+        status="summarized",
+        plain_steps=merged,
+        model_used=ai_client.current_model_name(),
+    )
+
+
+def current_wording(candidate_id) -> dict:
+    """
+    The plain wording from the latest Analyze / Re-analyze that worked, so a
+    failed one leaves the rows as they were. An older overview has none.
+    """
+    latest = (
+        CandidateHistorySummary.objects.filter(
+            candidate_id=candidate_id, status="summarized"
+        )
+        .only("plain_steps")
+        .first()
+    )
+    wording = latest.plain_steps if latest else {}
+    return wording if isinstance(wording, dict) else {}
