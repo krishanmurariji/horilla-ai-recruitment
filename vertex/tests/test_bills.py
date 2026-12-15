@@ -1,0 +1,513 @@
+"""
+vertex/tests/test_bills.py
+
+Bills & Invoices: the bills the company has to pay. Entering one by hand or from an uploaded document
+read by the configured AI (never contacted here: ai_client.chat is replaced), who sees and changes which
+bill, marking one paid with its date, mode and reference, the checks shown on the form, and the due-date
+alerts in the bell and by e-mail.
+"""
+
+import io
+import json
+from datetime import date, timedelta
+from decimal import Decimal
+from unittest.mock import patch
+
+from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
+from django.urls import reverse
+from django.utils import timezone
+from notifications.models import Notification
+
+from recruitment import ai_client
+from vertex import access, bills, jobs
+from vertex.models import Bill, BillReading, BillStatus
+from vertex.tests.test_expenses import ExpenseBase
+from vertex.tests.test_projects import HX
+
+DENIED = "You Dont Have Permission"
+PDF_TEXT = "TAX INVOICE  Sharma Office Supplies  GSTIN 27ABCDE1234F1Z5  Invoice No SOS/2026/118  " * 2
+MAIL = override_settings(
+    VERTEX_EMAIL_NOTIFICATIONS=True,
+    VERTEX_EMAIL_BACKGROUND=False,
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+)
+
+
+def pdf_bytes(text=PDF_TEXT):
+    import fitz
+
+    with fitz.open() as pdf:
+        page = pdf.new_page()
+        if text:
+            page.insert_text((40, 60), text[:90])
+            page.insert_text((40, 80), text[90:180])
+        return pdf.tobytes()
+
+
+def png_bytes():
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (40, 30), "white").save(out, format="PNG")
+    return out.getvalue()
+
+
+AI_ANSWER = {
+    "vendor_name": "Sharma Office Supplies",
+    "vendor_gstin": "27ABCDE1234F1Z5",
+    "bill_number": "SOS/2026/118",
+    "bill_date": "2026-11-20",
+    "due_date": "05/12/2026",
+    "subtotal": "10,000.00",
+    "tax_amount": "1800",
+    "total_amount": "Rs. 11,800.00",
+    "category": "office_supplies",
+    "description": "Printer paper and toner",
+}
+
+
+class BillBase(ExpenseBase):
+    """desk / desk2 enter bills (front desk), acct looks after all of them, hr and boss only read them."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        from vertex.tests.test_projects import grant
+
+        for desk in (cls.desk, cls.desk2):
+            grant(desk, "view_bill", "add_bill", "change_bill")
+        grant(cls.acct, "view_bill", "add_bill", "change_bill", "delete_bill", "view_allbills")
+        grant(cls.hr, "view_bill", "view_allbills")
+        grant(cls.boss, "view_bill", "view_allbills")
+
+    def bill(self, who=None, **extra):
+        values = {
+            "vendor_name": "Paper House", "bill_number": "PH-1", "total_amount": Decimal("1180.00"),
+            "status": BillStatus.UNPAID, "created_by": who or self.desk,
+        }
+        values.update(extra)
+        return Bill.objects.create(**values)
+
+    def assertDenied(self, response):
+        """A page answers someone without the right by sending them back; a pop-up says so in place."""
+        if response.status_code == 200:
+            self.assertContains(response, DENIED)
+        else:
+            self.assertEqual(response.status_code, 302)
+
+    def form_data(self, **extra):
+        data = {
+            "vendor_name": "Paper House", "vendor_gstin": "", "bill_number": "PH-9",
+            "bill_date": timezone.localdate().isoformat(),
+            "due_date": (timezone.localdate() + timedelta(days=15)).isoformat(),
+            "category": "office_supplies", "subtotal": "1000", "tax_amount": "180", "total_amount": "1180",
+            "description": "Paper",
+        }
+        data.update(extra)
+        return data
+
+
+class EnteringBillsTests(BillBase):
+    def test_a_bill_typed_in_by_hand_is_saved_as_unpaid_for_whoever_entered_it(self):
+        response = self.login(self.desk).post(reverse("vertex-bill-new"), self.form_data())
+        bill = Bill.objects.get()
+        self.assertRedirects(response, bill.get_absolute_url(), fetch_redirect_response=False)
+        self.assertEqual(bill.status, BillStatus.UNPAID)
+        self.assertEqual(bill.created_by, self.desk)
+        self.assertEqual(bill.total_amount, Decimal("1180"))
+        self.assertFalse(bill.document)
+
+    def test_the_form_checks_the_gstin_the_dates_and_the_required_fields(self):
+        client = self.login(self.desk)
+        page = client.post(reverse("vertex-bill-new"), self.form_data(vendor_gstin="12345"))
+        self.assertContains(page, "A GSTIN has 15 characters")
+        page = client.post(reverse("vertex-bill-new"), self.form_data(
+            bill_date=timezone.localdate().isoformat(),
+            due_date=(timezone.localdate() - timedelta(days=1)).isoformat(),
+        ))
+        self.assertContains(page, "The due date cannot be before the bill date.")
+        page = client.post(reverse("vertex-bill-new"), self.form_data(vendor_name="", total_amount=""))
+        self.assertEqual(page.status_code, 200)
+        self.assertFalse(Bill.objects.exists())
+        page = client.post(reverse("vertex-bill-new"), self.form_data(vendor_gstin="27abcde1234f1z5"))
+        self.assertEqual(Bill.objects.get().vendor_gstin, "27ABCDE1234F1Z5")
+
+    def test_a_bill_can_carry_its_document_from_the_form(self):
+        self.login(self.desk).post(
+            reverse("vertex-bill-new"),
+            {**self.form_data(), "document_file": SimpleUploadedFile("bill.pdf", pdf_bytes())},
+        )
+        bill = Bill.objects.get()
+        self.assertTrue(bill.document)
+        self.assertEqual(bill.document_name, "bill.pdf")
+        self.assertEqual(len(bill.document_sha256), 64)
+
+    def test_an_upload_becomes_a_draft_and_its_reading_starts_after_saving(self):
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            response = self.login(self.desk).post(
+                reverse("vertex-bill-upload"), {"document": SimpleUploadedFile("scan.pdf", pdf_bytes())}
+            )
+        bill = Bill.objects.get()
+        self.assertRedirects(response, bill.get_edit_url(), fetch_redirect_response=False)
+        self.assertEqual(bill.status, BillStatus.DRAFT)
+        self.assertEqual(bill.reading, BillReading.READING)
+        self.assertEqual(len(callbacks), 1)  # the background reading, started once the draft is stored
+        page = self.login(self.desk).get(bill.get_edit_url())
+        self.assertContains(page, "Reading the document")
+        self.assertContains(page, reverse("vertex-bill-reading", args=[bill.pk]))
+
+    def test_only_real_pdf_png_or_jpg_files_are_taken(self):
+        # programs and files that are not what their name says are already refused for every upload
+        # (horilla/upload_handler.py); these get past that check and are still not a bill
+        client = self.login(self.desk)
+        for name, content in (("bill.jpg", b"GIF89a" + b"\0" * 40), ("bill.pdf", b"hello!"), ("bill.png", b"")):
+            response = client.post(reverse("vertex-bill-upload"), {"document": SimpleUploadedFile(name, content)})
+            self.assertRedirects(response, reverse("vertex-bill-new"), fetch_redirect_response=False)
+        self.assertFalse(Bill.objects.exists())
+
+    def test_a_draft_is_finished_on_its_form_and_can_be_discarded_with_its_file(self):
+        bill = bills.upload_bill(SimpleUploadedFile("bill.pdf", pdf_bytes()), self.desk)
+        client = self.login(self.desk)
+        self.assertRedirects(client.get(bill.get_absolute_url()), bill.get_edit_url(), fetch_redirect_response=False)
+        storage, name = bill.document.storage, bill.document.name
+        self.assertTrue(storage.exists(name))
+        client.post(reverse("vertex-bill-discard", args=[bill.pk]))
+        self.assertFalse(Bill.objects.exists())
+        self.assertFalse(storage.exists(name))
+
+    def test_saving_a_draft_makes_it_a_bill_to_pay(self):
+        bill = bills.upload_bill(SimpleUploadedFile("bill.pdf", pdf_bytes()), self.desk)
+        Bill.objects.filter(pk=bill.pk).update(reading=BillReading.DONE, filled_fields=["vendor_name"])
+        self.login(self.desk).post(bill.get_edit_url(), self.form_data())
+        bill.refresh_from_db()
+        self.assertEqual(bill.status, BillStatus.UNPAID)
+        self.assertEqual(bill.filled_fields, [])
+        self.assertTrue(bill.document)  # the upload is kept when no new file is given
+
+
+@patch("recruitment.ai_client.chat")
+class ReadingTests(BillBase):
+    def upload(self, name="bill.pdf", content=None):
+        return bills.upload_bill(SimpleUploadedFile(name, content if content is not None else pdf_bytes()), self.desk)
+
+    def test_the_answer_fills_the_empty_fields_checked_one_by_one(self, chat):
+        chat.return_value = json.dumps(AI_ANSWER)
+        bill = bills.read_bill(self.upload().pk)
+        self.assertEqual(bill.reading, BillReading.DONE)
+        self.assertEqual(bill.vendor_name, "Sharma Office Supplies")
+        self.assertEqual(bill.vendor_gstin, "27ABCDE1234F1Z5")
+        self.assertEqual(bill.bill_number, "SOS/2026/118")
+        self.assertEqual(bill.bill_date, date(2026, 11, 20))
+        self.assertEqual(bill.due_date, date(2026, 12, 5))  # day first, as Indian bills write it
+        self.assertEqual(bill.subtotal, Decimal("10000.00"))
+        self.assertEqual(bill.tax_amount, Decimal("1800.00"))
+        self.assertEqual(bill.total_amount, Decimal("11800.00"))
+        self.assertEqual(bill.category, "office_supplies")
+        self.assertIn("vendor_name", bill.filled_fields)
+        self.assertEqual(bill.status, BillStatus.DRAFT)  # a person still checks and saves it
+        prompt = chat.call_args.args[0]
+        self.assertIn("SOS/2026/118", prompt)  # the PDF's own text is sent
+        self.assertIsNone(chat.call_args.kwargs["images"])
+        self.assertEqual(set(chat.call_args.kwargs["json_schema"]["required"]), set(bills.READ_FIELDS))
+
+    def test_what_a_person_already_typed_is_never_overwritten(self, chat):
+        chat.return_value = json.dumps(AI_ANSWER)
+        bill = self.upload()
+        Bill.objects.filter(pk=bill.pk).update(vendor_name="Sharma & Sons", total_amount=Decimal("100"))
+        bill = bills.read_bill(bill.pk)
+        self.assertEqual(bill.vendor_name, "Sharma & Sons")
+        self.assertEqual(bill.total_amount, Decimal("100"))
+        self.assertNotIn("vendor_name", bill.filled_fields)
+        self.assertIn("bill_number", bill.filled_fields)
+
+    def test_doubtful_values_are_left_out_rather_than_filled_in_wrong(self, chat):
+        chat.return_value = json.dumps({
+            **AI_ANSWER, "vendor_gstin": "not a gstin", "bill_date": "sometime", "due_date": "2026-01-01",
+            "subtotal": "-5", "tax_amount": "", "total_amount": "free", "category": "snacks",
+        })
+        bill = bills.read_bill(self.upload().pk)
+        self.assertEqual(bill.vendor_gstin, "")
+        self.assertIsNone(bill.bill_date)
+        self.assertEqual(bill.due_date, date(2026, 1, 1))
+        self.assertIsNone(bill.subtotal)
+        self.assertIsNone(bill.total_amount)
+        self.assertEqual(bill.category, Bill._meta.get_field("category").default)
+
+    def test_a_missing_total_is_worked_out_from_the_amount_and_the_tax(self, chat):
+        chat.return_value = json.dumps({**AI_ANSWER, "total_amount": ""})
+        self.assertEqual(bills.read_bill(self.upload().pk).total_amount, Decimal("11800.00"))
+
+    def test_a_photo_or_a_scan_is_sent_as_a_picture(self, chat):
+        chat.return_value = json.dumps(AI_ANSWER)
+        bills.read_bill(self.upload("photo.png", png_bytes()).pk)
+        self.assertEqual(len(chat.call_args.kwargs["images"]), 1)
+        bills.read_bill(self.upload("scan.pdf", pdf_bytes(text="")).pk)
+        images = chat.call_args.kwargs["images"]
+        self.assertEqual(len(images), 1)
+        self.assertEqual(images[0][:8], b"\x89PNG\r\n\x1a\n")  # the page, drawn
+
+    def test_a_failure_is_kept_in_plain_words_and_the_form_offers_to_read_again(self, chat):
+        import requests
+
+        try:
+            raise requests.ConnectionError("http://10.0.0.5:11434 refused")
+        except requests.ConnectionError as cause:
+            error = ai_client.AIProviderError("down")
+            error.__cause__ = cause
+        chat.side_effect = error
+        bill = bills.read_bill(self.upload().pk)
+        self.assertEqual(bill.reading, BillReading.FAILED)
+        self.assertNotIn("10.0.0.5", bill.reading_error)
+        self.assertIn("could not be reached", bill.reading_error)
+        page = self.login(self.desk).get(bill.get_edit_url())
+        self.assertContains(page, bill.reading_error)
+        self.assertContains(page, reverse("vertex-bill-read-again", args=[bill.pk]))
+
+    def test_a_model_that_cannot_read_pictures_is_named_as_the_reason(self, chat):
+        chat.side_effect = ai_client.AIProviderError("model does not support images")
+        bill = bills.read_bill(self.upload("photo.png", png_bytes()).pk)
+        self.assertIn("could not read this picture", bill.reading_error)
+
+    def test_an_answer_that_is_not_json_or_says_nothing_fails_the_reading(self, chat):
+        chat.return_value = "Sorry, I cannot help."
+        self.assertEqual(bills.read_bill(self.upload().pk).reading, BillReading.FAILED)
+        chat.return_value = json.dumps({name: "" for name in bills.READ_FIELDS})
+        self.assertIn("Nothing could be read", bills.read_bill(self.upload().pk).reading_error)
+
+    def test_the_page_stops_waiting_once_the_reading_is_over_or_stuck(self, chat):
+        bill = self.upload()
+        client = self.login(self.desk)
+        url = reverse("vertex-bill-reading", args=[bill.pk])
+        self.assertEqual(client.get(url, **HX).content, b"")
+        Bill.objects.filter(pk=bill.pk).update(reading_started_at=timezone.now() - timedelta(hours=2))
+        self.assertNotEqual(client.get(url, **HX).content, b"")  # reloads: the reading never finished
+        page = client.get(bill.get_edit_url())
+        self.assertContains(page, "The reading did not finish")
+
+    def test_read_again_starts_a_new_reading(self, chat):
+        bill = self.upload()
+        Bill.objects.filter(pk=bill.pk).update(reading=BillReading.FAILED, reading_error="x")
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            self.login(self.desk).post(reverse("vertex-bill-read-again", args=[bill.pk]))
+        bill.refresh_from_db()
+        self.assertEqual(bill.reading, BillReading.READING)
+        self.assertEqual(len(callbacks), 1)
+
+
+class WhoSeesWhatTests(BillBase):
+    def test_the_front_desk_sees_its_own_bills_and_finance_sees_all(self):
+        mine = self.bill(vendor_name="Desk vendor")
+        theirs = self.bill(self.desk2, vendor_name="Desk2 vendor")
+        ids = lambda who: set(access.visible_bills(who.employee_user_id).values_list("pk", flat=True))
+        self.assertEqual(ids(self.desk), {mine.pk})
+        for who in (self.acct, self.hr, self.boss):
+            self.assertEqual(ids(who), {mine.pk, theirs.pk}, who)
+        self.assertEqual(ids(self.nobody), set())
+        listing = self.login(self.desk).get(reverse("vertex-bill-list"), **HX).content.decode()
+        self.assertIn("Desk vendor", listing)
+        self.assertNotIn("Desk2 vendor", listing)
+        self.assertEqual(self.login(self.desk).get(theirs.get_absolute_url()).status_code, 404)
+
+    def test_hr_and_leadership_read_bills_but_change_nothing(self):
+        bill = self.bill()
+        client = self.login(self.hr)
+        page = client.get(bill.get_absolute_url())
+        self.assertEqual(page.status_code, 200)
+        self.assertFalse(page.context["can_pay"])
+        self.assertFalse(page.context["can_edit"])
+        self.assertContains(client.get(bill.get_pay_url(), **HX), DENIED)
+        self.assertDenied(client.get(bill.get_edit_url()))
+        self.assertDenied(client.get(reverse("vertex-bill-new")))
+
+    def test_people_without_bills_cannot_open_the_page(self):
+        self.assertDenied(self.login(self.nobody).get(reverse("vertex-bills")))
+        self.assertContains(self.login(self.nobody).get(reverse("vertex-bill-list"), **HX), DENIED)
+
+    def test_the_vendor_is_shown_as_text(self):
+        self.bill(vendor_name="<img src=x onerror=alert(1)>", bill_number="<b>7</b>")
+        listing = self.login(self.acct).get(reverse("vertex-bill-list"), **HX).content.decode()
+        self.assertNotIn("<img src=x", listing)
+        self.assertNotIn("<b>7</b>", listing)
+
+    def test_the_document_opens_only_for_those_who_see_the_bill(self):
+        from horilla.media_access import may_open
+
+        bill = self.bill()
+        bills.attach_document(bill, SimpleUploadedFile("bill.pdf", pdf_bytes()))
+        bill.save()
+        response = self.login(self.desk).get(bill.get_document_url())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+        self.assertIn("attachment", self.login(self.acct).get(bill.get_document_url() + "?download=1")["Content-Disposition"])
+        self.assertEqual(self.login(self.desk2).get(bill.get_document_url()).status_code, 404)
+        self.assertTrue(may_open(self.acct.employee_user_id, bill.document.name))
+        self.assertFalse(may_open(self.desk2.employee_user_id, bill.document.name))
+        self.assertFalse(may_open(self.nobody.employee_user_id, bill.document.name))
+
+    def test_the_summary_counts_what_is_due_overdue_unpaid_and_paid_this_month(self):
+        today = timezone.localdate()
+        self.bill(due_date=today + timedelta(days=3), total_amount=Decimal("100"))
+        self.bill(due_date=today - timedelta(days=2), total_amount=Decimal("200"))
+        self.bill(due_date=today + timedelta(days=30), total_amount=Decimal("400"))
+        self.bill(status=BillStatus.PAID, paid_on=today, payment_mode="upi", total_amount=Decimal("800"))
+        self.bill(status=BillStatus.CANCELLED, due_date=today - timedelta(days=9))
+        summary = self.login(self.acct).get(reverse("vertex-bills")).context["summary"]
+        self.assertEqual((summary["due_soon_count"], summary["due_soon_amount"]), (1, Decimal("100")))
+        self.assertEqual((summary["overdue_count"], summary["overdue_amount"]), (1, Decimal("200")))
+        self.assertEqual((summary["unpaid_count"], summary["unpaid_amount"]), (3, Decimal("700")))
+        self.assertEqual((summary["paid_month_count"], summary["paid_month_amount"]), (1, Decimal("800")))
+
+    def test_overdue_can_be_filtered_on(self):
+        today = timezone.localdate()
+        self.bill(vendor_name="Late vendor", due_date=today - timedelta(days=1))
+        self.bill(vendor_name="Early vendor", due_date=today + timedelta(days=5))
+        listing = self.login(self.acct).get(reverse("vertex-bill-list") + "?status=overdue", **HX).content.decode()
+        self.assertIn("Late vendor", listing)
+        self.assertNotIn("Early vendor", listing)
+
+
+class PayingTests(BillBase):
+    def test_marking_paid_keeps_the_date_mode_and_reference(self):
+        bill = self.bill()
+        today = timezone.localdate()
+        self.login(self.desk).post(bill.get_pay_url(), {
+            "paid_on": today.isoformat(), "payment_mode": "bank_transfer", "payment_reference": " UTR123 ",
+            "payment_note": "NEFT",
+        }, **HX)
+        bill.refresh_from_db()
+        self.assertEqual(bill.status, BillStatus.PAID)
+        self.assertEqual(bill.paid_on, today)
+        self.assertEqual(bill.payment_mode, "bank_transfer")
+        self.assertEqual(bill.payment_reference, "UTR123")
+        page = self.login(self.desk).get(bill.get_absolute_url())
+        self.assertContains(page, "UTR123")
+        self.assertFalse(page.context["can_pay"])
+        self.assertFalse(page.context["can_edit"])
+
+    def test_a_payment_cannot_be_dated_in_the_future_or_paid_twice(self):
+        bill = self.bill()
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        self.login(self.desk).post(bill.get_pay_url(), {"paid_on": tomorrow.isoformat(), "payment_mode": "upi"}, **HX)
+        bill.refresh_from_db()
+        self.assertEqual(bill.status, BillStatus.UNPAID)
+        bills.mark_paid(bill, timezone.localdate(), "upi")
+        with self.assertRaises(bills.BillError):
+            bills.mark_paid(bill, timezone.localdate(), "cash")
+        self.assertContains(self.login(self.desk).get(bill.get_pay_url(), **HX), DENIED)
+
+    def test_the_front_desk_cannot_pay_a_bill_it_cannot_see(self):
+        bill = self.bill(self.desk2)
+        self.assertContains(self.login(self.desk).get(bill.get_pay_url(), **HX), DENIED)
+        self.login(self.acct).post(bill.get_pay_url(), {
+            "paid_on": timezone.localdate().isoformat(), "payment_mode": "cheque",
+        }, **HX)
+        bill.refresh_from_db()
+        self.assertEqual(bill.status, BillStatus.PAID)
+
+    def test_a_cancelled_bill_stays_on_record(self):
+        bill = self.bill()
+        self.login(self.desk).post(reverse("vertex-bill-cancel", args=[bill.pk]))
+        bill.refresh_from_db()
+        self.assertEqual(bill.status, BillStatus.CANCELLED)
+        self.assertFalse(access.can_edit_bill(self.desk.employee_user_id, bill))
+
+
+class ChecksTests(BillBase):
+    def test_the_same_file_or_the_same_number_from_the_vendor_is_flagged(self):
+        data = pdf_bytes()  # each new PDF carries its own id and time, so the same file is the same bytes
+        first = bills.upload_bill(SimpleUploadedFile("a.pdf", data), self.desk)
+        second = bills.upload_bill(SimpleUploadedFile("b.pdf", data), self.desk)
+        self.assertIn(first, bills.duplicates_of(second))
+        one = self.bill(vendor_name="Paper House", bill_number="PH-77")
+        two = self.bill(vendor_name="paper house", bill_number="ph-77")
+        three = self.bill(vendor_name="Other", bill_number="PH-77")
+        self.assertIn(one, bills.duplicates_of(two))
+        self.assertNotIn(three, bills.duplicates_of(two))
+        page = self.login(self.desk).get(two.get_edit_url())
+        self.assertContains(page, "This bill may already be entered")
+
+    def test_amounts_that_do_not_add_up_are_flagged(self):
+        bill = self.bill(subtotal=Decimal("1000"), tax_amount=Decimal("180"), total_amount=Decimal("1500"))
+        self.assertTrue(any("does not add up" in note for note in bills.warnings_for(bill)))
+        bill.total_amount = Decimal("1180.40")
+        self.assertEqual(bills.warnings_for(bill), [])
+
+
+@MAIL
+class AlertTests(BillBase):
+    def setUp(self):
+        super().setUp()
+        mail.outbox.clear()
+
+    def test_which_alert_is_due_on_which_day(self):
+        due = date(2026, 12, 20)
+        key = lambda today: bills.alert_key(due, today, [7, 3, 1], 3)
+        self.assertEqual(key(date(2026, 12, 10)), "")
+        self.assertEqual(key(date(2026, 12, 13)), "before-7")
+        self.assertEqual(key(date(2026, 12, 16)), "before-7")
+        self.assertEqual(key(date(2026, 12, 17)), "before-3")
+        self.assertEqual(key(date(2026, 12, 19)), "before-1")
+        self.assertEqual(key(date(2026, 12, 20)), "due")
+        self.assertEqual(key(date(2026, 12, 21)), "overdue-0")
+        self.assertEqual(key(date(2026, 12, 23)), "overdue-0")
+        self.assertEqual(key(date(2026, 12, 24)), "overdue-1")
+
+    def test_the_daily_job_tells_whoever_entered_it_and_finance_once_per_alert(self):
+        today = timezone.localdate()
+        bill = self.bill(vendor_name="Power Co", due_date=today + timedelta(days=3))
+        self.assertEqual(jobs.run_now("bill_alerts", today), 1)
+        told = set(Notification.objects.values_list("recipient__username", flat=True))
+        self.assertEqual(told, {self.desk.employee_user_id.username, self.acct.employee_user_id.username})
+        note = Notification.objects.first()
+        self.assertIn("Power Co", note.verb)
+        self.assertEqual(note.data["redirect"], bill.get_absolute_url())
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ["acct@e.example", "desk@e.example"])
+        self.assertEqual(jobs.run_now("bill_alerts", today), 0)  # the same alert is not sent twice
+        self.assertEqual(jobs.run_now("bill_alerts", today + timedelta(days=2)), 1)  # the next window
+        self.assertEqual(jobs.run_now("bill_alerts", today + timedelta(days=3)), 1)  # due today
+        self.assertEqual(jobs.run_now("bill_alerts", today + timedelta(days=4)), 1)  # overdue
+        self.assertEqual(jobs.run_now("bill_alerts", today + timedelta(days=5)), 0)
+        self.assertEqual(jobs.run_now("bill_alerts", today + timedelta(days=7)), 1)  # every 3 days while overdue
+
+    def test_paid_cancelled_draft_and_far_off_bills_get_no_alert(self):
+        today = timezone.localdate()
+        soon = today + timedelta(days=1)
+        self.bill(status=BillStatus.PAID, paid_on=today, payment_mode="upi", due_date=soon)
+        self.bill(status=BillStatus.CANCELLED, due_date=soon)
+        self.bill(status=BillStatus.DRAFT, due_date=soon)
+        self.bill(due_date=today + timedelta(days=40))
+        self.bill(due_date=None)
+        self.assertEqual(bills.send_due_alerts(today), 0)
+        self.assertFalse(Notification.objects.exists())
+
+    def test_a_new_due_date_starts_the_alerts_afresh(self):
+        today = timezone.localdate()
+        bill = self.bill(due_date=today + timedelta(days=1))
+        bills.send_due_alerts(today)
+        bill.refresh_from_db()
+        self.assertEqual(bill.last_alert, "before-1")
+        self.login(self.desk).post(bill.get_edit_url(), self.form_data(
+            bill_date=today.isoformat(), due_date=(today + timedelta(days=1)).isoformat(), vendor_name="Same day",
+        ))
+        bill.refresh_from_db()
+        self.assertEqual(bill.last_alert, "before-1")  # unchanged date: no repeat
+        self.login(self.desk).post(bill.get_edit_url(), self.form_data(
+            bill_date=today.isoformat(), due_date=(today + timedelta(days=2)).isoformat(),
+        ))
+        bill.refresh_from_db()
+        self.assertEqual(bill.last_alert, "")
+
+    def test_finance_sets_when_alerts_go_out(self):
+        self.assertContains(self.login(self.desk).get(reverse("vertex-bill-alerts"), **HX), DENIED)
+        self.assertContains(self.login(self.hr).get(reverse("vertex-bill-alerts"), **HX), DENIED)
+        client = self.login(self.acct)
+        page = client.post(reverse("vertex-bill-alerts"), {"days_before": "10, 2,x", "overdue_every": "2"}, **HX)
+        self.assertContains(page, "Use whole numbers")
+        client.post(reverse("vertex-bill-alerts"), {"days_before": "10, 2", "overdue_every": "2"}, **HX)
+        self.assertEqual(bills.alert_settings(), ([10, 2], 2))
+        today = timezone.localdate()
+        self.bill(due_date=today + timedelta(days=9))
+        self.assertEqual(bills.send_due_alerts(today), 1)

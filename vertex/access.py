@@ -803,3 +803,95 @@ def expense_summary(user):
         total_amount=Sum("amount"),
         paid_amount=Sum("amount", filter=Q(status=ExpenseStatus.PAID)),
     )
+
+
+# ---------------------------------------------------------------------------
+# Bills & Invoices
+# ---------------------------------------------------------------------------
+
+
+def sees_all_bills(user):
+    return user.has_perm("vertex.view_allbills")
+
+
+def visible_bills(user):
+    """Every bill with the all-bills switch, otherwise the ones you entered."""
+    from vertex.models import Bill
+
+    if not user.has_perm("vertex.view_bill"):
+        return Bill.objects.none()
+    bills = Bill.objects.select_related("created_by")
+    if sees_all_bills(user):
+        return bills
+    me = employee_of(user)
+    return bills.filter(created_by=me) if me else bills.none()
+
+
+def _sees_bill(user, bill):
+    return visible_bills(user).filter(pk=bill.pk).exists()
+
+
+def can_add_bill(user):
+    return user.has_perm("vertex.add_bill") and (user.is_superuser or employee_of(user) is not None)
+
+
+def can_edit_bill(user, bill):
+    """Details can be corrected until the bill is paid or cancelled."""
+    from vertex.models import BillStatus
+
+    return (
+        bill.status in (BillStatus.DRAFT, BillStatus.UNPAID)
+        and user.has_perm("vertex.change_bill")
+        and _sees_bill(user, bill)
+    )
+
+
+def can_pay_bill(user, bill):
+    from vertex.models import BillStatus
+
+    return bill.status == BillStatus.UNPAID and user.has_perm("vertex.change_bill") and _sees_bill(user, bill)
+
+
+def can_cancel_bill(user, bill):
+    """An unpaid bill that will not be paid (sent by mistake, replaced) is cancelled: it stays on record, without alerts."""
+    from vertex.models import BillStatus
+
+    return bill.status == BillStatus.UNPAID and user.has_perm("vertex.change_bill") and _sees_bill(user, bill)
+
+
+def can_discard_bill(user, bill):
+    """A draft (an upload never saved) can be thrown away."""
+    from vertex.models import BillStatus
+
+    return bill.status == BillStatus.DRAFT and user.has_perm("vertex.change_bill") and _sees_bill(user, bill)
+
+
+def can_open_bill(user, bill):
+    """Rule for the bill's document, on its page and under /media/."""
+    return bool(bill.document) and _sees_bill(user, bill)
+
+
+def bill_summary(user):
+    """The strip above Bills & Invoices: what is due soon, overdue, still unpaid, and paid this month."""
+    from datetime import timedelta
+
+    from django.db.models import Count, Q, Sum
+    from django.utils import timezone
+
+    from vertex.models import BillStatus
+
+    today = timezone.localdate()
+    unpaid = Q(status=BillStatus.UNPAID)
+    due_soon = unpaid & Q(due_date__gte=today, due_date__lte=today + timedelta(days=7))
+    overdue = unpaid & Q(due_date__lt=today)
+    paid_this_month = Q(status=BillStatus.PAID, paid_on__gte=today.replace(day=1), paid_on__lte=today)
+    return visible_bills(user).aggregate(
+        due_soon_count=Count("pk", filter=due_soon),
+        due_soon_amount=Sum("total_amount", filter=due_soon),
+        overdue_count=Count("pk", filter=overdue),
+        overdue_amount=Sum("total_amount", filter=overdue),
+        unpaid_count=Count("pk", filter=unpaid),
+        unpaid_amount=Sum("total_amount", filter=unpaid),
+        paid_month_count=Count("pk", filter=paid_this_month),
+        paid_month_amount=Sum("total_amount", filter=paid_this_month),
+    )

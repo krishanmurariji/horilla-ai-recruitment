@@ -271,6 +271,7 @@ class TrainingView(TemplateView):
 @method_decorator(login_required, name="dispatch")
 @method_decorator(permission_required("vertex.view_trainingrecommendation"), name="dispatch")
 class TrainingNavView(HorillaNavView):
+    nav_title = _("Learning")
     filter_form_context_name = "form"
     filter_instance = TrainingFilter()
     search_swap_target = "#listContainer"
@@ -386,7 +387,7 @@ class TrainingFormView(VertexModal, HorillaFormView):
                 me, [training.employee],
                 str(_("New training assigned: %(name)s (%(n)s months)"))
                 % {"name": training.recommended_training, "n": training.duration_months},
-                reverse("vertex-training"), icon="school-outline",
+                reverse("vertex-my-training"), icon="school-outline",
             )
             messages.success(self.request, _("Training assigned."))
         else:

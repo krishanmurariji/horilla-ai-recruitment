@@ -101,6 +101,10 @@ RULES = {
     ("vertex", "expense", "invoice"): lambda user, expense: __import__(
         "vertex.access", fromlist=["can_download_invoice"]
     ).can_download_invoice(user, expense),
+    # Vertex bill documents open only for people who can see that bill
+    ("vertex", "bill", "document"): lambda user, bill: __import__(
+        "vertex.access", fromlist=["can_open_bill"]
+    ).can_open_bill(user, bill),
     # Vertex project documents open only for people who can see that project (and document)
     ("vertex", "projectdocument", "file"): lambda user, document: __import__(
         "vertex.access", fromlist=["can_open_document"]

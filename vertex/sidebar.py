@@ -1,8 +1,13 @@
 """
 vertex/sidebar.py
 
-Sidebar menu for Ariel Vertex. Each phase appends submenus; visibility follows the
-ordinary Ariel HR permissions (superusers always see everything).
+Sidebar menu for Ariel Vertex, in seven sections: Overview (daily work), My Performance (only the
+person's own records), Performance and Appraisals & Promotions (a manager's team or, for HR and
+leadership, everyone), Reviews & Meetings, Resources, and Bills & Expenses. Visibility follows the
+ordinary Ariel HR permissions; superusers always see everything.
+
+A team page is listed only for people who see more than their own records on it, so an employee
+finds their goals, learning and appraisals under My Performance once, not twice.
 """
 
 from django.apps import apps
@@ -14,126 +19,163 @@ from horilla.menu import settings_menu
 MENU = _("Vertex")
 IMG_SRC = "images/ui/grid.svg"
 
+OVERVIEW = _("Overview")
+MY_PERFORMANCE = _("My Performance")
+PERFORMANCE = _("Performance")
+APPRAISALS = _("Appraisals & Promotions")
+REVIEWS = _("Reviews & Meetings")
+RESOURCES = _("Resources")
+BILLS = _("Bills & Expenses")
+
+
+def _item(group, menu, url_name, check):
+    return {
+        "group": group,
+        "menu": menu,
+        "redirect": reverse(url_name),
+        "accessibility": f"vertex.sidebar.{check}",
+    }
+
+
 SUBMENUS = [
-    {
-        "group": _("Overview"),
-        "menu": _("Dashboard"),
-        "redirect": reverse("vertex-overview"),
-        "accessibility": "vertex.sidebar.overview_accessibility",
-    },
-    {
-        "group": _("Overview"),
-        "menu": _("Projects"),
-        "redirect": reverse("vertex-projects"),
-        "accessibility": "vertex.sidebar.projects_accessibility",
-    },
-    {
-        "group": _("Overview"),
-        "menu": _("Status Updates"),
-        "redirect": reverse("vertex-status"),
-        "accessibility": "vertex.sidebar.status_accessibility",
-    },
-    {
-        "group": _("Review & Growth"),
-        "menu": _("Reviews"),
-        "redirect": reverse("vertex-reviews"),
-        "accessibility": "vertex.sidebar.reviews_accessibility",
-    },
-    {
-        "group": _("Review & Growth"),
-        "menu": _("Meeting Minutes"),
-        "redirect": reverse("vertex-minutes"),
-        "accessibility": "vertex.sidebar.minutes_accessibility",
-    },
-    {
-        "group": _("Review & Growth"),
-        "menu": _("Feedback"),
-        "redirect": reverse("vertex-feedback"),
-        "accessibility": "vertex.sidebar.feedback_accessibility",
-    },
-    {
-        "group": _("Review & Growth"),
-        "menu": _("My Performance"),
-        "redirect": reverse("vertex-my-performance"),
-        "accessibility": "vertex.sidebar.my_performance_accessibility",
-    },
-    {
-        "group": _("Review & Growth"),
-        "menu": _("Performance Reports"),
-        "redirect": reverse("vertex-performance"),
-        "accessibility": "vertex.sidebar.performance_accessibility",
-    },
-    {
-        "group": _("Review & Growth"),
-        "menu": _("Improvement Plans"),
-        "redirect": reverse("vertex-pip"),
-        "accessibility": "vertex.sidebar.pip_accessibility",
-    },
-    {
-        "group": _("Performance"),
-        "menu": _("Appraisals"),
-        "redirect": reverse("vertex-appraisals"),
-        "accessibility": "vertex.sidebar.appraisals_accessibility",
-    },
-    {
-        "group": _("Performance"),
-        "menu": _("Goals"),
-        "redirect": reverse("vertex-goals"),
-        "accessibility": "vertex.sidebar.goals_accessibility",
-    },
-    {
-        "group": _("Performance"),
-        "menu": _("Appraisal Cycles"),
-        "redirect": reverse("vertex-cycles"),
-        "accessibility": "vertex.sidebar.cycles_accessibility",
-    },
-    {
-        "group": _("Performance"),
-        "menu": _("Promotion & Hike"),
-        "redirect": reverse("vertex-promotions"),
-        "accessibility": "vertex.sidebar.promotions_accessibility",
-    },
-    {
-        "group": _("Performance"),
-        "menu": _("Learning"),
-        "redirect": reverse("vertex-training"),
-        "accessibility": "vertex.sidebar.training_accessibility",
-    },
-    {
-        "group": _("Performance"),
-        "menu": _("Talent Analytics"),
-        "redirect": reverse("vertex-analytics"),
-        "accessibility": "vertex.sidebar.analytics_accessibility",
-    },
-    {
-        "group": _("People & Resources"),
-        "menu": _("Resource Visibility"),
-        "redirect": reverse("vertex-resources"),
-        "accessibility": "vertex.sidebar.resources_accessibility",
-    },
-    {
-        "group": _("People & Resources"),
-        "menu": _("Hiring Requests"),
-        "redirect": reverse("vertex-hiring"),
-        "accessibility": "vertex.sidebar.hiring_accessibility",
-    },
-    {
-        "group": _("People & Resources"),
-        "menu": _("Expenses"),
-        "redirect": reverse("vertex-expenses"),
-        "accessibility": "vertex.sidebar.expenses_accessibility",
-    },
-    {
-        "group": _("People & Resources"),
-        "menu": _("Reports"),
-        "redirect": reverse("vertex-reports"),
-        "accessibility": "vertex.sidebar.reports_accessibility",
-    },
+    _item(OVERVIEW, _("Dashboard"), "vertex-overview", "overview_accessibility"),
+    _item(OVERVIEW, _("Projects"), "vertex-projects", "projects_accessibility"),
+    _item(OVERVIEW, _("Status Updates"), "vertex-status", "status_accessibility"),
+    _item(MY_PERFORMANCE, _("My Summary"), "vertex-my-performance", "my_performance_accessibility"),
+    _item(MY_PERFORMANCE, _("My Appraisals"), "vertex-my-appraisals", "my_appraisals_accessibility"),
+    _item(MY_PERFORMANCE, _("My Goals"), "vertex-my-goals", "my_goals_accessibility"),
+    _item(MY_PERFORMANCE, _("My Learning"), "vertex-my-training", "my_training_accessibility"),
+    _item(MY_PERFORMANCE, _("My Improvement Plans"), "vertex-my-pip", "my_pip_accessibility"),
+    _item(PERFORMANCE, _("Goals"), "vertex-goals", "goals_accessibility"),
+    _item(PERFORMANCE, _("Feedback"), "vertex-feedback", "feedback_accessibility"),
+    _item(PERFORMANCE, _("Improvement Plans"), "vertex-pip", "pip_accessibility"),
+    _item(PERFORMANCE, _("Learning"), "vertex-training", "training_accessibility"),
+    _item(PERFORMANCE, _("Performance Reports"), "vertex-performance", "performance_accessibility"),
+    _item(PERFORMANCE, _("Talent Analytics"), "vertex-analytics", "analytics_accessibility"),
+    _item(APPRAISALS, _("Appraisal Cycles"), "vertex-cycles", "cycles_accessibility"),
+    _item(APPRAISALS, _("Employee Assessments"), "vertex-appraisals", "appraisals_accessibility"),
+    _item(APPRAISALS, _("Promotion & Hike"), "vertex-promotions", "promotions_accessibility"),
+    _item(REVIEWS, _("Reviews"), "vertex-reviews", "reviews_accessibility"),
+    _item(REVIEWS, _("Meeting Minutes"), "vertex-minutes", "minutes_accessibility"),
+    _item(RESOURCES, _("Resource Visibility"), "vertex-resources", "resources_accessibility"),
+    _item(RESOURCES, _("Hiring Requests"), "vertex-hiring", "hiring_accessibility"),
+    _item(RESOURCES, _("Project Reports"), "vertex-reports", "reports_accessibility"),
+    _item(BILLS, _("Expenses"), "vertex-expenses", "expenses_accessibility"),
+    _item(BILLS, _("Bills & Invoices"), "vertex-bills", "bills_accessibility"),
 ]
+
+
+def _has_team(request):
+    """True when someone reports to this person. Asked by several items, so it is read once a request."""
+    if not hasattr(request, "_vertex_has_team"):
+        from vertex import access
+
+        request._vertex_has_team = access.reports_of(request.user).exists()
+    return request._vertex_has_team
+
+
+def _is_employee(request):
+    from vertex import access
+
+    return request.user.is_superuser or access.employee_of(request.user) is not None
+
+
+# ---- Overview -------------------------------------------------------------
+
+
+def overview_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_vertexdashboard")
 
 
 def projects_accessibility(request, submenu, user_perms, *args, **kwargs):
     return request.user.has_perm("vertex.view_project")
+
+
+def status_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_statusupdate")
+
+
+# ---- My Performance: the person's own records -----------------------------
+
+
+def my_performance_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_myperformance")
+
+
+def my_appraisals_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_appraisal") and _is_employee(request)
+
+
+def my_goals_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_goal") and _is_employee(request)
+
+
+def my_training_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_trainingrecommendation") and _is_employee(request)
+
+
+def my_pip_accessibility(request, submenu, user_perms, *args, **kwargs):
+    """Listed only for someone who has (or had) an improvement plan: for everyone else it would stay empty."""
+    if request.user.is_superuser:
+        return True
+    if not request.user.has_perm("vertex.view_myperformance"):
+        return False
+    from vertex import access
+
+    return access.my_pips(request.user).exists()
+
+
+# ---- Performance: a manager's team, or everyone for HR / leadership --------
+
+
+def goals_accessibility(request, submenu, user_perms, *args, **kwargs):
+    user = request.user
+    return user.has_perm("vertex.view_goal") and (user.has_perm("vertex.view_allgoals") or _has_team(request))
+
+
+def feedback_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_feedback")
+
+
+def pip_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_pip")
+
+
+def training_accessibility(request, submenu, user_perms, *args, **kwargs):
+    user = request.user
+    return user.has_perm("vertex.view_trainingrecommendation") and (
+        user.has_perm("vertex.view_alltraining") or _has_team(request)
+    )
+
+
+def performance_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_performancereport")
+
+
+def analytics_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_talentanalytics")
+
+
+# ---- Appraisals & Promotions ----------------------------------------------
+
+
+def cycles_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_appraisalcycle")
+
+
+def appraisals_accessibility(request, submenu, user_perms, *args, **kwargs):
+    """Those who see other people's appraisals: HR / leadership, and the managers who evaluate."""
+    user = request.user
+    return user.has_perm("vertex.view_appraisal") and (
+        user.has_perm("vertex.view_allappraisals") or user.has_perm("vertex.change_appraisal")
+    )
+
+
+def promotions_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_promotion")
+
+
+# ---- Reviews & Meetings ---------------------------------------------------
 
 
 def reviews_accessibility(request, submenu, user_perms, *args, **kwargs):
@@ -144,36 +186,33 @@ def minutes_accessibility(request, submenu, user_perms, *args, **kwargs):
     return request.user.has_perm("vertex.view_meetingminute")
 
 
-def status_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("vertex.view_statusupdate")
-
-
-def hiring_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("vertex.view_resourcerequest")
+# ---- Resources ------------------------------------------------------------
 
 
 def resources_accessibility(request, submenu, user_perms, *args, **kwargs):
     return request.user.has_perm("vertex.view_resourcevisibility")
 
 
-def feedback_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("vertex.view_feedback")
+def hiring_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_resourcerequest")
 
 
-def performance_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("vertex.view_performancereport")
+def reports_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_managementreport")
 
 
-def pip_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("vertex.view_pip")
+# ---- Bills & Expenses -----------------------------------------------------
 
 
-def my_performance_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("vertex.view_myperformance")
+def expenses_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_expense")
 
 
-def cycles_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("vertex.view_appraisalcycle")
+def bills_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_bill")
+
+
+# ---- Settings > Vertex ----------------------------------------------------
 
 
 def appraisal_forms_accessibility(request, submenu, user_perms, *args, **kwargs):
@@ -184,40 +223,8 @@ def scheduled_notices_accessibility(request, submenu, user_perms, *args, **kwarg
     return request.user.has_perm("vertex.view_schedulednotice")
 
 
-def appraisals_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("vertex.view_appraisal")
-
-
-def goals_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("vertex.view_goal")
-
-
-def promotions_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("vertex.view_promotion")
-
-
-def training_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("vertex.view_trainingrecommendation")
-
-
-def expenses_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("vertex.view_expense")
-
-
 def expense_settings_accessibility(request, submenu, user_perms, *args, **kwargs):
     return request.user.has_perm("vertex.view_expensesetting")
-
-
-def overview_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("vertex.view_vertexdashboard")
-
-
-def analytics_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("vertex.view_talentanalytics")
-
-
-def reports_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("vertex.view_managementreport")
 
 
 @settings_menu.register

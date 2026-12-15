@@ -241,8 +241,9 @@ class StatusReminderTests(JobsBase):
         self.assertEqual(jobs.status_reminders(date(2027, 3, 1)), {"reminded": 0, "leads_told": 0})
 
     def test_it_runs_on_weekdays_after_four_once_a_day(self):
-        self.assertEqual(jobs.run_due(at(2027, 3, 8, 15)), {})  # too early
-        self.assertEqual(jobs.run_due(at(2027, 3, 13, 17)), {})  # a Saturday
+        # other daily jobs (the bill alerts) may run at these times; this is about the status reminders
+        self.assertNotIn("status_reminders", jobs.run_due(at(2027, 3, 8, 15)))  # too early
+        self.assertNotIn("status_reminders", jobs.run_due(at(2027, 3, 13, 17)))  # a Saturday
         first = jobs.run_due(at(2027, 3, 8, 17))
         self.assertEqual(first["status_reminders"], {"reminded": 2, "leads_told": 1})
         self.assertNotIn("status_reminders", jobs.run_due(at(2027, 3, 8, 18)))  # same day: no second round
