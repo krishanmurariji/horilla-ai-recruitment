@@ -20,7 +20,6 @@ from employee.models import Employee
 from horilla_auth.models import HorillaUser
 from recruitment import ai_insights, ai_scoring, run_lock
 from recruitment.ai_job_match import NO_OTHER_JOBS_MESSAGE
-from recruitment.cbv.candidate_profile import CandidateProfileView
 from recruitment.models import (
     CandidateAIScore,
     CandidateJobSuggestion,
@@ -612,7 +611,6 @@ class InsightPanelViewTests(BreakdownTestCase):
         return panel, insights.split('<div id="reloadMessages"')[0]
 
     def test_tab_keeps_room_for_the_insights_under_job_match(self):
-        CandidateProfileView()  # profile tab URLs are registered when it's first built
         resp = self.client.get(
             f"/candidateprofileview-AI Insights/{self.candidate.id}/",
             HTTP_HX_REQUEST="true",

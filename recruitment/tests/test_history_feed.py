@@ -22,7 +22,6 @@ from django.utils import timezone
 from employee.models import Employee
 from horilla_auth.models import HorillaUser
 from recruitment import ai_client, ai_history_summary, run_lock
-from recruitment.cbv.candidate_profile import CandidateProfileView
 from recruitment.history_feed import (
     DeletedRecord,
     _display,
@@ -452,8 +451,6 @@ class HistoryTabViewTests(AIScoringTestCase):
         )
         self.client = Client()
         self.client.login(username="historyuser", password="Pass123!")
-        # Profile tab URLs are registered when the profile view is first built.
-        CandidateProfileView()
         self.candidate = self.make_candidate()
 
     def tearDown(self):

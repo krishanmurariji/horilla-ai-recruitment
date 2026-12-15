@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse, urlunparse
 import pandas as pd
 from bs4 import BeautifulSoup
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.core.cache import cache as CACHE
 from django.core.exceptions import FieldDoesNotExist
@@ -19,10 +20,11 @@ from django.core.paginator import Page
 from django.db import transaction
 from django.db.models import CharField, F
 from django.db.models.functions import Cast
-from django.http import HttpRequest, HttpResponse, JsonResponse, QueryDict
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse, QueryDict
 from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.urls import resolve, reverse
+from django.utils import translation
 from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import DetailView, FormView, ListView, TemplateView
@@ -41,7 +43,7 @@ from horilla.group_by import group_by_queryset
 from horilla.horilla_middlewares import _thread_locals
 from horilla.http.response import HorillaRedirect
 from horilla.signals import post_generic_import, pre_generic_import
-from horilla_views import models
+from horilla_views import models, profile_tab_urls
 from horilla_views.cbv_methods import (  # update_initial_cache,
     assign_related,
     export_xlsx,
@@ -2439,18 +2441,38 @@ class HorillaProfileView(DetailView):
         self.ordered_ids_key = f"ordered_ids_{self.model.__name__.lower()}"
         # update_initial_cache(request, CACHE, HorillaProfileView)
 
-        from horilla.urls import path, urlpatterns
-
         for tab in self.tabs:
             if not tab.get("url"):
-                url = f"{self.url_prefix}-{tab['title']}"
-                urlpatterns.append(
-                    path(
-                        url + "/<int:pk>/",
-                        tab["view"],
-                    )
-                )
-                tab["url"] = "/" + url + "/{pk}/"
+                tab["url"] = f"/{self.url_prefix}-{self.tab_url_title(tab)}/{{pk}}/"
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        # One URL serves all of a profile view's tabs (tab_view), added when
+        # the class is defined, so every server process has it from start-up.
+        # A URL per tab added when a process first built a profile page left
+        # the other processes answering that page's tab requests with 404:
+        # the tab showed only its title until a reload reached a process that
+        # had built one.
+        profile_tab_urls.register(cls.__name__.lower(), cls.tab_view)
+
+    @staticmethod
+    def tab_url_title(tab: dict) -> str:
+        """
+        The tab's title as its URL spells it: in the site's default language,
+        so it is the same in every process and for every user.
+        """
+        with translation.override(settings.LANGUAGE_CODE):
+            return str(tab["title"])
+
+    @classmethod
+    def tab_view(cls, request, tab_title, pk, **kwargs):
+        """
+        Serves the profile tab whose URL title is tab_title.
+        """
+        for tab in cls.tabs:
+            if tab.get("view") and cls.tab_url_title(tab) == tab_title:
+                return tab["view"](request, pk=pk, **kwargs)
+        raise Http404
 
     @classmethod
     def add_tab(cls, tab: dict = None, index: int = None, tabs: list = None) -> None:

@@ -2,13 +2,15 @@
 horilla_views/urls.py
 """
 
-from django.urls import path
+from django.urls import include, path
 
 from horilla_views import views
 from horilla_views.generic.cbv import history
 from horilla_views.generic.cbv.views import HorillaListView, ReloadMessages
 
 urlpatterns = [
+    # Profile view tabs, such as /candidateprofileview-About/<pk>/
+    path("", include("horilla_views.profile_tab_urls")),
     path("toggle-columns/", views.ToggleColumn.as_view(), name="toggle-columns"),
     path("active-tab/", views.ActiveTab.as_view(), name="active-tab"),
     path("active-group/", views.ActiveGroup.as_view(), name="cbv-active-group"),
