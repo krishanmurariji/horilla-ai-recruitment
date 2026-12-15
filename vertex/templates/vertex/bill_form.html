@@ -88,12 +88,16 @@
         <div class="vx-actions">
           <button type="submit" class="oh-btn oh-btn--secondary"><ion-icon name="checkmark-outline" class="me-1"></ion-icon>{% trans "Save bill" %}</button>
           {% if bill and bill.status == "draft" %}
-            <button type="submit" class="oh-btn oh-btn--light" formaction="{% url 'vertex-bill-discard' bill.pk %}" formnovalidate onclick="return confirm('{% trans "Discard this draft and its file?"|escapejs %}');"><ion-icon name="trash-outline" class="me-1"></ion-icon>{% trans "Discard draft" %}</button>
+            {# Submits the separate form below: the app's confirm dialog re-submits the nearest form itself, which would be this one (save) and not a formaction. #}
+            <button type="button" class="oh-btn oh-btn--light" onclick="document.getElementById('bill-discard-form').requestSubmit();"><ion-icon name="trash-outline" class="me-1"></ion-icon>{% trans "Discard draft" %}</button>
           {% elif bill %}
             <a class="oh-btn oh-btn--light" href="{{ bill.get_absolute_url }}">{% trans "Cancel" %}</a>
           {% endif %}
         </div>
       </form>
+      {% if bill and bill.status == "draft" %}
+        <form id="bill-discard-form" method="post" action="{% url 'vertex-bill-discard' bill.pk %}" onsubmit="return confirm('{% trans "Discard this draft and its file?"|escapejs %}');" hidden>{% csrf_token %}</form>
+      {% endif %}
     </div>
   </div>
 </div>

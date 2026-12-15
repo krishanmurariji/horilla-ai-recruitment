@@ -177,6 +177,17 @@ class EnteringBillsTests(BillBase):
         self.assertFalse(Bill.objects.exists())
         self.assertFalse(storage.exists(name))
 
+    def test_discard_draft_sends_its_own_form_not_the_bill_form(self):
+        # the app's confirm dialog (static/index/index.js) re-submits the nearest <form> itself, so a
+        # formaction on a button inside the bill form was dropped and the draft got saved instead
+        bill = bills.upload_bill(SimpleUploadedFile("bill.pdf", pdf_bytes()), self.desk)
+        Bill.objects.filter(pk=bill.pk).update(reading=BillReading.DONE)
+        page = self.login(self.desk).get(bill.get_edit_url()).content.decode()
+        discard_url = reverse("vertex-bill-discard", args=[bill.pk])
+        self.assertNotIn("formaction=", page)
+        self.assertIn(f'<form id="bill-discard-form" method="post" action="{discard_url}"', page)
+        self.assertIn("getElementById('bill-discard-form').requestSubmit()", page)
+
     def test_saving_a_draft_makes_it_a_bill_to_pay(self):
         bill = bills.upload_bill(SimpleUploadedFile("bill.pdf", pdf_bytes()), self.desk)
         Bill.objects.filter(pk=bill.pk).update(reading=BillReading.DONE, filled_fields=["vendor_name"])
