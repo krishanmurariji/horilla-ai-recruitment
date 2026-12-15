@@ -70,7 +70,7 @@ class RunLockTests(TestCase):
             (
                 ai_history_summary,
                 ai_history_summary._run_summary_in_background,
-                "recruitment.ai_history_summary.summarize_candidate_history",
+                "recruitment.ai_history_summary.reword_candidate_history",
             ),
             (
                 ai_scoring,

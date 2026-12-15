@@ -1,13 +1,15 @@
 {% load i18n %}
 {% comment %}
-  The History tab's Analyze / Re-analyze button. Rendered by the tab, and
-  again out-of-band by candidate/history_ai_summary_status.html (oob=True)
-  so its label and busy state follow the AI overview's state.
+  The History tab's Analyze / Re-analyze button, which has the AI reword
+  each row in simple, everyday words. Rendered by the tab, and again
+  out-of-band by candidate/history_ai_summary_status.html (oob=True) so its
+  label and busy state follow the rewording's state.
 {% endcomment %}
 <button
   type="button"
   id="historyAnalyzeButton"
   class="ah-btn ah-btn--primary"
+  title="{% trans 'Reword each step in simple, everyday words with AI' %}"
   {% if oob %}hx-swap-oob="true"{% endif %}
   {% if running %}
     disabled
@@ -18,5 +20,5 @@
   {% endif %}
 >
   <ion-icon name="refresh-outline"{% if running %} class="ah-spin"{% endif %}></ion-icon>
-  {% if running %}{% trans "Analyzing..." %}{% elif latest or has_overview %}{% trans "Re-analyze" %}{% else %}{% trans "Analyze" %}{% endif %}
+  {% if running %}{% trans "Analyzing..." %}{% elif latest or analyzed %}{% trans "Re-analyze" %}{% else %}{% trans "Analyze" %}{% endif %}
 </button>

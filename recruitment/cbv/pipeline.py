@@ -733,7 +733,7 @@ def move_to_stage(candidate, stage) -> None:
 
     The candidate is saved on its own, not in a bulk update: that is what writes
     the row in the candidate's history (with the user who moved them, which the
-    History tab and its AI overview read) and runs Candidate.save() and the save
+    History tab and its AI wording read) and runs Candidate.save() and the save
     signals and automations. Like any save of a candidate it can raise a
     ValidationError.
 

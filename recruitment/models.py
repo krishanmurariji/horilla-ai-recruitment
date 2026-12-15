@@ -3269,12 +3269,14 @@ class CandidateJobSuggestion(models.Model):
 
 class CandidateHistorySummary(models.Model):
     """
-    An AI overview of a candidate's tracked history (stage moves, field
-    edits, who made them and when), shown on the History tab: `summary`
-    holds two or three sentences on where the candidate stands and the
-    key moments. Older rows hold a step-by-step list in `milestones`
-    instead. One row per generation attempt - re-generating keeps history
-    rather than overwriting, mirroring CandidateAIScore's shape.
+    The AI's plain-language wording of a candidate's History tab rows:
+    `plain_steps` maps each row's sentence, as the system words it
+    (recruitment/history_feed.py), to the same step said in simple,
+    everyday words, and the rows show that wording. Older rows hold a
+    short overview of the history in `summary` or a step-by-step list in
+    `milestones`, which the tab no longer shows. One row per generation
+    attempt - re-generating keeps history rather than overwriting,
+    mirroring CandidateAIScore's shape.
     """
 
     statuses = [
@@ -3298,6 +3300,15 @@ class CandidateHistorySummary(models.Model):
         help_text=_(
             "One formal, plain-language sentence per recorded event, "
             "in chronological order."
+        ),
+    )
+    plain_steps = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name=_("Plain-language steps"),
+        help_text=_(
+            "Each History row's sentence, as the system words it, mapped to "
+            "the same step in simple, everyday words."
         ),
     )
     error_message = models.TextField(blank=True, verbose_name=_("Reason"))
