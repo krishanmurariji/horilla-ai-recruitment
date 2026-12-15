@@ -79,6 +79,7 @@
   .aii-compare .aii-gauge { width:110px; height:61px; margin:0 auto; }
   .aii-compare .aii-gauge-value strong { font-size:18px; }
   .aii-compare-label { margin-top:4px; font-size:11.5px; line-height:1.35; color:var(--aii-soft); }
+  .aii-section { margin-top:4px; padding-top:16px; border-top:1px solid var(--aii-border); }
   .aii-spin { display:inline-block; animation:aii-spin 1s linear infinite; }
   @keyframes aii-spin { to { transform:rotate(360deg); } }
 </style>
@@ -127,6 +128,8 @@
       >
         <div class="animated-background" style="height:150px;"></div>
       </div>
+      {# The score's Key Insights and concerns; candidate/ai_score_status.html fills it in. #}
+      <div id="aiScoreInsights"></div>
     </div>
   </div>
 </div>
