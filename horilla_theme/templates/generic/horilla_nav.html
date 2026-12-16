@@ -56,8 +56,7 @@
                                 data-type="{{type.type}}"
                                 hx-get="{% url 'active-hnv-view-type' %}?view={{type.type}}&path={{request.path}}"
                                 class="tab-btn bg-white px-4 py-2 rounded-md text-xs flex items-center gap-2 border transition duration-300 border-primary-500 nav-view-btn"
-                                  style="width: 36px; height: 36px; padding: 0; justify-content: center"
-: 34px; height: 36px; padding: 0; justify-content: center"
+                                style="width: 36px; height: 36px; padding: 0; justify-content: center"
                                 onclick="$(this).closest('form').attr('hx-get','{{type.url}}');
                                     $(this).closest('form').find('#applyFilter').click()"
                             >
