@@ -647,7 +647,9 @@ class HistoryTabViewTests(AIScoringTestCase):
         tag = self.panel_tag(html)
         self.assertIn('hx-trigger="every 5s"', tag)
         self.assertIn("?rows=1", tag)
-        self.assertIn("Rewording the steps in simple, everyday words...", html)
+        # No note while the AI works: the button's "Analyzing..." says so.
+        self.assertNotIn("ah-note", html)
+        self.assertNotIn("Rewording the steps", html)
         # The rows wait for the run to end.
         self.assertNotIn('class="ah-text"', html)
         button = re.search(r'<button[^>]*id="historyAnalyzeButton"[^>]*>', html).group(
@@ -656,6 +658,7 @@ class HistoryTabViewTests(AIScoringTestCase):
         self.assertIn('hx-swap-oob="true"', button)
         self.assertIn("disabled", button)
         self.assertNotIn("hx-post", button)
+        self.assertIn("Analyzing...", html)
 
     def test_analyze_starts_the_rewording(self):
         with patch("recruitment.views.ai_history_summary.threading.Thread") as thread:
@@ -666,7 +669,10 @@ class HistoryTabViewTests(AIScoringTestCase):
         self.assertEqual(resp.status_code, 200)
         thread.return_value.start.assert_called_once()
         html = resp.content.decode()
-        self.assertIn("Rewording the steps", html)
+        # The panel polls for the run, with no note: the button shows it.
+        self.assertIn('hx-trigger="every 5s"', self.panel_tag(html))
+        self.assertNotIn("Rewording the steps", html)
+        self.assertIn("Analyzing...", html)
         self.assertIn("Rewording the history in plain words.", html)
 
     def test_the_lock_lasts_for_every_ai_request_of_a_long_history(self):
@@ -695,8 +701,11 @@ class HistoryTabViewTests(AIScoringTestCase):
         candidate_id, _token, new_only = thread.call_args.kwargs["args"]
         self.assertEqual((candidate_id, new_only), (self.candidate.id, True))
         self.assertTrue(run_lock.is_running(_lock_name(self.candidate.id)))
-        # The tab's status panel shows the run and polls for its wording.
-        self.assertIn("Rewording the steps", self.status())
+        # The tab's status panel polls for the run's wording, and the button
+        # shows the run.
+        status = self.status()
+        self.assertIn('hx-trigger="every 5s"', self.panel_tag(status))
+        self.assertIn("Analyzing...", status)
         self.assertIn('hx-trigger="load"', html)
 
     def test_no_rewording_on_its_own_before_the_first_analyze(self):
