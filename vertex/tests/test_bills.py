@@ -68,7 +68,8 @@ AI_ANSWER = {
 }
 
 
-# one permission per action (see the switches under Bill in vertex/models.py): the same sets as the roles
+# one permission per action (see the switches under Bill in vertex/models.py). The desk users here also
+# hold pay and cancel, which the Front Desk role leaves out, so those are tried on bills they entered.
 DESK = ("view_bill", "add_bill", "change_bill", "delete_bill", "change_billpayment", "change_billcancellation")
 ACCOUNTANT = (*DESK, "view_allbills", "change_billalertsetting", "view_billalert")
 

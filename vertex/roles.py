@@ -101,11 +101,11 @@ ROLES = {
         "change_billpayment", "change_billcancellation", "change_billalertsetting", "view_billalert",
     ],
     # front desk: raises payment requests, uploads the invoice and marks its own expenses paid; enters the
-    # bills that arrive and sees the ones it entered (edits, discards drafts, marks paid and cancels them:
-    # the same as before these became separate permissions)
+    # bills that arrive, sees the ones it entered, corrects them and discards its drafts. Paying and
+    # cancelling bills is left to finance (change_billpayment, change_billcancellation: give them to anyone)
     "Vertex - Front Desk": [
         *PROJECTS_VIEW, "view_expense", "add_expense", "change_expense", "view_bill", "add_bill", "change_bill",
-        "delete_bill", "change_billpayment", "change_billcancellation",
+        "delete_bill",
     ],
 }
 
