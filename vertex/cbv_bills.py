@@ -42,10 +42,6 @@ def can_open_document_row(request, instance, *args, **kwargs):
     return access.can_open_bill(request.user, instance)
 
 
-def manages_all_bills(user):
-    return access.sees_all_bills(user) and user.has_perm("vertex.change_bill")
-
-
 STATUS_DOTS = [
     ("draft", _("Draft"), "#6b7280"),
     ("unpaid", _("Unpaid"), "#3b82f6"),
@@ -86,7 +82,7 @@ class BillsNavView(HorillaNavView):
         self.search_url = reverse("vertex-bill-list")
         if access.can_add_bill(self.request.user):
             self.create_attrs = f"""onclick="event.preventDefault();window.location.href='{reverse("vertex-bill-new")}'" """
-        if manages_all_bills(self.request.user):
+        if access.can_set_bill_alerts(self.request.user):
             self.extra_buttons = (
                 '<button type="button" class="px-4 py-2 border border-gray-300 text-gray-700 rounded-md text-xs flex items-center gap-2 hover:bg-gray-100 transition duration-300 cursor-pointer" '
                 f'hx-get="{reverse("vertex-bill-alerts")}" hx-target="#genericModalBody" '
@@ -199,7 +195,7 @@ class BillAlertSettingsFormView(VertexModal, HorillaFormView):
     new_display_title = _("Bill alert settings")
 
     def dispatch(self, request, *args, **kwargs):
-        if not manages_all_bills(request.user):
+        if not access.can_set_bill_alerts(request.user):
             return handle_no_permission(request)
         return super().dispatch(request, *args, **kwargs)
 

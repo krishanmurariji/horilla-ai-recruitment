@@ -482,11 +482,24 @@ def alert_key(due_date, today, days_before, every):
     return f"overdue-{(-days - 1) // every}"
 
 
-def bill_managers():
-    """Those who look after every bill: the all-bills switch and the right to change bills (accountants)."""
-    return employees_with_perm("vertex.view_allbills").filter(
-        pk__in=employees_with_perm("vertex.change_bill").values("pk")
-    )
+def alert_holders():
+    """Those given the due-date alerts (``view_billalert``); each gets them for the bills they can see."""
+    return list(employees_with_perm("vertex.view_billalert").select_related("employee_user_id"))
+
+
+def alert_recipients(bill, holders):
+    """Whoever entered the bill, and the alert holders, as long as they can still see it."""
+    from vertex import access
+
+    people = [bill.created_by, *holders] if bill.created_by_id else list(holders)
+    seen, recipients = set(), []
+    for person in people:
+        if person.pk in seen or person.employee_user_id is None:
+            continue
+        seen.add(person.pk)
+        if access.visible_bills(person.employee_user_id).filter(pk=bill.pk).exists():
+            recipients.append(person)
+    return recipients
 
 
 def _alert_text(bill, today):
@@ -509,14 +522,14 @@ def send_due_alerts(today=None):
     today = today or timezone.localdate()
     days_before, every = alert_settings()
     horizon = today + timedelta(days=max(days_before, default=0))
-    managers = list(bill_managers())
+    holders = alert_holders()
     sent = 0
     bills = Bill.objects.filter(status=BillStatus.UNPAID, due_date__isnull=False, due_date__lte=horizon)
-    for bill in bills.select_related("created_by"):
+    for bill in bills.select_related("created_by__employee_user_id"):
         key = alert_key(bill.due_date, today, days_before, every)
         if not key or key == bill.last_alert:
             continue
-        recipients = [bill.created_by, *managers]
+        recipients = alert_recipients(bill, holders)
         notify_employees(None, recipients, _alert_text(bill, today), bill.get_absolute_url(), icon="receipt-outline")
         Bill.objects.filter(pk=bill.pk).update(last_alert=key)
         sent += 1

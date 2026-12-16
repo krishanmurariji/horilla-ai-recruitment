@@ -68,6 +68,11 @@ AI_ANSWER = {
 }
 
 
+# one permission per action (see the switches under Bill in vertex/models.py): the same sets as the roles
+DESK = ("view_bill", "add_bill", "change_bill", "delete_bill", "change_billpayment", "change_billcancellation")
+ACCOUNTANT = (*DESK, "view_allbills", "change_billalertsetting", "view_billalert")
+
+
 class BillBase(ExpenseBase):
     """desk / desk2 enter bills (front desk), acct looks after all of them, hr and boss only read them."""
 
@@ -77,8 +82,8 @@ class BillBase(ExpenseBase):
         from vertex.tests.test_projects import grant
 
         for desk in (cls.desk, cls.desk2):
-            grant(desk, "view_bill", "add_bill", "change_bill")
-        grant(cls.acct, "view_bill", "add_bill", "change_bill", "delete_bill", "view_allbills")
+            grant(desk, *DESK)
+        grant(cls.acct, *ACCOUNTANT)
         grant(cls.hr, "view_bill", "view_allbills")
         grant(cls.boss, "view_bill", "view_allbills")
 
@@ -426,6 +431,152 @@ class PayingTests(BillBase):
         self.assertFalse(access.can_edit_bill(self.desk.employee_user_id, bill))
 
 
+class OnePermissionPerActionTests(BillBase):
+    """Each action on a bill has a permission of its own: given alone it allows that action and no other,
+    and taken away it stops that action only. The roles are starting sets, nothing more."""
+
+    def give(self, who, *codenames):
+        from vertex.tests.test_projects import grant
+
+        grant(who, *codenames)
+
+    def only(self, who, *codenames):
+        """who, with exactly these bill permissions."""
+        who.employee_user_id.groups.clear()
+        who.employee_user_id.user_permissions.clear()
+        self.give(who, *codenames)
+
+    def allowed(self, who, bill):
+        from horilla_auth.models import HorillaUser
+
+        user = HorillaUser.objects.get(pk=who.employee_user_id.pk)  # fresh, without cached permissions
+        can = {
+            "edit": access.can_edit_bill(user, bill),
+            "pay": access.can_pay_bill(user, bill),
+            "cancel": access.can_cancel_bill(user, bill),
+            "discard": access.can_discard_bill(user, bill),
+            "alert settings": access.can_set_bill_alerts(user),
+        }
+        return {action for action, yes in can.items() if yes}
+
+    def test_each_permission_alone_allows_its_own_action_and_no_other(self):
+        unpaid = self.bill()
+        draft = self.bill(status=BillStatus.DRAFT)
+        for codename, bill, action in [
+            ("change_bill", unpaid, "edit"),
+            ("change_billpayment", unpaid, "pay"),
+            ("change_billcancellation", unpaid, "cancel"),
+            ("delete_bill", draft, "discard"),
+            ("change_billalertsetting", unpaid, "alert settings"),
+        ]:
+            with self.subTest(codename):
+                self.only(self.nobody, "view_bill", "view_allbills", codename)
+                self.assertEqual(self.allowed(self.nobody, bill), {action})
+        self.only(self.nobody, "view_bill", "view_allbills")
+        self.assertEqual(self.allowed(self.nobody, unpaid) | self.allowed(self.nobody, draft), set())
+
+    def test_taking_away_the_right_to_pay_stops_paying_only(self):
+        bill = self.bill()
+        self.only(self.desk, *(code for code in DESK if code != "change_billpayment"))
+        client = self.login(self.desk)
+        page = client.get(bill.get_absolute_url())
+        self.assertEqual((page.context["can_pay"], page.context["can_edit"], page.context["can_cancel"]), (False, True, True))
+        self.assertNotContains(page, bill.get_pay_url())
+        self.assertNotIn(bill.get_pay_url(), client.get(reverse("vertex-bill-list"), **HX).content.decode())
+        self.assertContains(client.get(bill.get_pay_url(), **HX), DENIED)
+        client.post(bill.get_pay_url(), {"paid_on": timezone.localdate().isoformat(), "payment_mode": "upi"}, **HX)
+        bill.refresh_from_db()
+        self.assertEqual(bill.status, BillStatus.UNPAID)
+
+    def test_the_right_to_pay_given_to_someone_who_only_reads_bills(self):
+        bill = self.bill()
+        self.give(self.hr, "change_billpayment")
+        client = self.login(self.hr)
+        page = client.get(bill.get_absolute_url())
+        self.assertEqual((page.context["can_pay"], page.context["can_edit"], page.context["can_cancel"]), (True, False, False))
+        self.assertIn(bill.get_pay_url(), client.get(reverse("vertex-bill-list"), **HX).content.decode())
+        client.post(bill.get_pay_url(), {"paid_on": timezone.localdate().isoformat(), "payment_mode": "cheque"}, **HX)
+        bill.refresh_from_db()
+        self.assertEqual(bill.status, BillStatus.PAID)
+
+    def test_cancelling_needs_its_own_permission(self):
+        bill = self.bill()
+        self.only(self.desk, *(code for code in DESK if code != "change_billcancellation"))
+        page = self.login(self.desk).get(bill.get_absolute_url())
+        self.assertFalse(page.context["can_cancel"])
+        self.assertNotContains(page, reverse("vertex-bill-cancel", args=[bill.pk]))
+        self.assertDenied(self.login(self.desk).post(reverse("vertex-bill-cancel", args=[bill.pk])))
+        bill.refresh_from_db()
+        self.assertEqual(bill.status, BillStatus.UNPAID)
+
+    def test_discarding_a_draft_needs_its_own_permission(self):
+        self.only(self.desk, *(code for code in DESK if code != "delete_bill"))
+        draft = bills.upload_bill(SimpleUploadedFile("bill.pdf", pdf_bytes()), self.desk)
+        Bill.objects.filter(pk=draft.pk).update(reading=BillReading.DONE)
+        page = self.login(self.desk).get(draft.get_edit_url())
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, "bill-discard-form")
+        self.assertDenied(self.login(self.desk).post(reverse("vertex-bill-discard", args=[draft.pk])))
+        self.assertTrue(Bill.objects.filter(pk=draft.pk).exists())
+
+    def test_whoever_may_add_bills_finishes_their_own_upload_without_the_right_to_edit(self):
+        self.only(self.desk, "view_bill", "add_bill")
+        draft = bills.upload_bill(SimpleUploadedFile("bill.pdf", pdf_bytes()), self.desk)
+        Bill.objects.filter(pk=draft.pk).update(reading=BillReading.DONE)
+        others = bills.upload_bill(SimpleUploadedFile("other.pdf", pdf_bytes("Another vendor " * 9)), self.desk2)
+        client = self.login(self.desk)
+        self.assertEqual(client.get(draft.get_edit_url()).status_code, 200)
+        client.post(draft.get_edit_url(), self.form_data())
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, BillStatus.UNPAID)
+        self.assertEqual(self.allowed(self.desk, draft), set())  # saved: changing it now needs change_bill
+        self.assertEqual(self.login(self.desk).get(others.get_edit_url()).status_code, 404)
+
+    def test_the_alert_settings_follow_their_own_permission(self):
+        nav = lambda who: self.login(who).get(reverse("vertex-bill-nav"), **HX).content.decode()
+        self.assertIn(reverse("vertex-bill-alerts"), nav(self.acct))
+        self.only(self.acct, *(code for code in ACCOUNTANT if code != "change_billalertsetting"))
+        self.assertNotIn(reverse("vertex-bill-alerts"), nav(self.acct))
+        self.assertContains(self.login(self.acct).get(reverse("vertex-bill-alerts"), **HX), DENIED)
+        self.give(self.desk, "change_billalertsetting")  # without seeing anyone else's bills
+        self.assertIn(reverse("vertex-bill-alerts"), nav(self.desk))
+        self.login(self.desk).post(reverse("vertex-bill-alerts"), {"days_before": "5", "overdue_every": "1"}, **HX)
+        self.assertEqual(bills.alert_settings(), ([5], 1))
+
+
+class PermissionHandOverTests(BillBase):
+    BILL_CODES = {"view_bill", "add_bill", "change_bill", "delete_bill", "view_allbills", "change_billpayment",
+                  "change_billcancellation", "change_billalertsetting", "view_billalert"}
+
+    def test_whoever_could_do_an_action_before_keeps_it_after_the_upgrade(self):
+        import importlib
+
+        from django.apps import apps
+        from django.contrib.auth.models import Group, Permission
+
+        step = importlib.import_module("vertex.migrations.0021_bill_action_permissions").keep_what_everyone_could_do
+        perms = lambda *codes: Permission.objects.filter(content_type__app_label="vertex", codename__in=codes)
+        held = lambda queryset: set(queryset.filter(codename__in=self.BILL_CODES).values_list("codename", flat=True))
+        finance = Group.objects.create(name="Old finance")
+        finance.permissions.set(perms("view_bill", "change_bill", "view_allbills"))
+        desk = Group.objects.create(name="Old desk")
+        desk.permissions.set(perms("view_bill", "change_bill"))
+        readers = Group.objects.create(name="Readers")
+        readers.permissions.set(perms("view_bill", "view_allbills"))
+        split = self.nobody.employee_user_id  # change_bill of their own, every bill through a group
+        split.user_permissions.set(perms("change_bill"))
+        split.groups.add(readers)
+
+        step(apps, None)
+
+        moved = {"change_billpayment", "change_billcancellation", "delete_bill"}
+        alerts = {"change_billalertsetting", "view_billalert"}
+        self.assertEqual(held(finance.permissions.all()), {"view_bill", "change_bill", "view_allbills", *moved, *alerts})
+        self.assertEqual(held(desk.permissions.all()), {"view_bill", "change_bill", *moved})
+        self.assertEqual(held(readers.permissions.all()), {"view_bill", "view_allbills"})
+        self.assertEqual(held(split.user_permissions.all()), {"change_bill", *moved, *alerts})
+
+
 class ChecksTests(BillBase):
     def test_the_same_file_or_the_same_number_from_the_vendor_is_flagged(self):
         data = pdf_bytes()  # each new PDF carries its own id and time, so the same file is the same bytes
@@ -482,6 +633,22 @@ class AlertTests(BillBase):
         self.assertEqual(jobs.run_now("bill_alerts", today + timedelta(days=4)), 1)  # overdue
         self.assertEqual(jobs.run_now("bill_alerts", today + timedelta(days=5)), 0)
         self.assertEqual(jobs.run_now("bill_alerts", today + timedelta(days=7)), 1)  # every 3 days while overdue
+
+    def test_alerts_go_to_whoever_entered_the_bill_and_to_the_alert_holders_who_see_it(self):
+        from vertex.tests.test_projects import grant
+
+        today = timezone.localdate()
+        mine = self.bill(vendor_name="Desk vendor", due_date=today + timedelta(days=1))
+        theirs = self.bill(self.desk2, vendor_name="Desk2 vendor", due_date=today + timedelta(days=1))
+        grant(self.desk2, "view_billalert")  # holds the alerts, but sees only its own bills
+        # hr sees every bill but holds no alerts; acct holds them and sees every bill
+        self.assertEqual(bills.send_due_alerts(today), 2)
+        told = {}
+        for note in Notification.objects.all():
+            told.setdefault(note.data["redirect"], set()).add(note.recipient.username)
+        name = lambda who: who.employee_user_id.username
+        self.assertEqual(told[mine.get_absolute_url()], {name(self.desk), name(self.acct)})
+        self.assertEqual(told[theirs.get_absolute_url()], {name(self.desk2), name(self.acct)})
 
     def test_paid_cancelled_draft_and_far_off_bills_get_no_alert(self):
         today = timezone.localdate()

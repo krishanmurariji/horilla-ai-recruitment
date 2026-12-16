@@ -835,35 +835,55 @@ def can_add_bill(user):
     return user.has_perm("vertex.add_bill") and (user.is_superuser or employee_of(user) is not None)
 
 
+# Each action below has its own permission (see the switches under Bill in vertex/models.py), and none of
+# them implies another: an admin gives or takes away each one, to anyone, on its own. Seeing the bill
+# (view_bill, and view_allbills for other people's) is needed for all of them.
+
+
+def _entered_by(user, bill):
+    me = employee_of(user)
+    return me is not None and bill.created_by_id == me.pk
+
+
 def can_edit_bill(user, bill):
-    """Details can be corrected until the bill is paid or cancelled."""
+    """Details can be corrected until the bill is paid or cancelled. Whoever uploaded a draft finishes it
+    with the right to add bills alone: checking what was read is part of adding it."""
     from vertex.models import BillStatus
 
-    return (
-        bill.status in (BillStatus.DRAFT, BillStatus.UNPAID)
-        and user.has_perm("vertex.change_bill")
-        and _sees_bill(user, bill)
-    )
+    if bill.status not in (BillStatus.DRAFT, BillStatus.UNPAID) or not _sees_bill(user, bill):
+        return False
+    if user.has_perm("vertex.change_bill"):
+        return True
+    return bill.status == BillStatus.DRAFT and user.has_perm("vertex.add_bill") and _entered_by(user, bill)
 
 
 def can_pay_bill(user, bill):
     from vertex.models import BillStatus
 
-    return bill.status == BillStatus.UNPAID and user.has_perm("vertex.change_bill") and _sees_bill(user, bill)
+    return bill.status == BillStatus.UNPAID and user.has_perm("vertex.change_billpayment") and _sees_bill(user, bill)
 
 
 def can_cancel_bill(user, bill):
     """An unpaid bill that will not be paid (sent by mistake, replaced) is cancelled: it stays on record, without alerts."""
     from vertex.models import BillStatus
 
-    return bill.status == BillStatus.UNPAID and user.has_perm("vertex.change_bill") and _sees_bill(user, bill)
+    return (
+        bill.status == BillStatus.UNPAID
+        and user.has_perm("vertex.change_billcancellation")
+        and _sees_bill(user, bill)
+    )
 
 
 def can_discard_bill(user, bill):
-    """A draft (an upload never saved) can be thrown away."""
+    """A draft (an upload never saved) can be thrown away, with its file."""
     from vertex.models import BillStatus
 
-    return bill.status == BillStatus.DRAFT and user.has_perm("vertex.change_bill") and _sees_bill(user, bill)
+    return bill.status == BillStatus.DRAFT and user.has_perm("vertex.delete_bill") and _sees_bill(user, bill)
+
+
+def can_set_bill_alerts(user):
+    """When the due-date alerts go out (days before, and how often while overdue)."""
+    return user.has_perm("vertex.change_billalertsetting")
 
 
 def can_open_bill(user, bill):

@@ -186,6 +186,11 @@ class ScreenAccessTests(RoleMatrixBase):
         self.check_matrix("raise expense", reverse("vertex-expense-new"), {"desk"}, hx=True, marker="vm__head")
         self.check_matrix("expense settings", reverse("vertex-expense-settings"), {"hr", "acct"})
 
+    def test_bills(self):
+        self.check_matrix("bill list", reverse("vertex-bill-list"), {"hr", "boss", "ceo", "acct", "desk"}, hx=True)
+        self.check_matrix("add bill", reverse("vertex-bill-new"), {"acct", "desk"})
+        self.check_matrix("bill alert settings", reverse("vertex-bill-alerts"), {"acct"}, hx=True)
+
     def test_the_sidebar_shows_each_person_only_their_own_screens(self):
         wanted = {
             "hr": {"vertex-projects", "vertex-status", "vertex-hiring", "vertex-resources", "vertex-reviews",
