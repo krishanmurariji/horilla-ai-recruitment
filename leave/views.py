@@ -13,7 +13,6 @@ from urllib.parse import parse_qs, unquote
 
 import pandas as pd
 from django.apps import apps
-from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -56,7 +55,7 @@ from horilla.decorators import (
 )
 from horilla.group_by import group_by_queryset
 from horilla.http.response import HorillaRedirect
-from horilla.methods import get_horilla_model_class, remove_dynamic_url
+from horilla.methods import get_horilla_model_class, store_error_sheet
 from leave.decorators import *
 from leave.filters import *
 from leave.forms import *
@@ -101,18 +100,7 @@ def generate_error_report(error_list, error_data, file_name):
     worksheet = writer.sheets["Sheet1"]
     worksheet.set_column("A:Z", 30)
     writer.close()
-
-    def get_error_sheet(request):
-        remove_dynamic_url(path_info)
-        return response
-
-    from leave.urls import path, urlpatterns
-
-    path_info = f"error-sheet-{uuid.uuid4()}"
-    urlpatterns.append(path(path_info, get_error_sheet, name=path_info))
-    settings.DYNAMIC_URL_PATTERNS.append(path_info)
-    path_info = f"leave/{path_info}"
-    return path_info
+    return store_error_sheet(response)
 
 
 @login_required

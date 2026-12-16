@@ -1,12 +1,9 @@
 """Module for handling attendance error data."""
 
-import uuid
-
 import pandas as pd
-from django.conf import settings
 from django.http import HttpResponse
 
-from horilla.methods import remove_dynamic_url
+from horilla.methods import store_error_sheet
 
 
 def handle_attendance_errors(error_list):
@@ -66,16 +63,4 @@ def handle_attendance_errors(error_list):
     response = HttpResponse(content_type="application/ms-excel")
     response["Content-Disposition"] = 'attachment; filename="ImportError.xlsx"'
     data_frame.to_excel(response, index=False)
-
-    def get_error_sheet(request):
-        remove_dynamic_url(path_info)
-        return response
-
-    from attendance.urls import path, urlpatterns
-
-    # Create a unique path for the error file download
-    path_info = f"error-sheet-{uuid.uuid4()}"
-    urlpatterns.append(path(path_info, get_error_sheet, name=path_info))
-    settings.DYNAMIC_URL_PATTERNS.append(path_info)
-    path_info = f"attendance/{path_info}"
-    return path_info
+    return store_error_sheet(response)

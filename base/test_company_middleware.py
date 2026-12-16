@@ -11,15 +11,16 @@ up in the session or in request.selected_company_instance.
 
 from django.contrib.sessions.backends.db import SessionStore
 from django.db import connection
-from django.test import Client, RequestFactory, TestCase
+from django.test import Client, RequestFactory
 from django.test.utils import CaptureQueriesContext
 
 from base.middleware import CompanyMiddleware
 from base.models import Company
 from base.test_security_regressions import make_user
+from horilla.isolated_testcase import IsolatedTestCase
 
 
-class SessionOnlyWrittenWhenChangedTests(TestCase):
+class SessionOnlyWrittenWhenChangedTests(IsolatedTestCase):
     def setUp(self):
         self.user = make_user("company_mw_user")
         self.client = Client()
@@ -84,7 +85,7 @@ class SessionOnlyWrittenWhenChangedTests(TestCase):
         self.assertEqual(session["selected_company_instance"]["id"], other.id)
 
 
-class DuplicateCompanyQueryRemovedTests(TestCase):
+class DuplicateCompanyQueryRemovedTests(IsolatedTestCase):
     def setUp(self):
         self.user = make_user("company_mw_query_user")
         self.client = Client()
@@ -106,7 +107,7 @@ class DuplicateCompanyQueryRemovedTests(TestCase):
         self.assertLessEqual(len(company_lookups), 1, ctx.captured_queries)
 
 
-class DeletedSelectedCompanyFallsBackToTheUsersOwnTests(TestCase):
+class DeletedSelectedCompanyFallsBackToTheUsersOwnTests(IsolatedTestCase):
     """
     The session still points at a company id that no longer exists (it was
     deleted elsewhere) - CompanyMiddleware falls back to the user's own

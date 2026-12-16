@@ -1764,6 +1764,9 @@ urlpatterns = [
     path(
         "holidays-info-import/", views.holidays_info_import, name="holidays-info-import"
     ),
+    path(
+        "error-sheet/<uuid:token>/", views.download_error_sheet, name="error-sheet"
+    ),
     path("holiday-info-export/", views.holiday_info_export, name="holiday-info-export"),
     path(
         "get-upcoming-holidays/",

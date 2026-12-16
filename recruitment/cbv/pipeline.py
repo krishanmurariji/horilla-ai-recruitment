@@ -494,18 +494,32 @@ class CandidateList(HorillaListView):
 
     def bulk_update_accessibility(self):
         """
-        Bulk Update accessiblity
+        Bulk Update accessiblity: the change permission, or managing the list's
+        stage or its job. Read from the stage, not from the list's candidates: the
+        list built again for its Bulk Update request (HorillaListView.list_action)
+        has not loaded them.
         """
         if not self.kwargs.get("stage_id"):
             return super().bulk_update_accessibility()
-        first_cand_in_stage = self.queryset.first()
-        return super().bulk_update_accessibility() or (
-            first_cand_in_stage
+        if super().bulk_update_accessibility():
+            return True
+        employee = getattr(self.request.user, "employee_get", None)
+        stage = (
+            models.Stage.objects.filter(pk=self.kwargs["stage_id"])
+            .select_related("recruitment_id")
+            .first()
+        )
+        return bool(
+            employee
+            and stage
             and (
-                self.request.user.employee_get
-                in first_cand_in_stage.stage_id.stage_managers.all()
-                or self.request.user.employee_get
-                in first_cand_in_stage.recruitment_id.recruitment_managers.all()
+                stage.stage_managers.filter(pk=employee.pk).exists()
+                or (
+                    stage.recruitment_id
+                    and stage.recruitment_id.recruitment_managers.filter(
+                        pk=employee.pk
+                    ).exists()
+                )
             )
         )
 

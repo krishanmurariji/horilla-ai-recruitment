@@ -11,7 +11,7 @@ Updated functions under test:
 from datetime import date, timedelta
 
 from django.contrib.auth.models import Permission
-from django.test import Client, TestCase
+from django.test import Client
 from django.urls import reverse
 
 from attendance.methods.utils import attendance_day_checking, monthly_leave_days
@@ -25,6 +25,7 @@ from base.models import (
     WorkType,
 )
 from employee.models import Employee, EmployeeWorkInformation
+from horilla.isolated_testcase import IsolatedTestCase
 
 # ─── Shared fixture ────────────────────────────────────────────────────────────
 
@@ -105,7 +106,7 @@ class HolidayFixtureMixin:
 # ─── 1. attendance_day_checking() ─────────────────────────────────────────────
 
 
-class TestAttendanceDayChecking(HolidayFixtureMixin, TestCase):
+class TestAttendanceDayChecking(HolidayFixtureMixin, IsolatedTestCase):
     """
     attendance_day_checking() must return '00:00' only for holidays
     that apply to the given employee.
@@ -162,7 +163,7 @@ class TestAttendanceDayChecking(HolidayFixtureMixin, TestCase):
 # ─── 2. Attendance.adjust_minimum_hour() ──────────────────────────────────────
 
 
-class TestAttendanceAdjustMinimumHour(HolidayFixtureMixin, TestCase):
+class TestAttendanceAdjustMinimumHour(HolidayFixtureMixin, IsolatedTestCase):
     """
     Attendance.adjust_minimum_hour() must set minimum_hour='00:00' and
     is_holiday=True only for holidays applicable to the attendance's employee.
@@ -219,7 +220,7 @@ class TestAttendanceAdjustMinimumHour(HolidayFixtureMixin, TestCase):
 # ─── 3. leave_dates filtering logic (work_records_change_month) ───────────────
 
 
-class TestLeaveDatesFiltering(HolidayFixtureMixin, TestCase):
+class TestLeaveDatesFiltering(HolidayFixtureMixin, IsolatedTestCase):
     """
     Mirrors the logic in work_records_change_month that builds leave_dates.
     Specific holiday dates must be filtered out so they don't mark the
@@ -260,7 +261,7 @@ class TestLeaveDatesFiltering(HolidayFixtureMixin, TestCase):
 # ─── 4. Per-employee specific holiday dict (work_record_export) ───────────────
 
 
-class TestExportPerEmployeeHoliday(HolidayFixtureMixin, TestCase):
+class TestExportPerEmployeeHoliday(HolidayFixtureMixin, IsolatedTestCase):
     """
     Mirrors the logic in work_record_export that builds specific_employee_holidays.
     emp_a must have the specific holiday date; emp_b must not.
@@ -312,7 +313,7 @@ import json as _json
 from recruitment.factories import PASSWORD, CompanyFactory, EmployeeFactory
 
 
-class AttendanceRequestOwnershipTests(TestCase):
+class AttendanceRequestOwnershipTests(IsolatedTestCase):
     def setUp(self):
         self.company = CompanyFactory()
         self.employee_a = EmployeeFactory(company=self.company)

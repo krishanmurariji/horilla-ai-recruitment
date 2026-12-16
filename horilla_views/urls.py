@@ -78,4 +78,22 @@ urlpatterns = [
         name="dynamic-path",
     ),
     path("export-list-view/<slug:short_id>/", views.export_data, name="export-list"),
+    # Requests after a generic page, served by whichever server process gets them:
+    # what they need is in the cache or in the URL, not in a URL added while the
+    # page was served.
+    path(
+        "list-action/<str:token>/<str:action>/",
+        views.list_action,
+        name="list-action",
+    ),
+    path(
+        "dynamic-create/<str:field>/",
+        views.dynamic_create,
+        name="dynamic-create",
+    ),
+    path(
+        "generic-delete-related/<str:delete_model>/<str:delete_pk>/<str:related_model>/",
+        views.generic_delete_related_list,
+        name="generic-delete-related",
+    ),
 ]

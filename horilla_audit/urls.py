@@ -5,6 +5,9 @@ from django.urls import path
 from horilla_audit import views
 
 urlpatterns = [
+    # Was added to urlpatterns when the context processor was first imported,
+    # so a freshly started worker answered 404 until it had rendered a page.
+    path("horilla-audit-log", views.dynamic_tag, name="horilla-audit-log"),
     path(
         "settings/audit-history/",
         views.audit_history_settings_view,
