@@ -39,6 +39,10 @@
         {% if can_cancel %}
           <form method="post" action="{% url 'vertex-bill-cancel' bill.pk %}" onsubmit="return confirm('{% trans "Cancel this bill? It stays on record but is no longer due."|escapejs %}');">{% csrf_token %}<button type="submit" class="oh-btn oh-btn--light"><ion-icon name="close-circle-outline" class="me-1"></ion-icon>{% trans "Cancel bill" %}</button></form>
         {% endif %}
+        {% if can_discard %}
+          {# a draft seen by someone who may discard it but not finish it (finishing it opens the form instead) #}
+          <form method="post" action="{% url 'vertex-bill-discard' bill.pk %}" onsubmit="return confirm('{% trans "Discard this draft and its file?"|escapejs %}');">{% csrf_token %}<button type="submit" class="oh-btn oh-btn--light"><ion-icon name="trash-outline" class="me-1"></ion-icon>{% trans "Discard draft" %}</button></form>
+        {% endif %}
       </div>
     </div>
 

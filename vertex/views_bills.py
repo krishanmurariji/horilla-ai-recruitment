@@ -59,6 +59,7 @@ def _form_page(request, form, bill=None):
             "reading_error": error,
             "filled": set(bill.filled_fields or []) if bill else set(),
             "warnings": bills.warnings_for(bill) if bill and bill.pk else [],
+            "can_discard": bool(bill and bill.pk and access.can_discard_bill(request.user, bill)),
         },
     )
 
@@ -109,8 +110,8 @@ def bill_upload(request):
 
 
 @login_required
-@permission_required("vertex.change_bill")
 def bill_edit(request, pk):
+    """change_bill, or add_bill for a draft one uploaded oneself: see access.can_edit_bill."""
     bill = _bill_or_404(request, pk)
     if not access.can_edit_bill(request.user, bill):
         return handle_no_permission(request)
@@ -133,7 +134,6 @@ def bill_reading(request, pk):
 
 
 @login_required
-@permission_required("vertex.change_bill")
 @post_only
 def bill_read_again(request, pk):
     bill = _bill_or_404(request, pk)
@@ -158,6 +158,7 @@ def bill_detail(request, pk):
             "can_edit": access.can_edit_bill(request.user, bill),
             "can_pay": access.can_pay_bill(request.user, bill),
             "can_cancel": access.can_cancel_bill(request.user, bill),
+            "can_discard": access.can_discard_bill(request.user, bill),
             "can_open": access.can_open_bill(request.user, bill),
             "warnings": bills.warnings_for(bill) if bill.status == BillStatus.UNPAID else [],
         },
@@ -188,7 +189,7 @@ def bill_document(request, pk):
 
 
 @login_required
-@permission_required("vertex.change_bill")
+@permission_required("vertex.change_billcancellation")
 @post_only
 def bill_cancel(request, pk):
     bill = _bill_or_404(request, pk)
@@ -204,7 +205,7 @@ def bill_cancel(request, pk):
 
 
 @login_required
-@permission_required("vertex.change_bill")
+@permission_required("vertex.delete_bill")
 @post_only
 def bill_discard(request, pk):
     bill = _bill_or_404(request, pk)

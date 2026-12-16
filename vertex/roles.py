@@ -93,15 +93,19 @@ ROLES = {
         "view_talentanalytics", "view_payrollexport", "view_managementreport",
     ],
     # finance: approves and sees every expense, can read the expense settings, and looks after every bill
-    # (enters them, marks them paid, gets the due-date alerts)
+    # (enters, edits, discards drafts, marks paid, cancels, sets and gets the due-date alerts). Each bill
+    # action is a permission of its own (vertex/models.py, under Bill): these lists are only starting sets.
     "Vertex - Accountant": [
         *PROJECTS_VIEW, "view_expense", "view_allexpenses", "change_expenseapproval", "view_expensesetting",
         "view_bill", "add_bill", "change_bill", "delete_bill", "view_allbills",
+        "change_billpayment", "change_billcancellation", "change_billalertsetting", "view_billalert",
     ],
     # front desk: raises payment requests, uploads the invoice and marks its own expenses paid; enters the
-    # bills that arrive and sees the ones it entered
+    # bills that arrive and sees the ones it entered (edits, discards drafts, marks paid and cancels them:
+    # the same as before these became separate permissions)
     "Vertex - Front Desk": [
         *PROJECTS_VIEW, "view_expense", "add_expense", "change_expense", "view_bill", "add_bill", "change_bill",
+        "delete_bill", "change_billpayment", "change_billcancellation",
     ],
 }
 

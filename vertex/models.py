@@ -2178,6 +2178,48 @@ class AllBills(Bill):
         verbose_name_plural = _("Bills (all)")
 
 
+# Every action on a bill has a permission of its own, given to anyone on its own (directly or through a
+# group); the roles in vertex/roles.py are only starting sets. Bill itself carries view (own bills), add,
+# change (edit the details) and delete (discard a draft); the switches below carry the rest. Each shows in
+# Settings > Permissions as a row of its own; only the one checkbox named here is used.
+
+
+class BillPayment(Bill):
+    """Permission switch only: ``change_billpayment`` marks a bill paid, with its date, mode and reference."""
+
+    class Meta:
+        proxy = True
+        verbose_name = _("Bill payment")
+        verbose_name_plural = _("Bill payments")
+
+
+class BillCancellation(Bill):
+    """Permission switch only: ``change_billcancellation`` cancels an unpaid bill (it stays on record)."""
+
+    class Meta:
+        proxy = True
+        verbose_name = _("Bill cancellation")
+        verbose_name_plural = _("Bill cancellations")
+
+
+class BillAlertSetting(Bill):
+    """Permission switch only: ``change_billalertsetting`` sets when the due-date alerts go out."""
+
+    class Meta:
+        proxy = True
+        verbose_name = _("Bill alert settings")
+        verbose_name_plural = _("Bill alert settings")
+
+
+class BillAlert(Bill):
+    """Permission switch only: ``view_billalert`` gets the due-date alerts of every bill one can see."""
+
+    class Meta:
+        proxy = True
+        verbose_name = _("Bill due-date alerts")
+        verbose_name_plural = _("Bill due-date alerts")
+
+
 # ---------------------------------------------------------------------------
 # Dashboard and talent analytics: permission switches only
 # ---------------------------------------------------------------------------
