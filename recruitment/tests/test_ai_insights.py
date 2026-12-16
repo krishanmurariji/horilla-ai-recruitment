@@ -716,6 +716,14 @@ class InsightPanelViewTests(BreakdownTestCase):
         html = self.match_panel()
         self.assertIn("Best Match", html)
         self.assertIn("No better job match found", html)
+        # the box names the job the others were compared with
+        self.assertIn(
+            "None of the other open jobs in this company fits this candidate"
+            " better than Backend Engineer, based on skills",
+            html,
+        )
+        # said once, in the box: no repeat of it above the job fit card
+        self.assertNotIn("No stronger match found", html)
 
     def test_unscored_candidate_gets_no_best_match_badge(self):
         self.suggestion(status="no_better_match")
@@ -744,13 +752,17 @@ class InsightPanelViewTests(BreakdownTestCase):
         html = self.match_panel()
         self.assertNotIn("Best Match", html)
         self.assertIn("No better job match found", html)
-        self.assertIn("the fit for this job is weak", html)
+        self.assertIn("better than Backend Engineer, but their fit for it is weak", html)
 
     def test_no_other_open_jobs(self):
         self.suggestion(status="no_better_match", error_message=NO_OTHER_JOBS_MESSAGE)
         html = self.match_panel()
         self.assertIn("No other open jobs", html)
         self.assertNotIn("No better job match found", html)
+        self.assertNotIn("No other open jobs to compare against.", html)
+        self.assertIn(
+            "There are no other open jobs in this company to compare against", html
+        )
 
     def test_stronger_match(self):
         other = self.other_job()

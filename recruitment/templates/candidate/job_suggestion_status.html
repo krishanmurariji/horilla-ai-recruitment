@@ -49,12 +49,6 @@
     {% endif %}
   </div>
 
-  {% if fit.best_match %}
-    <p class="aii-note" style="margin-bottom:.75rem;">
-      {% if fit.no_other_jobs %}{% trans "No other open jobs to compare against." %}{% else %}{% trans "No stronger match found among other open jobs." %}{% endif %}
-    </p>
-  {% endif %}
-
   <div class="aii-fit aii-fit--{{ fit.current.tone }}">
     <div class="aii-fit-icon" style="color:{{ fit.current.color }};"><ion-icon name="locate-outline"></ion-icon></div>
     <div class="aii-fit-body">
@@ -134,13 +128,13 @@
       <div>
         {% if fit.no_other_jobs %}
           <strong>{% trans "No other open jobs" %}</strong>
-          {% trans "There are no other open job openings in this company to compare against right now." %}
+          {% trans "There are no other open jobs in this company to compare against right now." %}
         {% elif fit.weak_fit %}
           <strong>{% trans "No better job match found" %}</strong>
-          {% trans "None of the other open jobs fits this candidate better, but the fit for this job is weak." %}
+          {% blocktrans with job=fit.current_job %}None of the other open jobs in this company fits this candidate better than {{ job }}, but their fit for it is weak.{% endblocktrans %}
         {% else %}
           <strong>{% trans "No better job match found" %}</strong>
-          {% trans "This is the best available match among other open jobs based on skills, experience, and role requirements." %}
+          {% blocktrans with job=fit.current_job %}None of the other open jobs in this company fits this candidate better than {{ job }}, based on skills, experience, and role requirements.{% endblocktrans %}
         {% endif %}
       </div>
     </div>
