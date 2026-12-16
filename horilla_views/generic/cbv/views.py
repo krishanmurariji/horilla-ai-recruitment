@@ -2,10 +2,16 @@
 horilla/generic/views.py
 """
 
+import datetime
+import decimal
+import hashlib
+import importlib
 import io
 import json
 import logging
+import pickle
 import traceback
+import uuid
 from typing import Any
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse, urlunparse
 
@@ -20,12 +26,20 @@ from django.core.paginator import Page
 from django.db import transaction
 from django.db.models import CharField, F
 from django.db.models.functions import Cast
-from django.http import Http404, HttpRequest, HttpResponse, JsonResponse, QueryDict
+from django.http import (
+    Http404,
+    HttpRequest,
+    HttpResponse,
+    HttpResponseNotFound,
+    JsonResponse,
+    QueryDict,
+)
 from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.urls import resolve, reverse
 from django.utils import translation
 from django.utils.decorators import method_decorator
+from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import DetailView, FormView, ListView, TemplateView
 from xhtml2pdf import pisa
@@ -73,6 +87,98 @@ def _locking_manager(model):
     """
     manager = model.objects
     return manager.entire() if hasattr(manager, "entire") else manager
+
+
+# The app runs several server processes (gunicorn workers), and the request after
+# a page (its Bulk Update, its import, the "Dynamic create" pop-up of a form) can
+# be served by another one than the page. What that request needs is kept in the
+# cache, a database table every process reads, under the visitor's session, for as
+# long as the session lasts; the URLs themselves are fixed routes in
+# horilla_views/urls.py. Adding a URL to urlpatterns while serving a page made it
+# known to that one process only, until it restarted, and grew urlpatterns with
+# every page.
+FOLLOW_UP_TIMEOUT = settings.SESSION_COOKIE_AGE
+
+_PLAIN_TYPES = (
+    str,
+    int,
+    float,
+    bool,
+    type(None),
+    Promise,
+    datetime.date,
+    datetime.time,
+    datetime.timedelta,
+    decimal.Decimal,
+    uuid.UUID,
+)
+
+
+def _is_plain(value, depth=0) -> bool:
+    """
+    True for text, numbers, dates and lists or dicts of them: values that mean the
+    same in any process and are cheap to keep.
+    """
+    if isinstance(value, _PLAIN_TYPES):
+        return True
+    if depth > 6:
+        return False
+    if type(value) in (list, tuple, set, frozenset):
+        return all(_is_plain(item, depth + 1) for item in value)
+    if type(value) is dict:
+        return all(
+            isinstance(key, (str, int)) and _is_plain(item, depth + 1)
+            for key, item in value.items()
+        )
+    return False
+
+
+def _storable(value) -> bool:
+    try:
+        pickle.dumps(value)
+    except Exception:
+        return False
+    return True
+
+
+def class_path(cls) -> str:
+    """
+    Where another process finds this class ("module:Outer.Name"), or "" for a class
+    defined inside a function, which no other process can find.
+    """
+    if "<locals>" in cls.__qualname__:
+        return ""
+    return f"{cls.__module__}:{cls.__qualname__}"
+
+
+def import_class(path: str):
+    """The class a class_path() names; None if it does not name one."""
+    module_name, _, qualname = (path or "").partition(":")
+    if not module_name or not qualname:
+        return None
+    try:
+        found = importlib.import_module(module_name)
+        for part in qualname.split("."):
+            found = getattr(found, part)
+    except (ImportError, AttributeError):
+        return None
+    return found if isinstance(found, type) else None
+
+
+def session_key_of(request) -> str:
+    """The visitor's session key, creating the session if it has none yet."""
+    if not request.session.session_key:
+        request.session.save()
+    return request.session.session_key
+
+
+def dynamic_create_cache_key(session_key: str, field: str) -> str:
+    """Cache key of the form view a form's "Dynamic create" option opens for a field."""
+    return f"{session_key}cbv{field}dynamic-create-view"
+
+
+def _list_action_cache_key(session_key: str, token: str) -> str:
+    return f"horilla-list-action:{session_key}:{token}"
 
 
 class HorillaListView(ListView):
@@ -189,6 +295,13 @@ class HorillaListView(ListView):
 
         return view
 
+    def __new__(cls, *args, **kwargs):
+        view = super().__new__(cls)
+        # what the list was built with, to build it again for its Bulk Update and
+        # import requests (see list_action)
+        view._built_with = dict(kwargs)
+        return view
+
     def __init__(self, **kwargs: Any) -> None:
         if not self.view_id:
             self.view_id = get_short_uuid(4)
@@ -197,6 +310,122 @@ class HorillaListView(ListView):
         self.ordered_ids_key = f"ordered_ids_{self.model.__name__.lower()}"
         request = getattr(_thread_locals, "request", None)
         self.request = request
+
+    # Instance attributes not kept for the Bulk Update and import requests: they
+    # are set again there, or belong to the page's request.
+    _not_kept_for_list_actions = {
+        "request",
+        "args",
+        "kwargs",
+        "head",
+        "_built_with",
+        "post_bulk_path",
+    }
+
+    def remember_for_list_actions(self) -> str:
+        """
+        Keep what this list's Bulk Update and import requests need to build it
+        again, for the visitor's session, and return the token their URLs carry.
+
+        That is the class, what it was built with (an as_view() list gets its URL's
+        arguments that way), its URL arguments, and its attributes set on the
+        page that are plain values: its view_id, the selected-records key its get()
+        sets, and the like. Those requests get the page's query string too, so
+        self.request.GET is the page's there, as it was here. The page's queryset,
+        its forms and the like are not kept.
+        """
+        path = class_path(type(self))
+        if not path:
+            logger.warning(
+                "%s is defined inside a function: its Bulk Update and import work "
+                "only when the same server process serves them",
+                type(self).__qualname__,
+            )
+        built_with = {
+            key: value
+            for key, value in self._built_with.items()
+            if (_is_plain(value) or isinstance(value, type)) and _storable(value)
+        }
+        attrs = {
+            key: value
+            for key, value in vars(self).items()
+            if key not in self._not_kept_for_list_actions
+            and _is_plain(value)
+            and _storable(value)
+        }
+        url_kwargs = getattr(self, "kwargs", None) or {}
+        entry = {
+            "view": path,
+            "built_with": built_with,
+            "args": [arg for arg in (getattr(self, "args", None) or ()) if _is_plain(arg)],
+            "kwargs": {
+                key: value
+                for key, value in url_kwargs.items()
+                if _is_plain(value) and _storable(value)
+            },
+            "attrs": attrs,
+        }
+        # the same list on the same page gets the same token, so a page opened
+        # again replaces its entry instead of adding one
+        token = hashlib.sha256(pickle.dumps(entry)).hexdigest()[:24]
+        CACHE.set(
+            _list_action_cache_key(session_key_of(self.request), token),
+            entry,
+            timeout=FOLLOW_UP_TIMEOUT,
+        )
+        return token
+
+    # The requests a list sends after its page: URL action -> method of the list
+    list_actions = {
+        "bulk-form": "serve_bulk_form",
+        "bulk-update": "handle_bulk_submission",
+        "import-sheet": "serve_import_sheet",
+        "import": "import_records",
+    }
+
+    def list_action_path(self, token: str, action: str, page_query=True) -> str:
+        """
+        The path, without its leading "/" (the templates add it), of one of the
+        list's requests after its page; with the page's query string unless told not.
+        """
+        path = reverse("list-action", kwargs={"token": token, "action": action})
+        query = self.request.GET.urlencode() if page_query else ""
+        return path.lstrip("/") + (f"?{query}" if query else "")
+
+    @staticmethod
+    def list_action(request, token: str, action: str):
+        """
+        Serve a list's Bulk Update or import request, in whichever process: build
+        the list again from what remember_for_list_actions() kept for this session
+        and call its method for the action. That method gets this request; the list's
+        self.request is this request too, whose query string is the page's.
+        """
+        method_name = HorillaListView.list_actions.get(action)
+        entry = CACHE.get(_list_action_cache_key(session_key_of(request), token))
+        view_class = import_class(entry["view"]) if entry else None
+        if (
+            not method_name
+            or not view_class
+            or not issubclass(view_class, HorillaListView)
+        ):
+            return HttpResponseNotFound(
+                str(_("This list has expired. Reload the page and try again."))
+            )
+        previous = getattr(_thread_locals, "request", None)
+        _thread_locals.request = request  # what the list's __init__ reads
+        try:
+            view = view_class(**entry["built_with"])
+        finally:
+            _thread_locals.request = previous
+        view.request = request
+        view.args = tuple(entry["args"])
+        view.kwargs = dict(entry["kwargs"])
+        for key, value in entry["attrs"].items():
+            setattr(view, key, value)
+        view.post_bulk_path = view.list_action_path(
+            token, "bulk-update", page_query=False
+        )
+        return getattr(view, method_name)(request)
 
     def post(self, *args, **kwargs):
         """
@@ -481,7 +710,6 @@ class HorillaListView(ListView):
             #         ordered_ids.append(str(instance.pk))
 
         # CACHE.get(self.request.session.session_key + "cbv")[HorillaListView] = context
-        from horilla.urls import path, urlpatterns
 
         self.export_path = (
             reverse("export-list", kwargs={"short_id": self.view_id})
@@ -489,53 +717,27 @@ class HorillaListView(ListView):
         )
         context["export_path"] = self.export_path
 
+        # The import and Bulk Update requests go to the fixed list-action route,
+        # served by any process (see list_action).
+        bulk_update = bool(self.bulk_update_fields) and self.bulk_update_accessibility()
+        token = (
+            self.remember_for_list_actions()
+            if self.import_fields or bulk_update
+            else ""
+        )
         if self.import_fields:
-            get_import_sheet_path = (
-                f"get-import-sheet-{self.view_id}-{self.request.session.session_key}/"
+            context["get_import_sheet_path"] = self.list_action_path(
+                token, "import-sheet"
             )
-            post_import_sheet_path = (
-                f"post-import-sheet-{self.view_id}-{self.request.session.session_key}/"
-            )
-            urlpatterns.append(
-                path(
-                    get_import_sheet_path,
-                    self.serve_import_sheet,
-                )
-            )
-            urlpatterns.append(
-                path(
-                    post_import_sheet_path,
-                    self.import_records,
-                )
-            )
-
-            session_key = self.request.session.session_key
-
-            context["get_import_sheet_path"] = get_import_sheet_path
-            context["post_import_sheet_path"] = post_import_sheet_path
+            context["post_import_sheet_path"] = self.list_action_path(token, "import")
         context["import_fields"] = self.import_fields
-        if self.bulk_update_fields and self.bulk_update_accessibility():
-            get_bulk_path = (
-                f"get-bulk-update-{self.view_id}-{self.request.session.session_key}/"
-            )
-            post_bulk_path = (
-                f"post-bulk-update-{self.view_id}-{self.request.session.session_key}/"
-            )
-            self.post_bulk_path = post_bulk_path
-            urlpatterns.append(
-                path(
-                    get_bulk_path,
-                    self.serve_bulk_form,
-                )
-            )
-            urlpatterns.append(
-                path(
-                    post_bulk_path,
-                    self.handle_bulk_submission,
-                )
+        if bulk_update:
+            # generic/bulk_form.html adds the query string of its own request
+            self.post_bulk_path = self.list_action_path(
+                token, "bulk-update", page_query=False
             )
             context["bulk_update_fields"] = self.bulk_update_fields
-            context["bulk_path"] = get_bulk_path
+            context["bulk_path"] = self.list_action_path(token, "bulk-form")
         context["export_formats"] = self.export_formats
         context["import_help"] = self.import_help
         context["import_accessibility"] = self.import_accessibility()
@@ -2142,16 +2344,12 @@ class HorillaFormView(FormView):
                         },
                     )
 
-                    from django.urls import path
-
-                    from horilla.urls import urlpatterns
-
-                    urlpatterns.append(
-                        path(
-                            f"dynamic-path-{field}-{self.request.session.session_key}",
-                            view.as_view(),
-                            name=f"dynamic-path-{field}-{self.request.session.session_key}",
-                        )
+                    # the pop-up is the fixed dynamic-create route, served by any
+                    # process: it opens the form view kept here for the session
+                    CACHE.set(
+                        dynamic_create_cache_key(session_key_of(self.request), field),
+                        class_path(view),
+                        timeout=FOLLOW_UP_TIMEOUT,
                     )
                     queryset = form.fields[field].queryset
                     choices = [(instance.id, instance) for instance in queryset]
