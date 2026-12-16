@@ -214,3 +214,52 @@ class StartUpRouteTests(AccessTestCase):
             reverse("leave-employee-dashboard") + "?dashboard=true",
             fetch_redirect_response=False,
         )
+
+    def test_attendance_link_sends_each_user_to_their_page(self):
+        response = self.client_for(self.mgr_user).get("/attendance/")
+        self.assertRedirects(
+            response, reverse("attendance-dashboard"), fetch_redirect_response=False
+        )
+        response = self.client_for(self.hr_user).get("/attendance/")
+        self.assertRedirects(
+            response, reverse("attendance-view"), fetch_redirect_response=False
+        )
+
+    def test_logged_out_section_links_go_to_login(self):
+        """
+        Someone who isn't logged in is sent to the login page by every section
+        link. /attendance/ looked up whether they manage anyone and failed (a
+        500) instead.
+        """
+        client = Client()
+        login = reverse("login")
+        response = client.get("/attendance/")
+        self.assertRedirects(
+            response, f"{login}?next=/attendance/", fetch_redirect_response=False
+        )
+        response = client.get("/attendance/", **HX)
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response["HX-Refresh"], "true")
+
+        for path in (
+            "/recruitment/",
+            "/onboarding/",
+            "/employee/",
+            "/leave/",
+            "/payroll/",
+            "/pms/",
+            "/asset/",
+            "/project/",
+            "/helpdesk/",
+        ):
+            with self.subTest(path=path):
+                # The section's landing page, then the login page (/login/, or
+                # /login from Django's own login_required).
+                response = client.get(path)
+                self.assertEqual(response.status_code, 302)
+                response = client.get(response["Location"])
+                self.assertEqual(response.status_code, 302)
+                location = response["Location"]
+                self.assertEqual(
+                    location.split("?")[0].rstrip("/"), login.rstrip("/"), location
+                )
