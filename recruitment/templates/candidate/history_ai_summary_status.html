@@ -3,8 +3,9 @@
   Status of the AI's plain-language wording of the History tab's rows
   (recruitment/ai_history_summary.py), written when Analyze / Re-analyze is
   pressed, and for rows added since when the tab is opened. Shows a line
-  only while the AI is working or after it failed; the wording itself is
-  on the rows. Styles live in candidate/history.html.
+  only after the AI failed; the wording itself is on the rows. While the AI
+  is working the panel is empty: the button's "Analyzing..." says so.
+  Styles live in candidate/history.html.
 
   The panel refreshes itself only while the AI is working. Its hx-get must
   not be there otherwise: htmx's default trigger for a div is a click, so
@@ -22,12 +23,7 @@
     hx-swap="outerHTML"
   {% endif %}
 >
-  {% if running %}
-    <div class="ah-note ah-note--muted">
-      <ion-icon name="sync-outline" class="ah-spin"></ion-icon>
-      <span>{% trans "Rewording the steps in simple, everyday words..." %}</span>
-    </div>
-  {% elif latest.status == "error" %}
+  {% if not running and latest.status == "error" %}
     <div class="ah-note ah-note--error">
       <ion-icon name="warning-outline"></ion-icon>
       <span>{% if has_wording %}{% trans "The last rewording by AI failed, so the steps keep their earlier wording." %}{% else %}{% trans "The steps could not be reworded in plain words." %}{% endif %}{% if latest.error_message %} {{ latest.error_message }}{% endif %}</span>
