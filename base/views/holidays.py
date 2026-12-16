@@ -8,7 +8,6 @@ from horilla.post_only import post_only
 import csv
 import json
 import os
-import uuid
 from urllib.parse import parse_qs, unquote
 
 import pandas as pd
@@ -16,7 +15,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.files.base import ContentFile
 from django.db.models import ProtectedError
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -36,7 +35,7 @@ from base.methods import (
 from base.models import WEEK_DAYS, WEEKS, CompanyLeaves, Holidays
 from horilla.decorators import hx_request_required, login_required, permission_required
 from horilla.http.response import HorillaRedirect
-from horilla.methods import remove_dynamic_url
+from horilla.methods import store_error_sheet, take_error_sheet
 
 
 def generate_error_report(error_list, error_data, file_name):
@@ -67,19 +66,19 @@ def generate_error_report(error_list, error_data, file_name):
     worksheet.set_column("A:Z", 30)
     writer.close()
 
-    def get_error_sheet(request):
-        remove_dynamic_url(path_info)
-        return response
-
-    from base.urls import path, urlpatterns
-
-    # Create a unique path for the error file download
-    path_info = f"error-sheet-{uuid.uuid4()}"
-    urlpatterns.append(path(path_info, get_error_sheet, name=path_info))
-    settings.DYNAMIC_URL_PATTERNS.append(path_info)
+    path_info = store_error_sheet(response)
     for key in error_data:
         error_data[key] = []
     return path_info
+
+
+@login_required
+def download_error_sheet(request, token):
+    """The error sheet of an import this user ran (the import popup's download link)."""
+    response = take_error_sheet(request, token)
+    if response is None:
+        raise Http404(_("This error file has expired or was already downloaded."))
+    return response
 
 
 @login_required

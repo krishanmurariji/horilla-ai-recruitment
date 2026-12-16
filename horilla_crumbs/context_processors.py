@@ -2,12 +2,10 @@ import uuid
 from urllib.parse import urlparse
 
 from django.apps import apps
-from django.shortcuts import redirect
-from django.urls import Resolver404, path, resolve, reverse
+from django.urls import Resolver404, resolve, reverse
 
 from base.context_processors import white_labelling_company
 from employee.models import Employee
-from horilla.urls import urlpatterns
 
 
 def is_valid_uuid(uuid_string):
@@ -513,43 +511,3 @@ def breadcrumbs(request):
             {"url": base_url, "name": company, "found": True}
         ]
     return {"breadcrumbs": request.session["breadcrumbs"]}
-
-
-def _section_redirect(url_name):
-    """Return a named redirect view that stores its destination for breadcrumb permission checks."""
-
-    def _redirect(request):
-        return redirect(url_name)
-
-    _redirect._redirect_to = url_name
-    return _redirect
-
-
-def _leave_redirect(request):
-    return redirect(reverse("leave-employee-dashboard") + "?dashboard=true")
-
-
-def _attendance_redirect(request):
-    from base.templatetags.basefilters import is_reportingmanager
-
-    if (
-        request.user.is_superuser
-        or request.user.has_perm("attendance.view_attendance")
-        or is_reportingmanager(request.user)
-    ):
-        return redirect("attendance-dashboard")
-    return redirect("attendance-view")
-
-
-urlpatterns.append(path("recruitment/", _section_redirect("recruitment-dashboard")))
-urlpatterns.append(
-    path("onboarding/", _section_redirect("onboarding-dashboard"))
-)
-urlpatterns.append(path("employee/", _section_redirect("ess-dashboard")))
-urlpatterns.append(path("attendance/", _attendance_redirect))
-urlpatterns.append(path("leave/", _leave_redirect))
-urlpatterns.append(path("payroll/", _section_redirect("view-payroll-dashboard")))
-urlpatterns.append(path("pms/", _section_redirect("dashboard-view")))
-urlpatterns.append(path("asset/", _section_redirect("asset-dashboard")))
-urlpatterns.append(path("project/", _section_redirect("project-dashboard-view")))
-urlpatterns.append(path("helpdesk/", _section_redirect("helpdesk-dashboard")))

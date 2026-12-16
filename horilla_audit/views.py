@@ -4,7 +4,7 @@ views.py
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext as _
@@ -16,8 +16,18 @@ from horilla_audit.forms import (
     AuditModelFieldsForm,
     field_choices_for,
 )
-from horilla_audit.models import AuditModelConfig
+from horilla_audit.models import AuditModelConfig, AuditTag
 from horilla_audit.registry import DEFAULT_TRACKED_MODELS
+
+
+def dynamic_tag(request):
+    """
+    This method is used to dynamically create history tags
+    """
+
+    title = request.POST["title"]
+    title = AuditTag.objects.get_or_create(title=title)
+    return JsonResponse({"id": title[0].id})
 
 
 def _audit_tracking_context():

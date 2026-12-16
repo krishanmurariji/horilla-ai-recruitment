@@ -210,6 +210,7 @@ from base.views.holidays import (  # noqa: F401
     company_leave_view,
     company_leaves_settings_view,
     csv_holiday_import,
+    download_error_sheet,
     excel_holiday_import,
     generate_error_report,
     get_upcoming_holidays,

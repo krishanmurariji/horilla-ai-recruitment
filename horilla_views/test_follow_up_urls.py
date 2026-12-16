@@ -46,8 +46,8 @@ def found(pattern, response):
 class FollowUpTestCase(AccessTestCase):
     def setUp(self):
         super().setUp()
-        # Some context processor modules add URLs when imported, on a worker's
-        # first page: every worker has those.
+        # base's context processor module adds a URL when imported (the
+        # middleware imports it when a worker starts): every worker has it.
         for engine in engines.all():
             getattr(engine, "engine", None) and engine.engine.template_context_processors
         self.start_up_urls = list(horilla.urls.urlpatterns)

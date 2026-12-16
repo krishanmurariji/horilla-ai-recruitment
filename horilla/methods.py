@@ -134,6 +134,64 @@ def get_urlencode(request):
     return previous_data
 
 
+def _error_sheet_cache_key(token):
+    return f"horilla-import-error-sheet:{token}"
+
+
+def store_error_sheet(response):
+    """
+    Keep an import's error sheet (an HttpResponse holding the file) for the
+    user who ran the import, and return the path its "Download Error File"
+    link opens (without the leading "/", which import_popup.html adds).
+
+    The sheet is kept in the default cache, a database table every server
+    process reads, so the download works whichever gunicorn worker serves it.
+    It used to be served by a URL added to urlpatterns during the import,
+    which only the worker that ran the import knew: any other answered 404,
+    and every import made urlpatterns longer.
+    """
+    import uuid
+
+    from django.core.cache import cache
+    from django.urls import reverse
+
+    from horilla.horilla_middlewares import _thread_locals
+
+    request = getattr(_thread_locals, "request", None)
+    user = getattr(request, "user", None)
+    token = uuid.uuid4()
+    cache.set(
+        _error_sheet_cache_key(token),
+        {
+            "content": response.content,
+            "content_type": response["Content-Type"],
+            "disposition": response.get("Content-Disposition", ""),
+            "user_id": user.pk if user is not None and user.is_authenticated else None,
+        },
+        timeout=settings.SESSION_COOKIE_AGE,
+    )
+    return reverse("error-sheet", kwargs={"token": token}).lstrip("/")
+
+
+def take_error_sheet(request, token):
+    """
+    The error sheet stored under token for this request's user, as a response,
+    or None. A sheet is served once, as its URL was before.
+    """
+    from django.core.cache import cache
+    from django.http import HttpResponse
+
+    key = _error_sheet_cache_key(token)
+    sheet = cache.get(key)
+    if not sheet or sheet["user_id"] not in (None, request.user.pk):
+        return None
+    cache.delete(key)
+    response = HttpResponse(sheet["content"], content_type=sheet["content_type"])
+    if sheet["disposition"]:
+        response["Content-Disposition"] = sheet["disposition"]
+    return response
+
+
 def remove_dynamic_url(path_info):
     """Function to remove a dynamically added URL from any app's urlpatterns."""
 
