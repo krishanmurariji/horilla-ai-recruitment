@@ -16,6 +16,8 @@ from django.utils import timezone
 from horilla.horilla_middlewares import _thread_locals, set_selected_company
 from vertex import performance
 from vertex.models import (
+    Bill,
+    BillStatus,
     CodeReview,
     Feedback,
     FeedbackCategoryScore,
@@ -190,6 +192,17 @@ class ScreenAccessTests(RoleMatrixBase):
         self.check_matrix("bill list", reverse("vertex-bill-list"), {"hr", "boss", "ceo", "acct", "desk"}, hx=True)
         self.check_matrix("add bill", reverse("vertex-bill-new"), {"acct", "desk"})
         self.check_matrix("bill alert settings", reverse("vertex-bill-alerts"), {"acct"}, hx=True)
+        # the front desk enters and corrects its bills; paying and cancelling them is finance's
+        bill = Bill.objects.create(
+            vendor_name="Paper House", total_amount=Decimal("1180"), status=BillStatus.UNPAID, created_by=self.people["desk"]
+        )
+        self.check_matrix("edit bill", bill.get_edit_url(), {"acct", "desk"})
+        self.check_matrix("pay bill", bill.get_pay_url(), {"acct"}, hx=True)
+        self.check_matrix("bill page offers paying", bill.get_absolute_url(), {"acct"}, marker=bill.get_pay_url())
+        self.check_matrix(
+            "bill page offers cancelling", bill.get_absolute_url(), {"acct"},
+            marker=reverse("vertex-bill-cancel", args=[bill.pk]),
+        )
 
     def test_the_sidebar_shows_each_person_only_their_own_screens(self):
         wanted = {
