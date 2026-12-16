@@ -232,37 +232,39 @@ class CandidateExportAdverse(IsolatedTestCase):
 
 
 class HistorySummaryWording(SimpleTestCase):
-    def record(self, field, old, new, who="Asha Admin"):
-        return {"when": "5 Nov 2026", "who": who, "kind": "change", "field": field, "old": old, "new": new}
+    """
+    The History tab's row sentences (recruitment/history_feed.py) with odd
+    stored values. They were built by helpers in ai_history_summary.py
+    before the AI rewording of each row replaced the overview.
+    """
+
+    FIELDS = ("stage_id", "hired", "canceled", "profile", "resume", "joining_date", "start_onboard", "anything_else")
 
     def test_odd_values_never_raise_and_never_show_python_leftovers(self):
-        from recruitment.ai_history_summary import _plain_change, _prompt_line
+        from recruitment.history_feed import change_sentence
 
         weird = [None, "", "None", True, False, "True", "False", 0, 3.5, [], {}, "x" * 5000, "  ", "Stage - (Job)", "é 🚀", "a\nb"]
         for old in weird:
             for new in weird:
-                for field in ("Stage", "Hired", "Canceled", "Profile", "Resume", "Joining date", "Start onboard", "Anything else"):
-                    record = self.record(field, old, new)
+                for field in self.FIELDS:
                     with self.subTest(field=field, old=repr(old)[:20], new=repr(new)[:20]):
-                        sentence = _plain_change(record)
-                        line = _prompt_line(record)
+                        sentence = change_sentence(field, field, old, new)
                         self.assertIsInstance(sentence, str)
-                        self.assertNotIn("'None'", sentence)
-                        self.assertNotIn("'True'", sentence)
-                        self.assertNotIn("'False'", sentence)
-                        self.assertTrue(line.startswith("5 Nov 2026"))
+                        self.assertNotIn('"None"', sentence)
+                        self.assertNotIn('"True"', sentence)
+                        self.assertNotIn('"False"', sentence)
 
     def test_the_system_user_is_named(self):
-        from recruitment.ai_history_summary import _who
+        from recruitment.history_feed import _who
 
-        self.assertEqual(_who({"updated_by": None}), "Ariel Bot")
+        self.assertEqual(_who(None)[0], "Ariel Bot")
 
     def test_stage_names_lose_the_job_suffix_and_flags_read_as_words(self):
-        from recruitment.ai_history_summary import _plain_change
+        from recruitment.history_feed import change_sentence
 
         self.assertEqual(
-            _plain_change(self.record("Stage", "Offered - (.Net Dev)", "Hired - (.Net Dev)")),
-            "Asha Admin moved the candidate from Offered to Hired.",
+            change_sentence("stage_id", "Stage", "Offered - (.Net Dev)", "Hired - (.Net Dev)"),
+            'Moved the candidate from "Offered" to "Hired".',
         )
-        self.assertEqual(_plain_change(self.record("Hired", "False", "True")), "Asha Admin marked the candidate as hired.")
-        self.assertEqual(_plain_change(self.record("Hired", "True", "False")), "Asha Admin took off the hired mark.")
+        self.assertEqual(change_sentence("hired", "Hired", "False", "True"), "Marked the candidate as hired.")
+        self.assertEqual(change_sentence("hired", "Hired", "True", "False"), "Removed the hired mark.")

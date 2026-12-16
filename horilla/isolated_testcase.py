@@ -17,6 +17,9 @@ request selected stays set, so the company-scoped managers of the next test
 filter on a company that no longer exists (and add DISTINCT, which PostgreSQL
 refuses together with FOR UPDATE). SQLite hid this by reusing the same ids
 after every rollback; PostgreSQL does not, so it is reset here too.
+
+Both are also cleared before setUpTestData, which runs once for the class
+before the first test's own setup and saves rows the same way.
 """
 
 from django.test import TestCase
@@ -25,6 +28,12 @@ from horilla.horilla_middlewares import _thread_locals, set_selected_company
 
 
 class IsolatedTestCase(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        _thread_locals.request = None
+        set_selected_company(None)
+        super().setUpClass()
+
     def _pre_setup(self):
         super()._pre_setup()
         _thread_locals.request = None

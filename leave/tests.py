@@ -15,6 +15,7 @@ from base.models import Company, Department, EmployeeShift, Holidays, WorkType
 from employee.models import Employee, EmployeeWorkInformation
 from leave.methods import holiday_dates_list
 from leave.models import PAYMENT_TYPE, LeaveType, LeaveTypeCondition
+from horilla.isolated_testcase import IsolatedTestCase
 from leave.services import evaluate_leave_type_conditions
 
 # ---------------------------------------------------------------------------
@@ -23,17 +24,25 @@ from leave.services import evaluate_leave_type_conditions
 
 
 def _make_leave_type(**kwargs):
-    lt = LeaveType.__new__(LeaveType)
-    lt.pk = 1
-    lt.id = 1
-    lt.name = kwargs.get("name", "Test Leave")
-    lt.payment = kwargs.get("payment", "paid")
-    lt.payment_type = kwargs.get("payment_type", "fully_paid")
-    lt.payment_percentage = kwargs.get("payment_percentage", None)
-    # Stub conditions as empty queryset by default
-    lt.conditions = MagicMock()
-    lt.conditions.all.return_value = []
-    return lt
+    """An unsaved LeaveType with the given payment settings."""
+    return LeaveType(
+        name=kwargs.get("name", "Test Leave"),
+        payment=kwargs.get("payment", "paid"),
+        payment_type=kwargs.get("payment_type", "paid"),
+        payment_percentage=kwargs.get("payment_percentage", None),
+    )
+
+
+def _leave_type_with_conditions(*conditions, name="Test Leave"):
+    """
+    A stand-in LeaveType for evaluate_leave_type_conditions, which reads only
+    its name and conditions.all(). (conditions is a many-to-many field, so an
+    unsaved LeaveType can't be given any.)
+    """
+    leave_type = MagicMock()
+    leave_type.name = name
+    leave_type.conditions.all.return_value = list(conditions)
+    return leave_type
 
 
 def _make_employee(**kwargs):
@@ -54,23 +63,16 @@ def _make_employee(**kwargs):
 class PaymentTypeChoicesTest(TestCase):
     def test_payment_type_choices_exist(self):
         keys = [k for k, _ in PAYMENT_TYPE]
-        self.assertIn("fully_paid", keys)
-        self.assertIn("half_paid", keys)
-        self.assertIn("unpaid", keys)
-        self.assertIn("custom", keys)
+        self.assertEqual(keys, ["paid", "unpaid", "custom"])
 
 
 class LeaveTypeGetPaymentPercentageTest(TestCase):
     def _lt(self, **kw):
         return _make_leave_type(**kw)
 
-    def test_fully_paid_returns_100(self):
-        lt = self._lt(payment_type="fully_paid")
+    def test_paid_returns_100(self):
+        lt = self._lt(payment_type="paid")
         self.assertEqual(lt.get_payment_percentage(), 100.0)
-
-    def test_half_paid_returns_50(self):
-        lt = self._lt(payment_type="half_paid")
-        self.assertEqual(lt.get_payment_percentage(), 50.0)
 
     def test_unpaid_returns_0(self):
         lt = self._lt(payment_type="unpaid")
@@ -94,13 +96,13 @@ class LeaveTypeGetPaymentPercentageTest(TestCase):
 
 
 class LeaveTypePaymentTypeDisplayTest(TestCase):
-    def test_fully_paid_display(self):
-        lt = _make_leave_type(payment_type="fully_paid")
+    def test_paid_display(self):
+        lt = _make_leave_type(payment_type="paid")
         self.assertIn("100", lt.payment_type_display())
 
-    def test_half_paid_display(self):
-        lt = _make_leave_type(payment_type="half_paid")
-        self.assertIn("50", lt.payment_type_display())
+    def test_unpaid_display(self):
+        lt = _make_leave_type(payment_type="unpaid")
+        self.assertIn("0%", lt.payment_type_display())
 
     def test_custom_display(self):
         lt = _make_leave_type(payment_type="custom", payment_percentage=Decimal("33"))
@@ -156,38 +158,33 @@ class GenderConditionTest(TestCase):
         return cond
 
     def test_matching_gender_passes(self):
-        lt = _make_leave_type()
-        lt.conditions.all.return_value = [self._gender_condition("female")]
+        lt = _leave_type_with_conditions(self._gender_condition("female"))
         employee = _make_employee(gender="female")
         is_eligible, msg = evaluate_leave_type_conditions(lt, employee)
         self.assertTrue(is_eligible)
         self.assertIsNone(msg)
 
     def test_wrong_gender_fails(self):
-        lt = _make_leave_type()
-        lt.conditions.all.return_value = [self._gender_condition("female")]
+        lt = _leave_type_with_conditions(self._gender_condition("female"))
         employee = _make_employee(gender="male")
         is_eligible, msg = evaluate_leave_type_conditions(lt, employee)
         self.assertFalse(is_eligible)
         self.assertIn("female", str(msg))
 
     def test_case_insensitive_gender_match(self):
-        lt = _make_leave_type()
-        lt.conditions.all.return_value = [self._gender_condition("Female")]
+        lt = _leave_type_with_conditions(self._gender_condition("Female"))
         employee = _make_employee(gender="female")
         is_eligible, _ = evaluate_leave_type_conditions(lt, employee)
         self.assertTrue(is_eligible)
 
     def test_maternity_female_only(self):
-        lt = _make_leave_type(name="Maternity Leave")
-        lt.conditions.all.return_value = [self._gender_condition("female")]
+        lt = _leave_type_with_conditions(self._gender_condition("female"), name="Maternity Leave")
         male = _make_employee(gender="male")
         is_eligible, msg = evaluate_leave_type_conditions(lt, male)
         self.assertFalse(is_eligible)
 
     def test_paternity_male_only(self):
-        lt = _make_leave_type(name="Paternity Leave")
-        lt.conditions.all.return_value = [self._gender_condition("male")]
+        lt = _leave_type_with_conditions(self._gender_condition("male"), name="Paternity Leave")
         female = _make_employee(gender="female")
         is_eligible, msg = evaluate_leave_type_conditions(lt, female)
         self.assertFalse(is_eligible)
@@ -200,20 +197,18 @@ class OncePerEmploymentConditionTest(TestCase):
         cond.value = None
         return cond
 
-    @patch("leave.services.AvailableLeave")
+    @patch("leave.models.AvailableLeave")
     def test_not_yet_assigned_passes(self, MockAL):
         MockAL.objects.filter.return_value.exists.return_value = False
-        lt = _make_leave_type()
-        lt.conditions.all.return_value = [self._once_condition()]
+        lt = _leave_type_with_conditions(self._once_condition())
         employee = _make_employee()
         is_eligible, msg = evaluate_leave_type_conditions(lt, employee)
         self.assertTrue(is_eligible)
 
-    @patch("leave.services.AvailableLeave")
+    @patch("leave.models.AvailableLeave")
     def test_already_assigned_blocks(self, MockAL):
         MockAL.objects.filter.return_value.exists.return_value = True
-        lt = _make_leave_type()
-        lt.conditions.all.return_value = [self._once_condition()]
+        lt = _leave_type_with_conditions(self._once_condition())
         employee = _make_employee()
         is_eligible, msg = evaluate_leave_type_conditions(lt, employee)
         self.assertFalse(is_eligible)
@@ -228,15 +223,13 @@ class MaritalStatusConditionTest(TestCase):
         return cond
 
     def test_matching_marital_passes(self):
-        lt = _make_leave_type()
-        lt.conditions.all.return_value = [self._marital_condition("married")]
+        lt = _leave_type_with_conditions(self._marital_condition("married"))
         employee = _make_employee(marital_status="married")
         is_eligible, _ = evaluate_leave_type_conditions(lt, employee)
         self.assertTrue(is_eligible)
 
     def test_wrong_marital_fails(self):
-        lt = _make_leave_type()
-        lt.conditions.all.return_value = [self._marital_condition("married")]
+        lt = _leave_type_with_conditions(self._marital_condition("married"))
         employee = _make_employee(marital_status="single")
         is_eligible, msg = evaluate_leave_type_conditions(lt, employee)
         self.assertFalse(is_eligible)
@@ -244,8 +237,7 @@ class MaritalStatusConditionTest(TestCase):
 
 class NoConditionsTest(TestCase):
     def test_no_conditions_always_eligible(self):
-        lt = _make_leave_type()
-        lt.conditions.all.return_value = []
+        lt = _leave_type_with_conditions()
         employee = _make_employee()
         is_eligible, msg = evaluate_leave_type_conditions(lt, employee)
         self.assertTrue(is_eligible)
@@ -255,7 +247,7 @@ class NoConditionsTest(TestCase):
 class MultipleConditionsTest(TestCase):
     """When multiple conditions are set, all must pass."""
 
-    @patch("leave.services.AvailableLeave")
+    @patch("leave.models.AvailableLeave")
     def test_all_pass(self, MockAL):
         MockAL.objects.filter.return_value.exists.return_value = False
 
@@ -267,14 +259,13 @@ class MultipleConditionsTest(TestCase):
         once_cond.condition_type = "once_per_employment"
         once_cond.value = None
 
-        lt = _make_leave_type()
-        lt.conditions.all.return_value = [gender_cond, once_cond]
+        lt = _leave_type_with_conditions(gender_cond, once_cond)
         employee = _make_employee(gender="female")
 
         is_eligible, msg = evaluate_leave_type_conditions(lt, employee)
         self.assertTrue(is_eligible)
 
-    @patch("leave.services.AvailableLeave")
+    @patch("leave.models.AvailableLeave")
     def test_first_fails_short_circuits(self, MockAL):
         MockAL.objects.filter.return_value.exists.return_value = False
 
@@ -286,8 +277,7 @@ class MultipleConditionsTest(TestCase):
         once_cond.condition_type = "once_per_employment"
         once_cond.value = None
 
-        lt = _make_leave_type()
-        lt.conditions.all.return_value = [gender_cond, once_cond]
+        lt = _leave_type_with_conditions(gender_cond, once_cond)
         employee = _make_employee(gender="male")  # fails gender check
 
         is_eligible, msg = evaluate_leave_type_conditions(lt, employee)
@@ -373,7 +363,7 @@ class LeaveHolidayFixtureMixin:
         return emp
 
 
-class TestHolidayDatesList(LeaveHolidayFixtureMixin, TestCase):
+class TestHolidayDatesList(LeaveHolidayFixtureMixin, IsolatedTestCase):
     """
     holiday_dates_list() must correctly expand multi-day holiday ranges
     and return the right dates when fed employee-filtered querysets.
@@ -431,7 +421,7 @@ class TestHolidayDatesList(LeaveHolidayFixtureMixin, TestCase):
         self.assertIn(end, dates)
 
 
-class TestAdminHolidayFilter(LeaveHolidayFixtureMixin, TestCase):
+class TestAdminHolidayFilter(LeaveHolidayFixtureMixin, IsolatedTestCase):
     """
     Admin views (leave_upcoming_holidays, employee_leave) use is_specific=False.
     They must show global holidays and hide specific ones.
@@ -469,7 +459,7 @@ class TestAdminHolidayFilter(LeaveHolidayFixtureMixin, TestCase):
         self.assertNotIn(self.future_global, qs)
 
 
-class TestEmployeeHolidayFilter(LeaveHolidayFixtureMixin, TestCase):
+class TestEmployeeHolidayFilter(LeaveHolidayFixtureMixin, IsolatedTestCase):
     """
     Employee-facing views (form_valid, employee_dashboard) use
     Q(is_specific=False) | Q(employees=employee).
@@ -509,7 +499,7 @@ class TestEmployeeHolidayFilter(LeaveHolidayFixtureMixin, TestCase):
         self.assertNotIn(self.past_specific, dates)
 
 
-class TestTodayHolidaysMethod(LeaveHolidayFixtureMixin, TestCase):
+class TestTodayHolidaysMethod(LeaveHolidayFixtureMixin, IsolatedTestCase):
     """
     Holidays.today_holidays() updated with employee=None parameter.
     Without employee: returns all holidays active today.
@@ -590,7 +580,7 @@ from leave.models import (
 )
 
 
-class CompensatoryLeaveFileDeletionIdorTests(TestCase):
+class CompensatoryLeaveFileDeletionIdorTests(IsolatedTestCase):
     """
     delete_comment_compensatory_file (leave/views.py) previously had NO
     permission or ownership check at all - any logged-in user could
