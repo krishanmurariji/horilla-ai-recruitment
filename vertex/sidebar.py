@@ -228,7 +228,8 @@ def expense_settings_accessibility(request, submenu, user_perms, *args, **kwargs
 
 
 def bill_alert_settings_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("vertex.change_billalertsetting")
+    user = request.user
+    return user.has_perm("vertex.change_billalertsetting") or user.has_perm("vertex.change_billalertsend")
 
 
 @settings_menu.register

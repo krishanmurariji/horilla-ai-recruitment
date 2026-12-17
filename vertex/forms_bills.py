@@ -156,11 +156,16 @@ class BillAlertSettingsForm(forms.Form):
     vm_hint = "Each alert goes in the bell and by e-mail to the person who entered the bill, and to the people picked below."
     vm_add_another = False
     vm_submit = _("Save settings")
-    cols = {"alerts_on": 12, "days_before": 12, "overdue_every": 12, "also_to": 12}
+    cols = {"alerts_on": 12, "alert_time": 12, "days_before": 12, "overdue_every": 12, "also_to": 12}
 
     alerts_on = forms.BooleanField(
         label=_("Send due-date alerts"), required=False,
         help_text=_("Switch off to stop every bill alert. Nothing is lost: they start again when switched back on."),
+    )
+    alert_time = forms.TimeField(
+        label=_("Send at"), input_formats=["%H:%M", "%H:%M:%S"],
+        widget=forms.TimeInput(attrs={"type": "time", "class": "oh-input w-100"}, format="%H:%M"),
+        help_text=_("The time of day the alerts go out, within 15 minutes after it."),
     )
     verbose_name = _("Bill alert settings")
 
@@ -187,6 +192,7 @@ class BillAlertSettingsForm(forms.Form):
         self.instance = instance
         days, every = bills.alert_settings()
         self.fields["alerts_on"].initial = bills.alerts_on()
+        self.fields["alert_time"].initial = bills.alert_time()
         self.fields["days_before"].initial = ",".join(str(d) for d in days)
         self.fields["overdue_every"].initial = every
         self.fields["also_to"].queryset = (

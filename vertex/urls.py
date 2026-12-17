@@ -193,6 +193,7 @@ urlpatterns = [
     path("bills/<int:pk>/discard/", views_bills.bill_discard, name="vertex-bill-discard"),
     path("bill-alert-settings/", views_bills.bill_alert_settings, name="vertex-bill-alert-settings"),
     path("bill-alert-settings/edit/", cbv_bills.BillAlertSettingsFormView.as_view(), name="vertex-bill-alerts"),
+    path("bill-alert-settings/send-now/", views_bills.bill_alerts_send_now, name="vertex-bill-alerts-send-now"),
     path("expense-settings/", views_expenses.expense_settings, name="vertex-expense-settings"),
     path("expense-settings/<int:pk>/edit/", cbv_expenses.ExpenseSettingFormView.as_view(), name="vertex-expense-settings-edit"),
     path("expense-settings/send/<str:kind>/", views_expenses.expense_summary_now, name="vertex-expense-summary-now"),
