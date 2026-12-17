@@ -1,0 +1,32 @@
+{% extends "settings.html" %}
+{% load i18n %}
+{% block settings %}
+{% include "vertex/_vx.html" %}
+<div class="oh-wrapper">
+<div class="vx-page" style="max-width:820px">
+  <div class="vx-header">
+    <div>
+      <h1 class="vx-h1">{% trans "Bill alerts" %}</h1>
+      <p class="vx-sub">{% trans "Reminders about unpaid bills in Bills & Invoices, before and after their due date." %}</p>
+    </div>
+    <button type="button" class="oh-btn oh-btn--secondary" hx-get="{% url 'vertex-bill-alerts' %}" hx-target="#genericModalBody" data-toggle="oh-modal-toggle" data-target="#genericModal"><ion-icon name="create-outline" class="me-1"></ion-icon>{% trans "Edit settings" %}</button>
+  </div>
+
+  <div class="vx-stack">
+    <div class="vx-card vx-card--pad">
+      <div class="vx-label">{% trans "Alerts" %}</div>
+      <p class="vx-text">{% if alerts_on %}{% trans "On" %}{% else %}{% trans "Off: no bill alerts are sent." %}{% endif %}</p>
+      <hr class="vx-divider">
+      <div class="vx-label">{% trans "Before the due date" %}</div>
+      <p class="vx-text">{% if days %}{% for day in days %}{{ day }}{% if not forloop.last %}, {% endif %}{% endfor %} {% trans "day(s) before, and on the due date" %}{% else %}{% trans "Only on the due date" %}{% endif %}</p>
+      <div class="vx-label">{% trans "While overdue" %}</div>
+      <p class="vx-text">{% blocktrans count every=every %}Every day until it is paid or cancelled{% plural %}Every {{ every }} days until it is paid or cancelled{% endblocktrans %}</p>
+      <div class="vx-label">{% trans "Who gets them" %}</div>
+      <p class="vx-text">{% trans "The person who entered the bill, in the bell and by e-mail. Paid and cancelled bills get none." %}</p>
+      <div class="vx-label">{% trans "When" %}</div>
+      <p class="vx-text">{% blocktrans %}Every morning from {{ hour }}{% endblocktrans %}</p>
+    </div>
+  </div>
+</div>
+</div>
+{% endblock settings %}

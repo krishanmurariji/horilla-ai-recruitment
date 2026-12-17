@@ -37,7 +37,7 @@
           <a class="oh-btn oh-btn--light" href="{{ bill.get_document_url }}?download=1"><ion-icon name="download-outline" class="me-1"></ion-icon>{% trans "Download document" %}</a>
         {% endif %}
         {% if can_cancel %}
-          <form method="post" action="{% url 'vertex-bill-cancel' bill.pk %}" onsubmit="return confirm('{% trans "Cancel this bill? It stays on record but is no longer due."|escapejs %}');">{% csrf_token %}<button type="submit" class="oh-btn oh-btn--light"><ion-icon name="close-circle-outline" class="me-1"></ion-icon>{% trans "Cancel bill" %}</button></form>
+          <form method="post" action="{% url 'vertex-bill-cancel' bill.pk %}" onsubmit="return confirm('{% trans "Mark this bill as cancelled? It is not deleted: it stays in the list as Cancelled, no longer counts as unpaid and gets no more alerts. This cannot be undone."|escapejs %}');">{% csrf_token %}<button type="submit" class="oh-btn oh-btn--light" title="{% trans 'For a bill that will not be paid. It stays on record.' %}"><ion-icon name="close-circle-outline" class="me-1"></ion-icon>{% trans "Mark as cancelled" %}</button></form>
         {% endif %}
         {% if can_discard %}
           {# a draft seen by someone who may discard it but not finish it (finishing it opens the form instead) #}

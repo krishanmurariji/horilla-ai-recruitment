@@ -38,11 +38,11 @@ def keep_what_everyone_could_do(apps, schema_editor):
             content_type__app_label="vertex", codename__in=set(CARRIED) | {"change_bill", "view_allbills"}
         )
     }
-    if not {"change_bill", "view_allbills", *CARRIED} <= set(perms):
+    if not {"change_bill", "view_allbills"} <= set(perms):
         return
 
-    def missing(held):
-        return [perms[code] for code, needs in CARRIED.items() if needs <= held and code not in held]
+    def missing(held):  # view_billalert is gone since 0022 when this runs against the current models
+        return [perms[code] for code, needs in CARRIED.items() if code in perms and needs <= held and code not in held]
 
     def codes(queryset):
         return set(queryset.filter(content_type__app_label="vertex").values_list("codename", flat=True))

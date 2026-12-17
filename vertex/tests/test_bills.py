@@ -71,7 +71,7 @@ AI_ANSWER = {
 # one permission per action (see the switches under Bill in vertex/models.py). The desk users here also
 # hold pay and cancel, which the Front Desk role leaves out, so those are tried on bills they entered.
 DESK = ("view_bill", "add_bill", "change_bill", "delete_bill", "change_billpayment", "change_billcancellation")
-ACCOUNTANT = (*DESK, "view_allbills", "change_billalertsetting", "view_billalert")
+ACCOUNTANT = (*DESK, "view_allbills", "change_billalertsetting")
 
 
 class BillBase(ExpenseBase):
@@ -425,8 +425,16 @@ class PayingTests(BillBase):
         self.assertEqual(bill.status, BillStatus.PAID)
 
     def test_a_cancelled_bill_stays_on_record(self):
+        from vertex.models import BillCancellation
+
         bill = self.bill()
-        self.login(self.desk).post(reverse("vertex-bill-cancel", args=[bill.pk]))
+        page = self.login(self.desk).get(bill.get_absolute_url())
+        # worded as a status change, so nobody takes it for a delete
+        self.assertContains(page, "Mark as cancelled")
+        self.assertContains(page, "It is not deleted")
+        self.assertEqual(str(BillCancellation._meta.verbose_name), "Mark bills as cancelled")
+        response = self.login(self.desk).post(reverse("vertex-bill-cancel", args=[bill.pk]), follow=True)
+        self.assertContains(response, "Bill marked as cancelled. It stays in the list and gets no more alerts.")
         bill.refresh_from_db()
         self.assertEqual(bill.status, BillStatus.CANCELLED)
         self.assertFalse(access.can_edit_bill(self.desk.employee_user_id, bill))
@@ -534,20 +542,36 @@ class OnePermissionPerActionTests(BillBase):
         self.assertEqual(self.login(self.desk).get(others.get_edit_url()).status_code, 404)
 
     def test_the_alert_settings_follow_their_own_permission(self):
-        nav = lambda who: self.login(who).get(reverse("vertex-bill-nav"), **HX).content.decode()
-        self.assertIn(reverse("vertex-bill-alerts"), nav(self.acct))
+        from types import SimpleNamespace
+
+        from horilla_auth.models import HorillaUser
+        from vertex.sidebar import bill_alert_settings_accessibility
+
+        def listed(who):  # in Settings > Vertex; a fresh user, without cached permissions
+            user = HorillaUser.objects.get(pk=who.employee_user_id.pk)
+            return bill_alert_settings_accessibility(SimpleNamespace(user=user), None, None)
+
+        page = reverse("vertex-bill-alert-settings")
+        self.assertTrue(listed(self.acct))
+        self.assertContains(self.login(self.acct).get(page), reverse("vertex-bill-alerts"))
+        # in Settings > Vertex now, not on the Bills page
+        self.assertNotIn(reverse("vertex-bill-alerts"), self.login(self.acct).get(reverse("vertex-bill-nav"), **HX).content.decode())
         self.only(self.acct, *(code for code in ACCOUNTANT if code != "change_billalertsetting"))
-        self.assertNotIn(reverse("vertex-bill-alerts"), nav(self.acct))
+        self.assertFalse(listed(self.acct))
+        self.assertDenied(self.login(self.acct).get(page))
         self.assertContains(self.login(self.acct).get(reverse("vertex-bill-alerts"), **HX), DENIED)
         self.give(self.desk, "change_billalertsetting")  # without seeing anyone else's bills
-        self.assertIn(reverse("vertex-bill-alerts"), nav(self.desk))
-        self.login(self.desk).post(reverse("vertex-bill-alerts"), {"days_before": "5", "overdue_every": "1"}, **HX)
-        self.assertEqual(bills.alert_settings(), ([5], 1))
+        self.assertTrue(listed(self.desk))
+        self.assertEqual(self.login(self.desk).get(page).status_code, 200)
+        self.login(self.desk).post(
+            reverse("vertex-bill-alerts"), {"alerts_on": "on", "days_before": "5", "overdue_every": "1"}, **HX
+        )
+        self.assertEqual((bills.alerts_on(), bills.alert_settings()), (True, ([5], 1)))
 
 
 class PermissionHandOverTests(BillBase):
     BILL_CODES = {"view_bill", "add_bill", "change_bill", "delete_bill", "view_allbills", "change_billpayment",
-                  "change_billcancellation", "change_billalertsetting", "view_billalert"}
+                  "change_billcancellation", "change_billalertsetting"}
 
     def test_whoever_could_do_an_action_before_keeps_it_after_the_upgrade(self):
         import importlib
@@ -571,11 +595,32 @@ class PermissionHandOverTests(BillBase):
         step(apps, None)
 
         moved = {"change_billpayment", "change_billcancellation", "delete_bill"}
-        alerts = {"change_billalertsetting", "view_billalert"}
+        alerts = {"change_billalertsetting"}  # view_billalert, handed out here too, went in 0022
         self.assertEqual(held(finance.permissions.all()), {"view_bill", "change_bill", "view_allbills", *moved, *alerts})
         self.assertEqual(held(desk.permissions.all()), {"view_bill", "change_bill", *moved})
         self.assertEqual(held(readers.permissions.all()), {"view_bill", "view_allbills"})
         self.assertEqual(held(split.user_permissions.all()), {"change_bill", *moved, *alerts})
+
+    def test_the_old_alerts_permission_is_taken_from_everyone_who_held_it(self):
+        import importlib
+
+        from django.apps import apps
+        from django.contrib.auth.models import Group, Permission
+        from django.contrib.contenttypes.models import ContentType
+
+        step = importlib.import_module("vertex.migrations.0022_bill_alerts_one_permission").drop_the_alerts_permission
+        old_type, _ = ContentType.objects.get_or_create(app_label="vertex", model="billalert")
+        old = Permission.objects.create(content_type=old_type, codename="view_billalert", name="Can view bill due-date alerts")
+        settings_perm = Permission.objects.get(content_type__app_label="vertex", codename="change_billalertsetting")
+        finance = Group.objects.create(name="Old finance")
+        finance.permissions.set([old, settings_perm])
+        self.desk.employee_user_id.user_permissions.add(old)
+
+        step(apps, None)
+
+        self.assertFalse(Permission.objects.filter(codename="view_billalert").exists())
+        self.assertEqual(list(finance.permissions.all()), [settings_perm])
+        self.assertFalse(self.desk.employee_user_id.user_permissions.filter(codename="view_billalert").exists())
 
 
 class ChecksTests(BillBase):
@@ -618,16 +663,16 @@ class AlertTests(BillBase):
         self.assertEqual(key(date(2026, 12, 23)), "overdue-0")
         self.assertEqual(key(date(2026, 12, 24)), "overdue-1")
 
-    def test_the_daily_job_tells_whoever_entered_it_and_finance_once_per_alert(self):
+    def test_the_daily_job_tells_whoever_entered_it_once_per_alert(self):
         today = timezone.localdate()
         bill = self.bill(vendor_name="Power Co", due_date=today + timedelta(days=3))
         self.assertEqual(jobs.run_now("bill_alerts", today), 1)
         told = set(Notification.objects.values_list("recipient__username", flat=True))
-        self.assertEqual(told, {self.desk.employee_user_id.username, self.acct.employee_user_id.username})
+        self.assertEqual(told, {self.desk.employee_user_id.username})
         note = Notification.objects.first()
         self.assertIn("Power Co", note.verb)
         self.assertEqual(note.data["redirect"], bill.get_absolute_url())
-        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ["acct@e.example", "desk@e.example"])
+        self.assertEqual([m.to[0] for m in mail.outbox], ["desk@e.example"])
         self.assertEqual(jobs.run_now("bill_alerts", today), 0)  # the same alert is not sent twice
         self.assertEqual(jobs.run_now("bill_alerts", today + timedelta(days=2)), 1)  # the next window
         self.assertEqual(jobs.run_now("bill_alerts", today + timedelta(days=3)), 1)  # due today
@@ -635,21 +680,40 @@ class AlertTests(BillBase):
         self.assertEqual(jobs.run_now("bill_alerts", today + timedelta(days=5)), 0)
         self.assertEqual(jobs.run_now("bill_alerts", today + timedelta(days=7)), 1)  # every 3 days while overdue
 
-    def test_alerts_go_to_whoever_entered_the_bill_and_to_the_alert_holders_who_see_it(self):
-        from vertex.tests.test_projects import grant
-
+    def test_alerts_go_only_to_whoever_entered_the_bill(self):
         today = timezone.localdate()
         mine = self.bill(vendor_name="Desk vendor", due_date=today + timedelta(days=1))
         theirs = self.bill(self.desk2, vendor_name="Desk2 vendor", due_date=today + timedelta(days=1))
-        grant(self.desk2, "view_billalert")  # holds the alerts, but sees only its own bills
-        # hr sees every bill but holds no alerts; acct holds them and sees every bill
+        # acct (with the alert settings) and hr see every bill: seeing a bill brings no alerts
         self.assertEqual(bills.send_due_alerts(today), 2)
         told = {}
         for note in Notification.objects.all():
             told.setdefault(note.data["redirect"], set()).add(note.recipient.username)
         name = lambda who: who.employee_user_id.username
-        self.assertEqual(told[mine.get_absolute_url()], {name(self.desk), name(self.acct)})
-        self.assertEqual(told[theirs.get_absolute_url()], {name(self.desk2), name(self.acct)})
+        self.assertEqual(told, {mine.get_absolute_url(): {name(self.desk)}, theirs.get_absolute_url(): {name(self.desk2)}})
+
+    def test_no_alert_for_someone_who_can_no_longer_see_the_bill(self):
+        today = timezone.localdate()
+        bill = self.bill(due_date=today + timedelta(days=1))
+        self.desk.employee_user_id.groups.clear()  # say, left the job: no bill permissions any more
+        self.assertEqual(bills.send_due_alerts(today), 1)
+        self.assertFalse(Notification.objects.exists())
+        bill.refresh_from_db()
+        self.assertEqual(bill.last_alert, "before-1")  # counted as sent: not retried every day
+
+    def test_switched_off_no_alert_goes_out_and_switched_on_they_start_again(self):
+        today = timezone.localdate()
+        self.bill(due_date=today + timedelta(days=1))
+        client = self.login(self.acct)
+        client.post(reverse("vertex-bill-alerts"), {"days_before": "7,3,1", "overdue_every": "3"}, **HX)  # box unticked
+        self.assertFalse(bills.alerts_on())
+        self.assertContains(client.get(reverse("vertex-bill-alert-settings")), "Off: no bill alerts are sent.")
+        self.assertEqual(jobs.run_now("bill_alerts", today), 0)
+        self.assertFalse(Notification.objects.exists())
+        client.post(reverse("vertex-bill-alerts"), {"alerts_on": "on", "days_before": "7,3,1", "overdue_every": "3"}, **HX)
+        self.assertTrue(bills.alerts_on())
+        self.assertEqual(bills.send_due_alerts(today), 1)
+        self.assertEqual(Notification.objects.count(), 1)
 
     def test_paid_cancelled_draft_and_far_off_bills_get_no_alert(self):
         today = timezone.localdate()
@@ -683,9 +747,11 @@ class AlertTests(BillBase):
         self.assertContains(self.login(self.desk).get(reverse("vertex-bill-alerts"), **HX), DENIED)
         self.assertContains(self.login(self.hr).get(reverse("vertex-bill-alerts"), **HX), DENIED)
         client = self.login(self.acct)
-        page = client.post(reverse("vertex-bill-alerts"), {"days_before": "10, 2,x", "overdue_every": "2"}, **HX)
+        page = client.post(
+            reverse("vertex-bill-alerts"), {"alerts_on": "on", "days_before": "10, 2,x", "overdue_every": "2"}, **HX
+        )
         self.assertContains(page, "Use whole numbers")
-        client.post(reverse("vertex-bill-alerts"), {"days_before": "10, 2", "overdue_every": "2"}, **HX)
+        client.post(reverse("vertex-bill-alerts"), {"alerts_on": "on", "days_before": "10, 2", "overdue_every": "2"}, **HX)
         self.assertEqual(bills.alert_settings(), ([10, 2], 2))
         today = timezone.localdate()
         self.bill(due_date=today + timedelta(days=9))

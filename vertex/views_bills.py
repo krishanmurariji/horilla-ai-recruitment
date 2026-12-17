@@ -3,7 +3,8 @@ vertex/views_bills.py
 
 The pages of Bills & Invoices outside the list: "Add bill" (upload a document, or type the details), the
 form with the document beside it (filled in by the reading, for a person to check), the bill's own page,
-the document itself (only for people who can see the bill), and cancelling or discarding a bill.
+the document itself (only for people who can see the bill), marking a bill cancelled or discarding a draft,
+and Settings > Vertex > Bill Alerts.
 """
 
 import os
@@ -200,8 +201,22 @@ def bill_cancel(request, pk):
     except bills.BillError as error:
         messages.error(request, str(error))
     else:
-        messages.success(request, _("Bill cancelled. No more alerts are sent for it."))
+        messages.success(request, _("Bill marked as cancelled. It stays in the list and gets no more alerts."))
     return redirect(bill.get_absolute_url())
+
+
+@login_required
+@permission_required("vertex.change_billalertsetting")
+def bill_alert_settings(request):
+    """Settings > Vertex > Bill Alerts: the one permission (Bill alert settings) both shows and changes them."""
+    from vertex.jobs import BILL_ALERTS_FROM_HOUR
+
+    days, every = bills.alert_settings()
+    return render(
+        request,
+        "vertex/bill_alert_settings.html",
+        {"alerts_on": bills.alerts_on(), "days": days, "every": every, "hour": f"{BILL_ALERTS_FROM_HOUR:02d}:00"},
+    )
 
 
 @login_required

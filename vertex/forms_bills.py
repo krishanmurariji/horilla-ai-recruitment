@@ -2,7 +2,7 @@
 vertex/forms_bills.py
 
 Forms of Bills & Invoices: the bill's details (entered by hand or checked after the document was read),
-"Mark as paid", and the due-date alert settings.
+"Mark as paid", and the due-date alert settings (Settings > Vertex > Bill Alerts).
 """
 
 from django import forms
@@ -130,13 +130,18 @@ class BillPaymentForm(forms.Form):
 
 
 class BillAlertSettingsForm(forms.Form):
-    """Modal: when the due-date alerts go out."""
+    """Modal: whether the due-date alerts go out, and when."""
 
     vm_icon = "notifications-outline"
-    vm_hint = "Alerts go in the bell and by e-mail to whoever entered the bill and to the people who look after all bills."
+    vm_hint = "Each alert goes in the bell and by e-mail to the person who entered the bill, while it is unpaid."
     vm_add_another = False
     vm_submit = _("Save settings")
-    cols = {"days_before": 12, "overdue_every": 12}
+    cols = {"alerts_on": 12, "days_before": 12, "overdue_every": 12}
+
+    alerts_on = forms.BooleanField(
+        label=_("Send due-date alerts"), required=False,
+        help_text=_("Switch off to stop every bill alert. Nothing is lost: they start again when switched back on."),
+    )
     verbose_name = _("Bill alert settings")
 
     days_before = forms.CharField(
@@ -153,6 +158,7 @@ class BillAlertSettingsForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.instance = instance
         days, every = bills.alert_settings()
+        self.fields["alerts_on"].initial = bills.alerts_on()
         self.fields["days_before"].initial = ",".join(str(d) for d in days)
         self.fields["overdue_every"].initial = every
 

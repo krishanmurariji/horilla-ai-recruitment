@@ -82,14 +82,6 @@ class BillsNavView(HorillaNavView):
         self.search_url = reverse("vertex-bill-list")
         if access.can_add_bill(self.request.user):
             self.create_attrs = f"""onclick="event.preventDefault();window.location.href='{reverse("vertex-bill-new")}'" """
-        if access.can_set_bill_alerts(self.request.user):
-            self.extra_buttons = (
-                '<button type="button" class="px-4 py-2 border border-gray-300 text-gray-700 rounded-md text-xs flex items-center gap-2 hover:bg-gray-100 transition duration-300 cursor-pointer" '
-                f'hx-get="{reverse("vertex-bill-alerts")}" hx-target="#genericModalBody" '
-                'data-toggle="oh-modal-toggle" data-target="#genericModal">'
-                '<ion-icon name="notifications-outline"></ion-icon>'
-                f'{_("Alert settings")}</button>'
-            )
 
 
 @method_decorator(login_required, name="dispatch")
@@ -188,7 +180,10 @@ class BillPayFormView(VertexModal, HorillaFormView):
 
 @method_decorator(login_required, name="dispatch")
 class BillAlertSettingsFormView(VertexModal, HorillaFormView):
-    """Modal: the days before the due date that get an alert, and how often an overdue bill is reminded."""
+    """
+    Modal of Settings > Vertex > Bill Alerts: whether the alerts go out, the days before the due date that
+    get one, and how often an overdue bill is reminded.
+    """
 
     model = Bill
     form_class = BillAlertSettingsForm
@@ -203,6 +198,8 @@ class BillAlertSettingsFormView(VertexModal, HorillaFormView):
         return None
 
     def form_valid(self, form):
-        bills.save_alert_settings(form.cleaned_data["days_before"], form.cleaned_data["overdue_every"])
-        messages.success(self.request, _("Alert settings saved."))
+        bills.save_alert_settings(
+            form.cleaned_data["alerts_on"], form.cleaned_data["days_before"], form.cleaned_data["overdue_every"]
+        )
+        messages.success(self.request, _("Bill alert settings saved."))
         return self.HttpResponse(RELOAD_PAGE)

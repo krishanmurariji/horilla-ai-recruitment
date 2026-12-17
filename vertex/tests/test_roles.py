@@ -192,6 +192,7 @@ class ScreenAccessTests(RoleMatrixBase):
         self.check_matrix("bill list", reverse("vertex-bill-list"), {"hr", "boss", "ceo", "acct", "desk"}, hx=True)
         self.check_matrix("add bill", reverse("vertex-bill-new"), {"acct", "desk"})
         self.check_matrix("bill alert settings", reverse("vertex-bill-alerts"), {"acct"}, hx=True)
+        self.check_matrix("bill alert settings page", reverse("vertex-bill-alert-settings"), {"acct"})
         # the front desk enters and corrects its bills; paying and cancelling them is finance's
         bill = Bill.objects.create(
             vendor_name="Paper House", total_amount=Decimal("1180"), status=BillStatus.UNPAID, created_by=self.people["desk"]
