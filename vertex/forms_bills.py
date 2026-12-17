@@ -19,6 +19,25 @@ NOTE_LIMIT = 500
 REFERENCE_LIMIT = 100
 
 
+class PeopleSelect(forms.SelectMultiple):
+    """
+    Several employees, shown as chips (select2, set up by vertex/modal_form.html for ``data-vm-people``):
+    typing finds a person by name, badge id or e-mail, their own or their work address.
+    """
+
+    def __init__(self, attrs=None, choices=()):
+        super().__init__({"data-vm-people": "", **(attrs or {})}, choices)
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        person = getattr(value, "instance", None)
+        if person is not None:
+            work = getattr(person, "employee_work_info", None)
+            emails = [person.email, getattr(work, "email", "") or ""]
+            option["attrs"]["data-email"] = " ".join(dict.fromkeys(e.strip() for e in emails if e and e.strip()))
+        return option
+
+
 class BillForm(ModelForm):
     """The bill's own details. The document is optional: a bill can be entered by hand and its file added later."""
 
@@ -156,6 +175,7 @@ class BillAlertSettingsForm(forms.Form):
     )
     also_to = forms.ModelMultipleChoiceField(
         queryset=Employee.objects.none(), required=False, label=_("Also send alerts to"),
+        widget=PeopleSelect(attrs={"data-placeholder": _("Search by name or e-mail")}),
         help_text=_(
             "Optional, for example the accounts team. Each person gets the alerts of the bills they can open: "
             "for every bill, they need Bills (all) to view."
@@ -169,8 +189,10 @@ class BillAlertSettingsForm(forms.Form):
         self.fields["alerts_on"].initial = bills.alerts_on()
         self.fields["days_before"].initial = ",".join(str(d) for d in days)
         self.fields["overdue_every"].initial = every
-        self.fields["also_to"].queryset = Employee.objects.filter(is_active=True).order_by(
-            "employee_first_name", "employee_last_name"
+        self.fields["also_to"].queryset = (
+            Employee.objects.filter(is_active=True)
+            .select_related("employee_work_info")
+            .order_by("employee_first_name", "employee_last_name")
         )
         self.fields["also_to"].initial = list(bills.alert_also_to())
 

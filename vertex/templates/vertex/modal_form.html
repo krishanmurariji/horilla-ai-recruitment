@@ -65,6 +65,9 @@
   .vm .select2-container .select2-selection--single .select2-selection__rendered { padding-left: .25rem; line-height: 1.4; }
   .vm .select2-container .select2-selection--single .select2-selection__arrow { height: 100%; }
   .vm .select2-container .select2-selection--multiple { padding: .2rem .4rem; }
+  /* the dropdown opens on the page body, outside .vm */
+  .select2-results .vm-person small { display: block; font-size: .74rem; color: #6b7280; }
+  .select2-results .select2-results__option--highlighted .vm-person small { color: inherit; opacity: .85; }
   .vm input[type=file] { width: 100%; padding: .5rem; border: 1px dashed var(--vm-border); border-radius: 8px; background: var(--vm-subtle); font-size: .84rem; }
   .vm::placeholder, .vm input::placeholder, .vm textarea::placeholder { color: #9ca3af; font-size: .84rem; }
 
@@ -151,5 +154,29 @@
       });
     }
     $(".vm select").on("select2:select", function () { this.dispatchEvent(new Event("change")); });
+
+    // data-vm-people: pick several people as chips; the search matches the name, badge id or e-mail
+    // (each option's data-email), and the list shows the e-mail under the name
+    $(".vm select[data-vm-people]").each(function () {
+      var email = function (data) { return data.element ? ($(data.element).attr("data-email") || "") : ""; };
+      $(this).select2({
+        width: "100%",
+        placeholder: $(this).attr("data-placeholder") || "",
+        closeOnSelect: false,
+        matcher: function (params, data) {
+          var term = String(params.term || "").trim().toLowerCase();
+          if (!term) return data;
+          var text = ((data.text || "") + " " + email(data)).toLowerCase();
+          return term.split(/\s+/).every(function (word) { return text.indexOf(word) > -1; }) ? data : null;
+        },
+        templateResult: function (data) {
+          if (!data.element) return data.text;
+          var row = $("<span class='vm-person'></span>").text(data.text);
+          if (email(data)) row.append($("<small></small>").text(email(data).split(" ")[0]));
+          return row;
+        },
+        templateSelection: function (data) { return data.text; },
+      });
+    });
   });
 </script>
