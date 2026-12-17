@@ -706,6 +706,10 @@ class AlertTests(BillBase):
         mine = self.bill(vendor_name="Desk vendor", due_date=today + timedelta(days=1))
         theirs = self.bill(self.desk2, vendor_name="Desk2 vendor", due_date=today + timedelta(days=1))
         client = self.login(self.acct)
+        # a chip picker whose search also matches each person's e-mail
+        modal = client.get(reverse("vertex-bill-alerts"), **HX)
+        self.assertContains(modal, "data-vm-people")
+        self.assertContains(modal, 'data-email="acct@e.example"')
         # acct sees every bill; desk2 only the ones it entered; hr sees every bill but is not picked
         client.post(reverse("vertex-bill-alerts"), {
             "alerts_on": "on", "days_before": "7,3,1", "overdue_every": "3", "also_to": [self.acct.pk, self.desk2.pk],
