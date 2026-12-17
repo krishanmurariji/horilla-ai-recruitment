@@ -91,7 +91,7 @@
             {# Submits the separate form below: the app's confirm dialog re-submits the nearest form itself, which would be this one (save) and not a formaction. #}
             <button type="button" class="oh-btn oh-btn--light" onclick="document.getElementById('bill-discard-form').requestSubmit();"><ion-icon name="trash-outline" class="me-1"></ion-icon>{% trans "Discard draft" %}</button>
           {% elif bill %}
-            <a class="oh-btn oh-btn--light" href="{{ bill.get_absolute_url }}">{% trans "Cancel" %}</a>
+            <a class="oh-btn oh-btn--light" href="{{ bill.get_absolute_url }}">{% trans "Close without saving" %}</a>
           {% endif %}
         </div>
       </form>

@@ -227,9 +227,13 @@ def expense_settings_accessibility(request, submenu, user_perms, *args, **kwargs
     return request.user.has_perm("vertex.view_expensesetting")
 
 
+def bill_alert_settings_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.change_billalertsetting")
+
+
 @settings_menu.register
 class VertexSettings:
-    """Settings > Vertex: where the appraisal form templates and the expense settings are managed."""
+    """Settings > Vertex: the appraisal form templates, the expense settings, scheduled notices and bill alerts."""
 
     title = _("Vertex")
     order = 9
@@ -244,6 +248,11 @@ class VertexSettings:
             "label": _("Vertex Expense"),
             "url": reverse_lazy("vertex-expense-settings"),
             "accessibility": expense_settings_accessibility,
+        },
+        {
+            "label": _("Bill Alerts"),
+            "url": reverse_lazy("vertex-bill-alert-settings"),
+            "accessibility": bill_alert_settings_accessibility,
         },
         {
             "label": _("Scheduled Notices"),

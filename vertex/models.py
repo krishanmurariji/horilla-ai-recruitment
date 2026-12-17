@@ -1975,11 +1975,12 @@ class ScheduledNotice(models.Model):
 # ---------------------------------------------------------------------------
 # Bills & Invoices: the bills (or invoices) the company receives and has to pay. A bill is entered by
 # hand, or by uploading its PDF / photo, which the configured AI reads to fill the form in for review.
-# Unpaid bills with a due date are reminded in the bell and by e-mail; "Mark as paid" keeps the payment
-# date, mode and reference. There is no approval step.
+# Unpaid bills with a due date are reminded in the bell and by e-mail to whoever entered them, while the
+# alerts are switched on in Settings > Vertex > Bill Alerts; "Mark as paid" keeps the payment date, mode
+# and reference. There is no approval step.
 #
 # * view_bill / add_bill / change_bill / delete_bill   the Bills & Invoices page, raising and editing bills
-# * view_allbills    every bill, not only the ones you entered; with change_bill also the due-date alerts
+# * view_allbills    every bill, not only the ones you entered
 # ---------------------------------------------------------------------------
 
 
@@ -2194,30 +2195,29 @@ class BillPayment(Bill):
 
 
 class BillCancellation(Bill):
-    """Permission switch only: ``change_billcancellation`` cancels an unpaid bill (it stays on record)."""
+    """
+    Permission switch only: ``change_billcancellation`` marks an unpaid bill as cancelled. Nothing is deleted:
+    the bill stays in the list as Cancelled, stops counting as unpaid and gets no more alerts.
+    """
 
     class Meta:
         proxy = True
-        verbose_name = _("Bill cancellation")
-        verbose_name_plural = _("Bill cancellations")
+        verbose_name = _("Mark bills as cancelled")
+        verbose_name_plural = _("Mark bills as cancelled")
 
 
 class BillAlertSetting(Bill):
-    """Permission switch only: ``change_billalertsetting`` sets when the due-date alerts go out."""
+    """
+    Permission switch only: ``change_billalertsetting`` opens Settings > Vertex > Bill Alerts, which switches
+    the due-date alerts on or off and sets when they go out. Receiving them needs no permission: each goes to
+    whoever entered the bill.
+    """
 
     class Meta:
         proxy = True
         verbose_name = _("Bill alert settings")
         verbose_name_plural = _("Bill alert settings")
 
-
-class BillAlert(Bill):
-    """Permission switch only: ``view_billalert`` gets the due-date alerts of every bill one can see."""
-
-    class Meta:
-        proxy = True
-        verbose_name = _("Bill due-date alerts")
-        verbose_name_plural = _("Bill due-date alerts")
 
 
 # ---------------------------------------------------------------------------
