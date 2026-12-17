@@ -8,14 +8,14 @@ horilla_api/api_views/onboarding/views.py.
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
-from django.test import TestCase
 from rest_framework.test import APIClient
 
 from base.models import Company, Department, JobPosition
+from horilla.isolated_testcase import IsolatedTestCase
 from recruitment.models import Recruitment
 
 
-class ObjectCheckFailsClosedTests(TestCase):
+class ObjectCheckFailsClosedTests(IsolatedTestCase):
     """
     object_check() only re-applied per-company scoping
     "if filter_path and company is not None" - when the requesting API

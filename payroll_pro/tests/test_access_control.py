@@ -9,15 +9,17 @@ matching how the accompanying manual verification logs into the live app.
 """
 
 from datetime import date
+from unittest.mock import patch
 
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, TestCase
+from django.test import Client
 from django.urls import reverse
 
 from base.models import Company
 from employee.models import Employee, EmployeeWorkInformation
 from horilla.horilla_middlewares import set_selected_company
+from horilla.isolated_testcase import IsolatedTestCase
 from payroll_pro import scheduler as pp_scheduler
 from payroll_pro.models import (
     EmployeeSalary,
@@ -79,7 +81,7 @@ def _select_company(client, company):
     session.save()
 
 
-class PayrollProTestBase(TestCase):
+class PayrollProTestBase(IsolatedTestCase):
     """Two companies, an HR + a plain Employee in each, one admin, a shared
     (company-less/global) tax regime + salary structure, matching how
     TaxRegime/SalaryStructure are actually created in this app today."""
@@ -327,6 +329,15 @@ class AutoRunSchedulerCompanyTests(PayrollProTestBase):
     """Regression coverage for the scheduler fix: auto_payroll_run() must
     process each due company independently, and must reset the thread-local
     selected company afterwards (APScheduler reuses worker threads)."""
+
+    def setUp(self):
+        super().setUp()
+        # auto_payroll_run is wrapped in with_db_cleanup, which force-closes the
+        # database connection when the job ends (right for a scheduled job).
+        # Here the connection is the test's own, so it is left open.
+        patcher = patch("horilla.background_utils.connections")
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_each_company_gets_its_own_auto_run(self):
         today_day = str(date.today().day) if date.today().day <= 28 else "last day"

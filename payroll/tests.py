@@ -10,15 +10,16 @@ catalogue these were checked against. Password for test employees is
 
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, RequestFactory, TestCase
+from django.test import Client, RequestFactory
 from django.utils import timezone
 
 from horilla import horilla_middlewares
+from horilla.isolated_testcase import IsolatedTestCase
 from payroll.models.models import Payslip, Reimbursement
 from recruitment.factories import PASSWORD, CompanyFactory, EmployeeFactory
 
 
-class ReimbursementIdorTests(TestCase):
+class ReimbursementIdorTests(IsolatedTestCase):
     """
     create_reimbursement (payroll/views/component_views.py) and
     ReimbursementsFormView (payroll/cbv/reimbursements.py) took an
@@ -97,7 +98,7 @@ class ReimbursementIdorTests(TestCase):
         self.assertEqual(self.reimbursement_b.title, "Updated by owner")
 
 
-class PayslipDuplicateDetectionTests(TestCase):
+class PayslipDuplicateDetectionTests(IsolatedTestCase):
     """
     Payslip.save()'s own duplicate guard checked `.count() > 1`, which
     only ever catches a THIRD duplicate (two others must already exist)

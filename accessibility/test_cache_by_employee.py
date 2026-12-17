@@ -17,7 +17,7 @@ derivable directly from the employee id.
 from unittest.mock import patch
 
 from django.core.cache import cache
-from django.test import Client, TestCase, TransactionTestCase
+from django.test import Client, TransactionTestCase
 from django.urls import reverse
 
 from accessibility.middlewares import accessibility_cache_key, update_accessibility_cache
@@ -27,9 +27,14 @@ from accessibility.signals import (
 )
 from base.test_security_regressions import make_user
 from employee.models import Employee, EmployeeWorkInformation
+from horilla.horilla_middlewares import _thread_locals, set_selected_company
+from horilla.isolated_testcase import IsolatedTestCase
 
 
-class Repro(TestCase):
+# IsolatedTestCase: creating an employee also saves a bonus-point row stamped
+# with the user of the request a previous test left behind, a user that test's
+# rollback removed (an IntegrityError at the end of the test).
+class Repro(IsolatedTestCase):
     def setUp(self):
         cache.clear()
         self.user = make_user("access_mw_user")
@@ -82,20 +87,18 @@ class DefaultAccessibilityChangeClearsEveryEmployeesCacheTests(TransactionTestCa
     longer what either test below does (see each one's own docstring for
     why), but the commit-based isolation is harmless to keep. What *is*
     still needed from IsolatedTestCase's own docstring applies here too:
-    _thread_locals.request lingers across tests, so it is reset the same
-    way, by hand, since this class cannot also extend IsolatedTestCase
-    (that one is TestCase-based).
+    _thread_locals.request and the selected company linger across tests, so
+    they are reset the same way, by hand, since this class cannot also
+    extend IsolatedTestCase (that one is TestCase-based).
     """
 
     def setUp(self):
-        from horilla.horilla_middlewares import _thread_locals
-
         _thread_locals.request = None
+        set_selected_company(None)
 
     def tearDown(self):
-        from horilla.horilla_middlewares import _thread_locals
-
         _thread_locals.request = None
+        set_selected_company(None)
 
     def test_the_clearing_function_itself_clears_every_employees_cache(self):
         """
@@ -140,7 +143,7 @@ class DefaultAccessibilityChangeClearsEveryEmployeesCacheTests(TransactionTestCa
         thread_cls.return_value.start.assert_called_once()
 
 
-class ProfileEditAccessViewTests(TestCase):
+class ProfileEditAccessViewTests(IsolatedTestCase):
     def test_toggling_access_refreshes_that_employees_cache_directly(self):
         cache.clear()
         admin = make_user("access_mw_admin", is_staff=True, is_superuser=True)

@@ -8,10 +8,12 @@ Replace this with more appropriate tests for your application.
 # pylint: disable=too-many-lines,missing-docstring
 import json
 from datetime import timezone as dt_timezone
+from unittest import skipUnless
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
-from django.contrib.auth.models import Group, User
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core.exceptions import ImproperlyConfigured
 from django.db import connection
 from django.template import Context, Template
@@ -27,6 +29,20 @@ from notifications.tests.test_models.models import Customer, TargetObject
 from notifications.utils import id2slug
 
 Notification = load_model("notifications", "Notification")
+# This project's user model (horilla_auth.HorillaUser), not django.contrib.auth's
+# User, which it replaces.
+User = get_user_model()
+
+# The page, admin and extra-data tests below are django-notifications' own and
+# need its test project (notifications/tests/settings.py): its plain login page
+# and admin, its middleware and its demo models (notifications.tests.test_models).
+# Under Horilla's settings the pages are behind Horilla's login, which also needs
+# an employee, and the demo tables don't exist. They are skipped here, like the
+# sample_notifications tests beside them.
+needs_library_test_project = skipUnless(
+    settings.SETTINGS_MODULE == "notifications.tests.settings",
+    "Needs django-notifications' own test project (notifications.tests.settings)",
+)
 
 try:
     # Django >= 1.7
@@ -238,6 +254,8 @@ class NotificationManagersTest(TestCase):
         Notification.objects.filter(recipient=self.to_user).mark_all_as_unread()
         self.assertEqual(Notification.objects.unread().count(), self.message_count)
 
+    # Horilla turns soft delete on; this checks the library without it.
+    @override_settings(DJANGO_NOTIFICATIONS_CONFIG={"SOFT_DELETE": False})
     def test_mark_all_deleted_manager_without_soft_delete(
         self,
     ):  # pylint: disable=invalid-name
@@ -270,6 +288,7 @@ class NotificationManagersTest(TestCase):
         self.assertEqual(Notification.objects.deleted().count(), 0)
 
 
+@needs_library_test_project
 class NotificationTestPages(TestCase):
     """Django notifications automated page tests"""
 
@@ -696,6 +715,7 @@ class NotificationTestPages(TestCase):
         self.assertEqual(data["unread_list"], [])
 
 
+@needs_library_test_project
 class NotificationTestExtraData(TestCase):
     """Django notifications automated extra data tests"""
 
@@ -780,6 +800,7 @@ class TagTest(TestCase):
         self.tag_test(template, context, output)
 
 
+@needs_library_test_project
 class AdminTest(TestCase):
     app_name = "notifications"
 
