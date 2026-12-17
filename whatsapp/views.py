@@ -375,10 +375,14 @@ def send_notification_task(request, recipient, verb, redirect, icon):
 
 @receiver(notify)
 def send_notification_on_whatsapp(
-    sender, recipient, verb, redirect, icon=None, **kwargs
+    sender, recipient, verb, redirect=None, icon=None, **kwargs
 ):
     """
     Send notification on whatspp
+
+    redirect is optional: not every notification has a page to open (a
+    rejected helpdesk claim request has none), and a receiver that requires it
+    raises for those, failing the request that sent the notification.
     """
 
     if not IntegrationApps.objects.filter(
