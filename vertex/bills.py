@@ -19,7 +19,7 @@ import logging
 import os
 import re
 import threading
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -46,8 +46,10 @@ ALERTS_ON_KEY = "bills.alertsOn"
 ALERT_DAYS_KEY = "bills.alertDaysBefore"
 OVERDUE_EVERY_KEY = "bills.overdueEveryDays"
 ALSO_TO_KEY = "bills.alertAlsoTo"
+ALERT_TIME_KEY = "bills.alertTime"
 DEFAULT_ALERT_DAYS = "7,3,1"
 DEFAULT_OVERDUE_EVERY = 3
+DEFAULT_ALERT_TIME = time(9, 0)
 
 READ_FIELDS = [
     "vendor_name", "vendor_gstin", "bill_number", "bill_date", "due_date",
@@ -471,6 +473,15 @@ def parse_alert_days(text):
     return sorted(days, reverse=True)
 
 
+def alert_time():
+    """The time of day the daily alerts go out from (the scheduler looks every 15 minutes). 09:00 unless set."""
+    raw = VertexSetting.objects.filter(key=ALERT_TIME_KEY).values_list("value", flat=True).first()
+    try:
+        return datetime.strptime(raw, "%H:%M").time() if raw else DEFAULT_ALERT_TIME
+    except ValueError:
+        return DEFAULT_ALERT_TIME
+
+
 def alert_also_to():
     """
     The people picked in Settings > Vertex > Bill Alerts to get the alerts too (say, the accounts team), on top
@@ -483,7 +494,8 @@ def alert_also_to():
     return Employee.objects.filter(pk__in=ids, is_active=True).order_by("employee_first_name", "employee_last_name")
 
 
-def save_alert_settings(on, days, every, also_to):
+def save_alert_settings(on, days, every, also_to, at=DEFAULT_ALERT_TIME):
+    VertexSetting.objects.update_or_create(key=ALERT_TIME_KEY, defaults={"value": at.strftime("%H:%M")})
     VertexSetting.objects.update_or_create(
         key=ALSO_TO_KEY, defaults={"value": ",".join(str(person.pk) for person in also_to)}
     )
@@ -544,6 +556,10 @@ def send_due_alerts(today=None):
     """
     Bell and e-mail to whoever entered each unpaid bill that reached a new alert, and to the people picked in
     the settings; returns how many bills were alerted. Nothing goes out while the alerts are switched off.
+
+    The daily job (vertex/jobs.py) and "Send alerts now" both come here. Each bill's alert is claimed in the
+    database before it is sent, so two runs at once (the button and the job, or two server processes)
+    never send the same reminder twice, and the daily run after "Send alerts now" skips what already went.
     """
     if not alerts_on():
         return 0
@@ -557,10 +573,12 @@ def send_due_alerts(today=None):
         key = alert_key(bill.due_date, today, days_before, every)
         if not key or key == bill.last_alert:
             continue
+        # claim it: only the run that moves last_alert on from what it read sends this alert
+        if not Bill.objects.filter(pk=bill.pk, last_alert=bill.last_alert).update(last_alert=key):
+            continue
         recipients = alert_recipients(bill, also_to)
         if recipients:
             notify_employees(None, recipients, _alert_text(bill, today), bill.get_absolute_url(), icon="receipt-outline")
-        Bill.objects.filter(pk=bill.pk).update(last_alert=key)
         sent += 1
     return sent
 

@@ -16,7 +16,7 @@ from django.shortcuts import redirect, render
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 
-from horilla.decorators import login_required, permission_required
+from horilla.decorators import any_permission_required, login_required, permission_required
 from horilla.methods import handle_no_permission
 from horilla.post_only import post_only
 from vertex import access, audit, bills
@@ -205,12 +205,16 @@ def bill_cancel(request, pk):
     return redirect(bill.get_absolute_url())
 
 
-@login_required
-@permission_required("vertex.change_billalertsetting")
-def bill_alert_settings(request):
-    """Settings > Vertex > Bill Alerts: the one permission (Bill alert settings) both shows and changes them."""
-    from vertex.jobs import BILL_ALERTS_FROM_HOUR
+ALERT_PAGE_PERMS = ["vertex.change_billalertsetting", "vertex.change_billalertsend"]
 
+
+@login_required
+@any_permission_required(ALERT_PAGE_PERMS)
+def bill_alert_settings(request):
+    """
+    Settings > Vertex > Bill Alerts, for whoever may change the settings (Bill alert settings) or send the
+    alerts now (Send bill alerts now); each button follows its own permission.
+    """
     days, every = bills.alert_settings()
     # each picked person, and what they get: the alerts of the bills they can open, every bill only with Bills (all)
     also_to = []
@@ -228,9 +232,31 @@ def bill_alert_settings(request):
         "vertex/bill_alert_settings.html",
         {
             "alerts_on": bills.alerts_on(), "days": days, "every": every, "also_to": also_to,
-            "hour": f"{BILL_ALERTS_FROM_HOUR:02d}:00",
+            "reaches": {reach: True for _person, reach in also_to},
+            "time": bills.alert_time().strftime("%H:%M"),
+            "can_change": request.user.has_perm("vertex.change_billalertsetting"),
+            "can_send": request.user.has_perm("vertex.change_billalertsend"),
         },
     )
+
+
+@login_required
+@permission_required("vertex.change_billalertsend")
+@post_only
+def bill_alerts_send_now(request):
+    """
+    "Send alerts now": the alerts due today go out straight away. Each alert still goes once only: what this
+    sends, the daily run skips, and what the daily run already sent is not sent again.
+    """
+    if not bills.alerts_on():
+        messages.error(request, _("Bill alerts are switched off. Switch them on first."))
+    else:
+        sent = bills.send_due_alerts()
+        if sent:
+            messages.success(request, _("Alerts sent for %(n)s bill(s).") % {"n": sent})
+        else:
+            messages.info(request, _("No bill is due an alert now: every alert due today has already gone out."))
+    return redirect("vertex-bill-alert-settings")
 
 
 @login_required

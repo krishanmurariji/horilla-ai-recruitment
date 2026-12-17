@@ -886,6 +886,11 @@ def can_set_bill_alerts(user):
     return user.has_perm("vertex.change_billalertsetting")
 
 
+def can_send_bill_alerts(user):
+    """"Send alerts now" on Settings > Vertex > Bill Alerts."""
+    return user.has_perm("vertex.change_billalertsend")
+
+
 def can_open_bill(user, bill):
     """Rule for the bill's document, on its page and under /media/."""
     return bool(bill.document) and _sees_bill(user, bill)

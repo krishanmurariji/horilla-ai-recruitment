@@ -2206,6 +2206,18 @@ class BillCancellation(Bill):
         verbose_name_plural = _("Mark bills as cancelled")
 
 
+class BillAlertSend(Bill):
+    """
+    Permission switch only: ``change_billalertsend`` gives Settings > Vertex > Bill Alerts its "Send alerts now"
+    button, which sends the alerts that are due straight away instead of waiting for the daily time.
+    """
+
+    class Meta:
+        proxy = True
+        verbose_name = _("Send bill alerts now")
+        verbose_name_plural = _("Send bill alerts now")
+
+
 class BillAlertSetting(Bill):
     """
     Permission switch only: ``change_billalertsetting`` opens Settings > Vertex > Bill Alerts, which switches
