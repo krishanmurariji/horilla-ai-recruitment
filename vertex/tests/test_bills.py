@@ -701,6 +701,37 @@ class AlertTests(BillBase):
         bill.refresh_from_db()
         self.assertEqual(bill.last_alert, "before-1")  # counted as sent: not retried every day
 
+    def test_the_people_picked_in_the_settings_get_the_alerts_of_the_bills_they_can_open(self):
+        today = timezone.localdate()
+        mine = self.bill(vendor_name="Desk vendor", due_date=today + timedelta(days=1))
+        theirs = self.bill(self.desk2, vendor_name="Desk2 vendor", due_date=today + timedelta(days=1))
+        client = self.login(self.acct)
+        # acct sees every bill; desk2 only the ones it entered; hr sees every bill but is not picked
+        client.post(reverse("vertex-bill-alerts"), {
+            "alerts_on": "on", "days_before": "7,3,1", "overdue_every": "3", "also_to": [self.acct.pk, self.desk2.pk],
+        }, **HX)
+        self.assertEqual(set(bills.alert_also_to()), {self.acct, self.desk2})
+        page = client.get(reverse("vertex-bill-alert-settings"))
+        self.assertContains(page, self.acct.get_full_name())
+        self.assertContains(page, "only the bills they entered")  # desk2 lacks Bills (all)
+        self.assertEqual(bills.send_due_alerts(today), 2)
+        told = {}
+        for note in Notification.objects.all():
+            told.setdefault(note.data["redirect"], set()).add(note.recipient.username)
+        name = lambda who: who.employee_user_id.username
+        self.assertEqual(told[mine.get_absolute_url()], {name(self.desk), name(self.acct)})
+        self.assertEqual(told[theirs.get_absolute_url()], {name(self.desk2), name(self.acct)})  # once, not twice
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ["acct@e.example", "acct@e.example", "desk2@e.example", "desk@e.example"])
+
+    def test_someone_picked_who_left_gets_no_more_alerts(self):
+        bills.save_alert_settings(True, [7, 3, 1], 3, [self.acct])
+        type(self.acct).objects.filter(pk=self.acct.pk).update(is_active=False)
+        self.assertEqual(list(bills.alert_also_to()), [])
+        today = timezone.localdate()
+        self.bill(due_date=today + timedelta(days=1))
+        bills.send_due_alerts(today)
+        self.assertEqual(set(Notification.objects.values_list("recipient__username", flat=True)), {self.desk.employee_user_id.username})
+
     def test_switched_off_no_alert_goes_out_and_switched_on_they_start_again(self):
         today = timezone.localdate()
         self.bill(due_date=today + timedelta(days=1))

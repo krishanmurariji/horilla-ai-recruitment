@@ -23,6 +23,16 @@
       <p class="vx-text">{% blocktrans count every=every %}Every day until it is paid or cancelled{% plural %}Every {{ every }} days until it is paid or cancelled{% endblocktrans %}</p>
       <div class="vx-label">{% trans "Who gets them" %}</div>
       <p class="vx-text">{% trans "The person who entered the bill, in the bell and by e-mail. Paid and cancelled bills get none." %}</p>
+      <div class="vx-label">{% trans "Also sent to" %}</div>
+      {% if also_to %}
+        <ul class="vx-text" style="margin:0 0 .75rem 1.1rem;padding:0">
+          {% for person, reach in also_to %}
+            <li>{{ person.get_full_name }}{% if reach == "own" %} <span style="color:var(--vx-muted)">({% trans "only the bills they entered: give them Bills (all) to view for every bill" %})</span>{% elif reach == "none" %} <span style="color:#b45309">({% trans "gets none: cannot open Bills & Invoices" %})</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="vx-text">{% trans "Nobody else." %}</p>
+      {% endif %}
       <div class="vx-label">{% trans "When" %}</div>
       <p class="vx-text">{% blocktrans %}Every morning from {{ hour }}{% endblocktrans %}</p>
     </div>

@@ -199,7 +199,8 @@ class BillAlertSettingsFormView(VertexModal, HorillaFormView):
 
     def form_valid(self, form):
         bills.save_alert_settings(
-            form.cleaned_data["alerts_on"], form.cleaned_data["days_before"], form.cleaned_data["overdue_every"]
+            form.cleaned_data["alerts_on"], form.cleaned_data["days_before"], form.cleaned_data["overdue_every"],
+            form.cleaned_data["also_to"],
         )
         messages.success(self.request, _("Bill alert settings saved."))
         return self.HttpResponse(RELOAD_PAGE)

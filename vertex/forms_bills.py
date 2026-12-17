@@ -9,6 +9,7 @@ from django import forms
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from employee.models import Employee
 from vertex import bills
 from vertex.forms import ModelForm, cap_text
 from vertex.models import Bill, PaymentMethod
@@ -133,10 +134,10 @@ class BillAlertSettingsForm(forms.Form):
     """Modal: whether the due-date alerts go out, and when."""
 
     vm_icon = "notifications-outline"
-    vm_hint = "Each alert goes in the bell and by e-mail to the person who entered the bill, while it is unpaid."
+    vm_hint = "Each alert goes in the bell and by e-mail to the person who entered the bill, and to the people picked below."
     vm_add_another = False
     vm_submit = _("Save settings")
-    cols = {"alerts_on": 12, "days_before": 12, "overdue_every": 12}
+    cols = {"alerts_on": 12, "days_before": 12, "overdue_every": 12, "also_to": 12}
 
     alerts_on = forms.BooleanField(
         label=_("Send due-date alerts"), required=False,
@@ -153,6 +154,13 @@ class BillAlertSettingsForm(forms.Form):
         label=_("While overdue, remind every (days)"), min_value=1, max_value=30,
         widget=forms.NumberInput(attrs={"class": "oh-input w-100"}),
     )
+    also_to = forms.ModelMultipleChoiceField(
+        queryset=Employee.objects.none(), required=False, label=_("Also send alerts to"),
+        help_text=_(
+            "Optional, for example the accounts team. Each person gets the alerts of the bills they can open: "
+            "for every bill, they need Bills (all) to view."
+        ),
+    )
 
     def __init__(self, *args, instance=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -161,6 +169,10 @@ class BillAlertSettingsForm(forms.Form):
         self.fields["alerts_on"].initial = bills.alerts_on()
         self.fields["days_before"].initial = ",".join(str(d) for d in days)
         self.fields["overdue_every"].initial = every
+        self.fields["also_to"].queryset = Employee.objects.filter(is_active=True).order_by(
+            "employee_first_name", "employee_last_name"
+        )
+        self.fields["also_to"].initial = list(bills.alert_also_to())
 
     def clean_days_before(self):
         text = self.cleaned_data.get("days_before", "")

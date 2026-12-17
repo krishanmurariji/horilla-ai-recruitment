@@ -45,6 +45,7 @@ AMOUNT_LIMIT = Decimal("9999999999.99")
 ALERTS_ON_KEY = "bills.alertsOn"
 ALERT_DAYS_KEY = "bills.alertDaysBefore"
 OVERDUE_EVERY_KEY = "bills.overdueEveryDays"
+ALSO_TO_KEY = "bills.alertAlsoTo"
 DEFAULT_ALERT_DAYS = "7,3,1"
 DEFAULT_OVERDUE_EVERY = 3
 
@@ -470,7 +471,22 @@ def parse_alert_days(text):
     return sorted(days, reverse=True)
 
 
-def save_alert_settings(on, days, every):
+def alert_also_to():
+    """
+    The people picked in Settings > Vertex > Bill Alerts to get the alerts too (say, the accounts team), on top
+    of whoever entered each bill. Someone who left (no longer active) drops out on their own.
+    """
+    from employee.models import Employee
+
+    raw = VertexSetting.objects.filter(key=ALSO_TO_KEY).values_list("value", flat=True).first() or ""
+    ids = [int(part) for part in raw.split(",") if part.strip().isdigit()]
+    return Employee.objects.filter(pk__in=ids, is_active=True).order_by("employee_first_name", "employee_last_name")
+
+
+def save_alert_settings(on, days, every, also_to):
+    VertexSetting.objects.update_or_create(
+        key=ALSO_TO_KEY, defaults={"value": ",".join(str(person.pk) for person in also_to)}
+    )
     VertexSetting.objects.update_or_create(key=ALERTS_ON_KEY, defaults={"value": "1" if on else "0"})
     VertexSetting.objects.update_or_create(key=ALERT_DAYS_KEY, defaults={"value": ",".join(str(d) for d in days)})
     VertexSetting.objects.update_or_create(key=OVERDUE_EVERY_KEY, defaults={"value": str(every)})
@@ -491,16 +507,22 @@ def alert_key(due_date, today, days_before, every):
     return f"overdue-{(-days - 1) // every}"
 
 
-def alert_recipients(bill):
-    """Whoever entered the bill, as long as they can still see it (not, say, after leaving)."""
+def alert_recipients(bill, also_to=()):
+    """
+    Whoever entered the bill and the people picked in the settings (``also_to``), each only while they can
+    open the bill: the alert names the vendor and the amount and links to the bill.
+    """
     from vertex import access
 
-    person = bill.created_by if bill.created_by_id else None
-    if person is None or person.employee_user_id is None:
-        return []
-    if not access.visible_bills(person.employee_user_id).filter(pk=bill.pk).exists():
-        return []
-    return [person]
+    people = ([bill.created_by] if bill.created_by_id else []) + list(also_to)
+    seen, recipients = set(), []
+    for person in people:
+        if person.pk in seen or person.employee_user_id is None:
+            continue
+        seen.add(person.pk)
+        if access.visible_bills(person.employee_user_id).filter(pk=bill.pk).exists():
+            recipients.append(person)
+    return recipients
 
 
 def _alert_text(bill, today):
@@ -520,21 +542,22 @@ def _alert_text(bill, today):
 
 def send_due_alerts(today=None):
     """
-    Bell and e-mail to whoever entered each unpaid bill that reached a new alert; returns how many bills were
-    alerted. Nothing goes out while the alerts are switched off.
+    Bell and e-mail to whoever entered each unpaid bill that reached a new alert, and to the people picked in
+    the settings; returns how many bills were alerted. Nothing goes out while the alerts are switched off.
     """
     if not alerts_on():
         return 0
     today = today or timezone.localdate()
     days_before, every = alert_settings()
     horizon = today + timedelta(days=max(days_before, default=0))
+    also_to = list(alert_also_to().select_related("employee_user_id"))
     sent = 0
     bills = Bill.objects.filter(status=BillStatus.UNPAID, due_date__isnull=False, due_date__lte=horizon)
     for bill in bills.select_related("created_by__employee_user_id"):
         key = alert_key(bill.due_date, today, days_before, every)
         if not key or key == bill.last_alert:
             continue
-        recipients = alert_recipients(bill)
+        recipients = alert_recipients(bill, also_to)
         if recipients:
             notify_employees(None, recipients, _alert_text(bill, today), bill.get_absolute_url(), icon="receipt-outline")
         Bill.objects.filter(pk=bill.pk).update(last_alert=key)

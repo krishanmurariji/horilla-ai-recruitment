@@ -212,10 +212,24 @@ def bill_alert_settings(request):
     from vertex.jobs import BILL_ALERTS_FROM_HOUR
 
     days, every = bills.alert_settings()
+    # each picked person, and what they get: the alerts of the bills they can open, every bill only with Bills (all)
+    also_to = []
+    for person in bills.alert_also_to().select_related("employee_user_id"):
+        user = person.employee_user_id
+        if user is None or not user.has_perm("vertex.view_bill"):
+            reach = "none"
+        elif access.sees_all_bills(user):
+            reach = "all"
+        else:
+            reach = "own"
+        also_to.append((person, reach))
     return render(
         request,
         "vertex/bill_alert_settings.html",
-        {"alerts_on": bills.alerts_on(), "days": days, "every": every, "hour": f"{BILL_ALERTS_FROM_HOUR:02d}:00"},
+        {
+            "alerts_on": bills.alerts_on(), "days": days, "every": every, "also_to": also_to,
+            "hour": f"{BILL_ALERTS_FROM_HOUR:02d}:00",
+        },
     )
 
 
