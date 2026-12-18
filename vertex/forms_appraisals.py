@@ -5,6 +5,7 @@ vertex/forms_appraisals.py - appraisal cycle, appraisal stage and goal forms.
 from decimal import Decimal
 
 from django import forms
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from employee.models import Employee
@@ -244,6 +245,13 @@ class GoalForm(ModelForm):
         value = self.cleaned_data["title"].strip()
         if not value:
             raise forms.ValidationError(_("Give the goal a title."))
+        return value
+
+    def clean_target_date(self):
+        value = self.cleaned_data["target_date"]
+        # an older goal may keep a date that has since passed; a new date has to be today or later
+        if value and value < timezone.localdate() and (not self.instance.pk or value != self.instance.target_date):
+            raise forms.ValidationError(_("The target date cannot be in the past."))
         return value
 
     def clean(self):

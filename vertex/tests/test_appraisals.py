@@ -344,6 +344,27 @@ class GoalTests(AppraisalBase):
         self.assertEqual(values[0], "")
         self.assertEqual(sorted(values[1:]), sorted(learning.mapping()["goal"]))
 
+    def test_a_new_goal_cannot_have_a_target_date_in_the_past(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        yesterday = (timezone.localdate() - timedelta(days=1)).isoformat()
+        self.login(self.manager).post(reverse("vertex-goal-new"), self.goal_data(self.dev, target_date=yesterday), **HX)
+        self.assertFalse(Goal.objects.filter(employee=self.dev).exists())
+        today = timezone.localdate().isoformat()
+        self.login(self.manager).post(reverse("vertex-goal-new"), self.goal_data(self.dev, target_date=today), **HX)
+        self.assertEqual(Goal.objects.filter(employee=self.dev).count(), 1)
+
+    def test_an_old_goal_keeps_its_passed_date_when_other_things_are_edited(self):
+        goal = Goal.objects.create(employee=self.dev, title="Old", weightage=10, target_date=date(2020, 1, 1))
+        self.login(self.manager).post(
+            reverse("vertex-goal-edit", args=[goal.pk]),
+            self.goal_data(self.dev, title="Old renamed", weightage="10", target_date="2020-01-01"), **HX,
+        )
+        goal.refresh_from_db()
+        self.assertEqual(goal.title, "Old renamed")
+
     def test_a_typed_category_that_is_not_in_the_list_is_refused(self):
         response = self.login(self.manager).post(
             reverse("vertex-goal-new"), self.goal_data(self.dev, category="Delivery"), **HX

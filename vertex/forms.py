@@ -274,6 +274,7 @@ class StatusUpdateForm(ModelForm):
         super().__init__(*args, **kwargs)
         request = getattr(_thread_locals, "request", None)
         user = getattr(request, "user", None)
+        self._request_user = user
         self.fields["project"].queryset = (
             access.assignable_projects(user) if user is not None else Project.objects.none()
         )
@@ -291,6 +292,28 @@ class StatusUpdateForm(ModelForm):
         billable, non_billable = data.get("billable_hours"), data.get("non_billable_hours")
         if billable is not None and non_billable is not None and billable + non_billable > 24:
             self.add_error("non_billable_hours", _("Billable and non-billable hours together cannot exceed 24."))
+        elif billable is not None and non_billable is not None and data.get("update_date"):
+            # all of one person's updates for a day, on every project, must fit in the 24 hours of that day
+            from django.db.models import Sum
+            from vertex import access
+
+            if self.instance.pk:
+                employee = self.instance.employee
+            else:
+                user = getattr(self, "_request_user", None)
+                employee = access.employee_of(user) if user is not None else None
+            if employee is not None:
+                others = StatusUpdate.objects.filter(employee=employee, update_date=data["update_date"])
+                if self.instance.pk:
+                    others = others.exclude(pk=self.instance.pk)
+                total = others.aggregate(b=Sum("billable_hours"), n=Sum("non_billable_hours"))
+                used = (total["b"] or 0) + (total["n"] or 0)
+                if used + billable + non_billable > 24:
+                    self.add_error(
+                        "non_billable_hours",
+                        _("%(used)s hours are already logged for this day; at most %(left)s more fit in 24.")
+                        % {"used": used, "left": max(0, 24 - used)},
+                    )
         return data
 
     def clean_work_completed(self):

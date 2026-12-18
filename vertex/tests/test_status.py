@@ -93,6 +93,19 @@ class StatusSubmitTests(VertexTestBase):
             self.submit(**bad)
         self.assertFalse(StatusUpdate.objects.exists())
 
+    def test_a_days_updates_on_all_projects_together_stay_within_24_hours(self):
+        join(self.other, self.dev)
+        self.submit(billable_hours="10", non_billable_hours="2")
+        self.submit(project=self.other.pk, billable_hours="10", non_billable_hours="1")  # 23 hours so far
+        self.assertEqual(StatusUpdate.objects.count(), 2)
+        self.submit(billable_hours="1", non_billable_hours="1")  # would make 25
+        self.assertEqual(StatusUpdate.objects.count(), 2)
+        self.submit(billable_hours="1", non_billable_hours="0")  # exactly 24
+        self.assertEqual(StatusUpdate.objects.count(), 3)
+        yesterday = (timezone.localdate() - timedelta(days=1)).isoformat()
+        self.submit(update_date=yesterday, billable_hours="8")  # another day has its own 24 hours
+        self.assertEqual(StatusUpdate.objects.count(), 4)
+
     def test_form_lists_only_my_projects(self):
         page = self.login(self.dev).get(reverse("vertex-status-new"), **HX)
         self.assertContains(page, "MINE")
