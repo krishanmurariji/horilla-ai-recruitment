@@ -11,7 +11,7 @@
 {% endif %}
 
 {% for note in candidate_notes %}
-    <div id="candidateNoteEntry{{ note.id }}" class="oh-chat-bubble-row oh-chat-bubble-row--other">
+    <div id="candidateNoteEntry{{ note.id }}" class="oh-chat-bubble-row{% if note.updated_by == request.user.employee_get %} oh-chat-bubble-row--me{% else %} oh-chat-bubble-row--other{% endif %}">
         <div class="oh-chat-bubble">
             {{ note.description }}
             {% if note.note_files.all %}

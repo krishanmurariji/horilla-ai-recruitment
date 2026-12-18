@@ -17,9 +17,9 @@ from recruitment.models import (
 DEFAULT_STAGES = [
     ("Applied", "applied"),
     ("Screening", "screening"),
-    ("1 Round Interview", "interview"),
-    ("2 Round Interview", "interview"),
-    ("3 Round Interview", "interview"),
+    ("1st Round Interview", "interview"),
+    ("2nd Round Interview", "interview"),
+    ("3rd Round Interview", "interview"),
     ("Offered", "offered"),
     ("Hired", "hired"),
     ("Rejected", "cancelled"),
