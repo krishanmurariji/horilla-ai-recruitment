@@ -115,7 +115,10 @@ def project_detail(request, pk):
         can_see_internal = access.can_see_internal_status(user, project)
         context["status_can_see_internal"] = can_see_internal
         context["status_business_view"] = access.business_view(user, project)
-        context["status_updates"] = access.visible_status_updates(user, project)[:100]
+        updates = list(access.visible_status_updates(user, project).prefetch_related("answers")[:100])
+        for update in updates:
+            update.rows = update.display_rows(can_see_internal)
+        context["status_updates"] = updates
         if can_see_internal:
             try:
                 days = int(request.GET.get("days", 7))

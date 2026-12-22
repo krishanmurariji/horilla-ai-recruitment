@@ -24,6 +24,7 @@ from vertex import (
     views_reports,
     views_resources,
     views_reviews,
+    views_status_forms,
 )
 
 urlpatterns = [
@@ -124,6 +125,7 @@ urlpatterns = [
     path("scheduled-notices/", views_notices.scheduled_notices_page, name="vertex-scheduled-notices"),
     path("scheduled-notices/<int:pk>/cancel/", views_notices.scheduled_notice_cancel, name="vertex-scheduled-notice-cancel"),
     path("appraisal-forms/", views_appraisals.appraisal_forms_page, name="vertex-appraisal-forms"),
+    path("status-update-forms/", views_status_forms.status_forms_page, name="vertex-status-forms"),
     path("appraisal-cycles/", cbv_appraisals.CyclesView.as_view(), name="vertex-cycles"),
     path("appraisal-cycles/nav/", cbv_appraisals.CyclesNavView.as_view(), name="vertex-cycle-nav"),
     path("appraisal-cycles/list/", cbv_appraisals.CyclesList.as_view(), name="vertex-cycle-list"),

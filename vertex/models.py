@@ -22,6 +22,7 @@ from decimal import Decimal
 
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models.functions import Coalesce
 from django.utils.html import conditional_escape
 from django.utils.translation import gettext_lazy as _
 
@@ -688,6 +689,30 @@ class StatusUpdate(models.Model):
     def get_project_url(self):
         return self.project.get_absolute_url()
 
+    def display_rows(self, show_internal):
+        """
+        The answers the project's Status tab shows, in order, as dicts (label, value, key, internal). An update keeps
+        the questions it was asked; an update from before status update forms shows its fixed fields. Empty answers
+        and the client-shareable summary (the business view shows that one on its own) are left out, and so are
+        internal answers unless ``show_internal``.
+        """
+        answers = list(self.answers.all())
+        if answers:
+            rows = [
+                {"label": a.label, "value": a.get_value_display(), "key": a.key, "internal": a.internal}
+                for a in answers
+                if a.key != "client_shareable_summary"
+            ]
+        else:
+            rows = [
+                {"label": _("Done"), "value": self.work_completed, "key": "work_completed", "internal": False},
+                {"label": _("Next"), "value": self.next_planned_work, "key": "next_planned_work", "internal": False},
+                {"label": _("Blockers"), "value": self.blockers, "key": "blockers", "internal": False},
+                {"label": _("Dependencies"), "value": self.dependencies, "key": "dependencies", "internal": False},
+                {"label": _("Internal note"), "value": self.internal_note, "key": "internal_note", "internal": True},
+            ]
+        return [r for r in rows if str(r["value"]).strip() and (show_internal or not r["internal"])]
+
 
 class AllStatusUpdates(StatusUpdate):
     """Permission switch only: see internal notes and the consolidated summary."""
@@ -696,6 +721,109 @@ class AllStatusUpdates(StatusUpdate):
         proxy = True
         verbose_name = _("Status update (all)")
         verbose_name_plural = _("Status updates (all)")
+
+
+# ---------------------------------------------------------------------------
+# Status update forms: HR may give a department a status update form of its own. A department without one uses the
+# default form (HR's saved default, or the built-in one: the questions every update had before). Project, date, hours
+# and status are on every form, because the reports, the dashboard and the 24-hour check read them.
+#
+# Every update keeps a copy of the questions it was submitted with and their answers, so changing a form later never
+# changes a past update. The answers to the built-in questions also go to the update's own columns.
+#
+# * view_statusformtemplate     see Settings > Vertex > Status Update Forms
+# * add_statusformtemplate      give a department (or the default) a saved form for the first time
+# * change_statusformtemplate   edit a saved form
+# * delete_statusformtemplate   remove a department's form (it goes back to the default form)
+# ---------------------------------------------------------------------------
+
+
+class StatusQuestionType(models.TextChoices):
+    SHORT_TEXT = "short_text", _("Short answer")
+    LONG_TEXT = "long_text", _("Paragraph")
+    NUMBER = "number", _("Number")
+    YES_NO = "yes_no", _("Yes / No")
+    CHOICE = "choice", _("Choice from a list")
+    DATE = "date", _("Date")
+
+
+class StatusFormTemplate(models.Model):
+    """The status update form of one department; the one without a department is the default form."""
+
+    department = models.ForeignKey(
+        "base.Department", null=True, blank=True, on_delete=models.CASCADE, related_name="vertex_status_forms",
+        help_text=_("Empty for the default form, used by every department without a form of its own."),
+    )
+    updated_by = models.ForeignKey(
+        "employee.Employee", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = _("Status update form")
+        verbose_name_plural = _("Status update forms")
+        ordering = ["department__department", "id"]
+        constraints = [
+            # one form per department, and one default form (no department)
+            models.UniqueConstraint(
+                Coalesce("department", models.Value(0), output_field=models.IntegerField()),
+                name="vertex_one_status_form_per_department",
+            )
+        ]
+
+    def __str__(self):
+        return str(self.department) if self.department_id else str(_("Default status update form"))
+
+
+class StatusFormQuestion(models.Model):
+    """One question of a status update form; ``key`` names the update's own column for a built-in question."""
+
+    template = models.ForeignKey(StatusFormTemplate, on_delete=models.CASCADE, related_name="questions")
+    key = models.CharField(max_length=40, blank=True, default="")
+    label = models.CharField(max_length=200)
+    question_type = models.CharField(
+        max_length=15, choices=StatusQuestionType.choices, default=StatusQuestionType.LONG_TEXT
+    )
+    required = models.BooleanField(default=False)
+    help_text = models.CharField(max_length=300, blank=True, default="")
+    options = models.TextField(blank=True, default="", help_text=_("Choice from a list: one option per line."))
+    internal = models.BooleanField(
+        default=False, help_text=_("Only HR and the project's managers see the answer.")
+    )
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        verbose_name = _("Status update form question")
+        verbose_name_plural = _("Status update form questions")
+        ordering = ["position", "id"]
+
+    def __str__(self):
+        return str(self.label)  # a built-in question's label may still be a lazy translation
+
+
+class StatusUpdateAnswer(models.Model):
+    """One question of an update as it was asked, and its answer (a copy, so later form edits do not change it)."""
+
+    update = models.ForeignKey(StatusUpdate, on_delete=models.CASCADE, related_name="answers")
+    key = models.CharField(max_length=40, blank=True, default="")
+    label = models.CharField(max_length=200)
+    question_type = models.CharField(max_length=15, choices=StatusQuestionType.choices)
+    internal = models.BooleanField(default=False)
+    position = models.PositiveSmallIntegerField(default=0)
+    value = models.TextField(blank=True, default="")
+
+    class Meta:
+        verbose_name = _("Status update answer")
+        verbose_name_plural = _("Status update answers")
+        ordering = ["position", "id"]
+
+    def __str__(self):
+        return f"{self.update_id} {self.label}"
+
+    def get_value_display(self):
+        from vertex.status_forms import display_value
+
+        return display_value(self.question_type, self.value)
 
 
 # ---------------------------------------------------------------------------

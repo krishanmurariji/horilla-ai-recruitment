@@ -237,16 +237,28 @@ class CallForm(ModelForm):
         return clean_email_list(self.cleaned_data["attendees"])
 
 
+def _question_digest(label):
+    import hashlib
+
+    return hashlib.sha1(str(label).strip().lower().encode()).hexdigest()[:6]
+
+
 class StatusUpdateForm(ModelForm):
-    """Submit a status update; only for projects the person is an active member of."""
+    """
+    Submit a status update; only for projects the person is an active member of. Project, date, hours and status are
+    on every form; the questions under them come from the person's department form (vertex/status_forms.py).
+    """
     vm_icon = "pulse-outline"
     vm_hint = "Today's progress on a project you are assigned to."
 
-    cols = {
-        "project": 6, "update_date": 6, "billable_hours": 4, "non_billable_hours": 4, "status": 4, "work_completed": 12,
-        "next_planned_work": 6, "blockers": 6, "dependencies": 12,
+    FIXED = ["project", "update_date", "billable_hours", "non_billable_hours", "status"]
+    FIXED_COLS = {"project": 6, "update_date": 6, "billable_hours": 4, "non_billable_hours": 4, "status": 4}
+    # widths of the built-in questions, as the form always had them
+    BUILT_IN_COLS = {
+        "work_completed": 12, "next_planned_work": 6, "blockers": 6, "dependencies": 12,
         "client_shareable_summary": 6, "internal_note": 6,
     }
+    cols = {**FIXED_COLS, **BUILT_IN_COLS}
     vm_sections = {"work_completed": "Progress", "client_shareable_summary": "Visibility"}
 
     class Meta:
@@ -280,6 +292,96 @@ class StatusUpdateForm(ModelForm):
         )
         if not self.instance.pk:
             self.fields["update_date"].initial = timezone.localdate()
+        if self.instance.pk:
+            employee = self.instance.employee
+        else:
+            employee = access.employee_of(user) if user is not None else None
+        self._add_questions(employee)
+
+    def _add_questions(self, employee):
+        """Put the questions of the person's department form under the fixed fields."""
+        from vertex import status_forms as sf
+
+        resolved = sf.form_for(employee)
+        self.questions = resolved["questions"]
+        self.question_names = []
+        asked = {q.key for q in self.questions if q.key}
+        for key in sf.BUILT_IN_KEYS:
+            if key not in asked:
+                del self.fields[key]  # left out of this department's form
+        cols = dict(self.FIXED_COLS)
+        sections = {}
+        for index, question in enumerate(self.questions):
+            if question.key:
+                name = question.key
+                field = self.fields[name]
+                field.label = question.label
+                field.help_text = question.help_text
+                field.required = question.required or name == sf.HEADLINE
+                limit = sf.COLUMN_LIMITS.get(name, sf.LONG_LIMIT)
+                field.max_length = limit
+                field.validators.append(MaxLengthValidator(limit))
+                field.widget.attrs["maxlength"] = limit
+                cols[name] = self.BUILT_IN_COLS.get(name, 12)
+            else:
+                name = f"q{index}_{_question_digest(question.label)}"
+                self.fields[name] = self._custom_field(question)
+                cols[name] = 12 if question.type == sf.LONG_TEXT else 6
+            self.question_names.append(name)
+            later = {q.key for q in self.questions[index:]}
+            if index == 0:
+                sections[name] = "Progress"
+            elif question.key == sf.CLIENT_SUMMARY and later <= {sf.CLIENT_SUMMARY, sf.INTERNAL_NOTE}:
+                # "Visibility" heads the client summary and the internal note, so only when nothing else follows
+                sections[name] = "Visibility"
+        self.cols, self.vm_sections = cols, sections
+        self.order_fields(self.FIXED + self.question_names)
+
+    @staticmethod
+    def _custom_field(question):
+        from vertex import status_forms as sf
+
+        common = {"label": question.label, "required": question.required, "help_text": question.help_text}
+        text = {"class": "oh-input w-100"}
+        if question.type == sf.SHORT_TEXT:
+            return forms.CharField(max_length=sf.SHORT_LIMIT, widget=forms.TextInput(attrs=text), **common)
+        if question.type == sf.NUMBER:
+            return forms.DecimalField(
+                max_digits=12, decimal_places=2, widget=forms.NumberInput(attrs={**text, "step": "any"}), **common
+            )
+        if question.type == sf.YES_NO:
+            return forms.ChoiceField(
+                choices=[("", "---------"), ("yes", _("Yes")), ("no", _("No"))],
+                widget=forms.Select(attrs={"class": "oh-select"}), **common,
+            )
+        if question.type == sf.CHOICE:
+            return forms.ChoiceField(
+                choices=[("", "---------")] + [(o, o) for o in question.options],
+                widget=forms.Select(attrs={"class": "oh-select"}), **common,
+            )
+        if question.type == sf.DATE:
+            return forms.DateField(
+                widget=forms.DateInput(attrs={**text, "type": "date"}, format="%Y-%m-%d"),
+                input_formats=["%Y-%m-%d"], **common,
+            )
+        return forms.CharField(
+            max_length=sf.LONG_LIMIT, widget=forms.Textarea(attrs={"rows": 2, "maxlength": sf.LONG_LIMIT}), **common
+        )
+
+    def answer_values(self):
+        """The answers, as text, aligned with ``self.questions`` (call after is_valid)."""
+        from vertex import status_forms as sf
+
+        return [
+            sf.to_text(question.type, self.cleaned_data.get(name))
+            for question, name in zip(self.questions, self.question_names)
+        ]
+
+    def save_answers(self, update):
+        """Keep the questions the update was submitted with and their answers (the update must be saved)."""
+        from vertex import status_forms as sf
+
+        sf.store_answers(update, self.questions, self.answer_values())
 
     def clean_update_date(self):
         value = self.cleaned_data["update_date"]

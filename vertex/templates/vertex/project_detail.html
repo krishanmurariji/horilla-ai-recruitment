@@ -346,11 +346,15 @@
             <p class="vx-text">{{ s.client_shareable_summary|default:_("(No client summary provided.)") }}</p>
           {% else %}
             <div class="pw-update__cols">
-              <div><div class="vx-label">{% trans "Done" %}</div><p class="vx-text">{{ s.work_completed }}</p></div>
-              {% if s.next_planned_work %}<div><div class="vx-label">{% trans "Next" %}</div><p class="vx-text">{{ s.next_planned_work }}</p></div>{% endif %}
-              {% if s.blockers %}<div><div class="vx-label" style="color:var(--vx-bad)">{% trans "Blockers" %}</div><p class="vx-text" style="color:var(--vx-bad)">{{ s.blockers }}</p></div>{% endif %}
-              {% if s.dependencies %}<div><div class="vx-label">{% trans "Dependencies" %}</div><p class="vx-text">{{ s.dependencies }}</p></div>{% endif %}
-              {% if status_can_see_internal and s.internal_note %}<div><div class="vx-label">{% trans "Internal note" %}</div><p class="vx-text" style="color:var(--vx-muted)">{{ s.internal_note }}</p></div>{% endif %}
+              {% for row in s.rows %}
+                {% if row.key == "blockers" %}
+                  <div><div class="vx-label" style="color:var(--vx-bad)">{{ row.label }}</div><p class="vx-text" style="color:var(--vx-bad)">{{ row.value }}</p></div>
+                {% elif row.internal %}
+                  <div><div class="vx-label">{{ row.label }} <ion-icon name="lock-closed-outline" title="{% trans 'Internal' %}"></ion-icon></div><p class="vx-text" style="color:var(--vx-muted)">{{ row.value }}</p></div>
+                {% else %}
+                  <div><div class="vx-label">{{ row.label }}</div><p class="vx-text">{{ row.value }}</p></div>
+                {% endif %}
+              {% endfor %}
             </div>
           {% endif %}
         </div>

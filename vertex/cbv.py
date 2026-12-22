@@ -592,9 +592,13 @@ class StatusUpdateFormView(VertexModal, HorillaFormView):
         return form
 
     def form_valid(self, form):
-        update = form.save(commit=False)
-        update.employee = access.employee_of(self.request.user)
-        update.save()
+        from django.db import transaction
+
+        with transaction.atomic():
+            update = form.save(commit=False)
+            update.employee = access.employee_of(self.request.user)
+            update.save()
+            form.save_answers(update)  # the questions of the person's department form, as they were asked
         messages.success(self.request, _("Status update submitted."))
         if "/vertex/projects/" in self.request.META.get("HTTP_REFERER", ""):
             return self.HttpResponse(RELOAD_PAGE)

@@ -1,0 +1,78 @@
+{% load i18n %}
+{% comment %}
+  One question card of the status update form builder (vertex/status_forms.html). Closed, it shows the question and
+  its badges; clicked, it opens for editing, and shows only what can be changed. ``i`` numbers the card's fields; the
+  page renumbers them in the order shown before it is sent. A built-in question (``builtin``) keeps its answer type
+  and visibility, so it has no controls for them (the server ignores them too); ``headline`` (Work completed) cannot
+  be removed and is always required. ``open`` starts the card opened.
+{% endcomment %}
+<div class="sfq{% if open %} is-open{% endif %}" data-key="{% if builtin %}{{ q.key }}{% endif %}">
+  <input type="hidden" name="key_{{ i }}" value="{% if builtin %}{{ q.key }}{% endif %}">
+  <div class="sfq__head" role="button" tabindex="0" aria-expanded="{% if open %}true{% else %}false{% endif %}">
+    {% if can_edit %}
+      <button type="button" class="sfq__handle" title="{% trans 'Drag to reorder' %}" aria-label="{% trans 'Reorder: drag, or press the up and down arrow keys' %}">
+        <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.5"/><circle cx="8" cy="2" r="1.5"/><circle cx="2" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="2" cy="14" r="1.5"/><circle cx="8" cy="14" r="1.5"/></svg>
+      </button>
+    {% endif %}
+    <span class="sfq__icon" aria-hidden="true"><ion-icon name="{{ icon|default:'document-text-outline' }}"></ion-icon></span>
+    <span class="sfq__title">
+      <span class="sfq__label">{{ q.label|default:_("Untitled question") }}</span>
+      <span class="sfq__badges">
+        <span class="sfq__type">{{ type_label|default:_("Paragraph") }}</span>
+        <span class="sfb-badge sfb-badge--req" {% if not q.required and not headline %}hidden{% endif %}>{% trans "Required" %}</span>
+        <span class="sfb-badge sfb-badge--int" {% if not q.internal %}hidden{% endif %}><ion-icon name="lock-closed-outline"></ion-icon>{% trans "Internal" %}</span>
+        {% if builtin %}<span class="sfb-badge" {% if note %}title="{{ note }}"{% endif %}>{% trans "Built-in" %}</span>{% endif %}
+      </span>
+    </span>
+    <ion-icon class="sfq__chev" name="chevron-down-outline" aria-hidden="true"></ion-icon>
+  </div>
+
+  <div class="sfq__body">
+    <div class="sfq__grid{% if builtin %} sfq__grid--one{% endif %}">
+      <label class="sfq__field">
+        <span>{% trans "Question" %}</span>
+        <input class="oh-input" name="label_{{ i }}" value="{{ q.label|default:'' }}" maxlength="200"
+               placeholder="{% if builtin %}{{ fixed_label }}{% else %}{% trans 'e.g. Leads contacted today' %}{% endif %}" {% if not can_edit %}disabled{% endif %}>
+      </label>
+      {% if not builtin %}
+      <label class="sfq__field">
+        <span>{% trans "Answer type" %}</span>
+        <select class="oh-input sf-type" name="type_{{ i }}" {% if not can_edit %}disabled{% endif %}>
+          {% for value, label, icon, hint in types %}<option value="{{ value }}" {% if q and q.type == value or not q and value == 'long_text' %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      {% endif %}
+      <label class="sfq__field sfq__field--full">
+        <span>{% trans "Hint for the employee" %} <small>{% trans "(optional)" %}</small></span>
+        <input class="oh-input" name="help_{{ i }}" value="{{ q.help_text|default:'' }}" maxlength="300" placeholder="{% trans 'Shown under the question' %}" {% if not can_edit %}disabled{% endif %}>
+      </label>
+      {% if not builtin %}
+      <div class="sfq__field sfq__field--full sfq__options">
+        <span>{% trans "Options" %} <small>{% trans "(the employee picks one)" %}</small></span>
+        <div class="sfq__optlist">
+          {% for option in q.options %}
+            <div class="sfq__opt"><span class="sfq__dot"></span><input class="oh-input" value="{{ option }}" maxlength="100" aria-label="{% trans 'Option' %}" {% if not can_edit %}disabled{% endif %}>{% if can_edit %}<button type="button" class="sfb-icon" data-opt-remove aria-label="{% trans 'Remove option' %}"><ion-icon name="close-outline"></ion-icon></button>{% endif %}</div>
+          {% empty %}
+            <div class="sfq__opt"><span class="sfq__dot"></span><input class="oh-input" maxlength="100" placeholder="{% trans 'Option 1' %}" aria-label="{% trans 'Option' %}" {% if not can_edit %}disabled{% endif %}>{% if can_edit %}<button type="button" class="sfb-icon" data-opt-remove aria-label="{% trans 'Remove option' %}"><ion-icon name="close-outline"></ion-icon></button>{% endif %}</div>
+            <div class="sfq__opt"><span class="sfq__dot"></span><input class="oh-input" maxlength="100" placeholder="{% trans 'Option 2' %}" aria-label="{% trans 'Option' %}" {% if not can_edit %}disabled{% endif %}>{% if can_edit %}<button type="button" class="sfb-icon" data-opt-remove aria-label="{% trans 'Remove option' %}"><ion-icon name="close-outline"></ion-icon></button>{% endif %}</div>
+          {% endfor %}
+        </div>
+        {% if can_edit %}<button type="button" class="sfb-link" data-opt-add><ion-icon name="add-outline"></ion-icon>{% trans "Add option" %}</button>{% endif %}
+        <textarea name="options_{{ i }}" hidden>{% for option in q.options %}{{ option }}{% if not forloop.last %}
+{% endif %}{% endfor %}</textarea>
+      </div>
+      {% endif %}
+    </div>
+    {% if headline %}
+      <p class="sfq__fixed"><ion-icon name="lock-closed-outline"></ion-icon>{% trans "Always on the form and always required." %}</p>
+    {% elif can_edit %}
+      <div class="sfq__foot">
+        <label class="sfb-switch"><input type="checkbox" name="required_{{ i }}" {% if q.required %}checked{% endif %}><span class="sfb-switch__track"></span>{% trans "Required" %}</label>
+        {% if not builtin %}
+          <label class="sfb-switch" title="{% trans 'Only HR and the project managers see the answer' %}"><input type="checkbox" name="internal_{{ i }}" {% if q.internal %}checked{% endif %}><span class="sfb-switch__track"></span>{% trans "Internal" %}</label>
+        {% endif %}
+        <button type="button" class="sfq__remove" data-remove><ion-icon name="trash-outline"></ion-icon>{% trans "Remove" %}</button>
+      </div>
+    {% endif %}
+  </div>
+</div>

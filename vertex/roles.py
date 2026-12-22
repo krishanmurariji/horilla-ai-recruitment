@@ -19,6 +19,7 @@ ROLES = {
     "Vertex - HR Manager": [
         *PROJECTS_VIEW, *PROJECTS_MANAGE, *PROJECTS_ALL,
         "view_statusupdate", "view_allstatusupdates",
+        "view_statusformtemplate", "add_statusformtemplate", "change_statusformtemplate", "delete_statusformtemplate",
         "view_resourcerequest", "add_resourcerequest", "change_resourcerequest",
         "view_allresourcerequests", "view_resourcevisibility",
         "view_reviewrequest", "add_reviewrequest", "change_reviewrequest", "view_allreviewrequests",

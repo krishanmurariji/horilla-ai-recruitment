@@ -219,6 +219,10 @@ def appraisal_forms_accessibility(request, submenu, user_perms, *args, **kwargs)
     return request.user.has_perm("vertex.view_appraisalformtemplate")
 
 
+def status_forms_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_statusformtemplate")
+
+
 def scheduled_notices_accessibility(request, submenu, user_perms, *args, **kwargs):
     return request.user.has_perm("vertex.view_schedulednotice")
 
@@ -234,7 +238,10 @@ def bill_alert_settings_accessibility(request, submenu, user_perms, *args, **kwa
 
 @settings_menu.register
 class VertexSettings:
-    """Settings > Vertex: the appraisal form templates, the expense settings, scheduled notices and bill alerts."""
+    """
+    Settings > Vertex: the appraisal form templates, the status update forms of the departments, the expense
+    settings, scheduled notices and bill alerts.
+    """
 
     title = _("Vertex")
     order = 9
@@ -244,6 +251,11 @@ class VertexSettings:
             "label": _("Appraisal Forms"),
             "url": reverse_lazy("vertex-appraisal-forms"),
             "accessibility": appraisal_forms_accessibility,
+        },
+        {
+            "label": _("Status Update Forms"),
+            "url": reverse_lazy("vertex-status-forms"),
+            "accessibility": status_forms_accessibility,
         },
         {
             "label": _("Vertex Expense"),

@@ -1,0 +1,532 @@
+{% extends "settings.html" %}
+{% load i18n %}
+{% block settings %}
+{% include "vertex/_vx.html" %}
+<style>
+  .sfb { container-type: inline-size; }
+  .sfb [hidden] { display: none !important; }
+  .sfb-head { margin-bottom: 1rem; }
+  .sfb-head p { margin: .2rem 0 0; }
+
+  /* which form: one picker instead of a list */
+  /* the picker, its label and the Edit / Preview switch share one height and one centre line */
+  .sfb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1rem; padding: 1rem 1.1rem; margin-bottom: 1rem; }
+  .sfb-bar__pick { display: flex; align-items: center; gap: .7rem; flex: 1 1 320px; min-width: 0; }
+  .sfb-bar__pick label { font-size: .82rem; font-weight: 600; color: var(--vx-muted); white-space: nowrap; margin: 0; line-height: 40px; }
+  .sfb-pick { box-sizing: border-box; height: 40px; margin: 0 !important; padding: 0 2.2rem 0 .8rem; font-size: .88rem; font-weight: 600; flex: 1; min-width: 0; max-width: 420px; cursor: pointer;
+    border: 1px solid var(--vx-border); border-radius: 10px; background-color: var(--vx-surface); color: var(--vx-text); }
+  .sfb-pick:focus { border-color: var(--vx-primary); box-shadow: 0 0 0 3px var(--vx-primary-soft); outline: 0; }
+  .sfb-state { flex-basis: 100%; font-size: .8rem; line-height: 1.6; color: var(--vx-muted); padding-top: .7rem; border-top: 1px solid var(--vx-border); }
+  .sfb-state .sfb-badge { margin-right: .4rem; vertical-align: 1px; }
+  .sfb-seg { box-sizing: border-box; height: 40px; display: inline-flex; align-items: stretch; padding: 3px; border-radius: 10px; background: var(--vx-chip); margin-left: auto; }
+  .sfb-seg button { border: 0; background: transparent; padding: 0 .9rem; border-radius: 8px; font-size: .82rem; font-weight: 600; color: var(--vx-muted); display: inline-flex; gap: .35rem; align-items: center; cursor: pointer; }
+  .sfb-seg button.is-on { background: var(--vx-surface); color: var(--vx-text); box-shadow: var(--vx-shadow); }
+
+  .sfb-badge { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .5rem; border-radius: 999px; font-size: .7rem; font-weight: 600; background: var(--vx-chip); color: var(--vx-muted); line-height: 1.5; }
+  .sfb-badge--req { background: #fef3c7; color: #92400e; }
+  .sfb-badge--int { background: #e0e7ff; color: #3730a3; }
+  .sfb-badge--custom { background: var(--vx-primary-soft); color: var(--vx-primary-ink); }
+  body.dark .sfb-badge--req { background: #422006; color: #fcd34d; }
+  body.dark .sfb-badge--int { background: #1e1b4b; color: #c7d2fe; }
+
+  .sfb-fixed { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; padding: .65rem .9rem; border: 1px dashed var(--vx-border); border-radius: 12px; background: var(--vx-subtle); margin-bottom: .8rem; font-size: .8rem; color: var(--vx-muted); }
+
+  /* question cards */
+  .sfq { border: 1px solid var(--vx-border); border-radius: 12px; background: var(--vx-surface); margin-bottom: .55rem; transition: box-shadow .15s, border-color .15s; }
+  .sfq:hover { border-color: #cfd4dc; }
+  .sfq.is-open { border-color: var(--vx-primary); box-shadow: 0 0 0 3px var(--vx-primary-soft); }
+  .sfq__head { display: flex; align-items: center; gap: .7rem; padding: .7rem .9rem; cursor: pointer; border-radius: 12px; }
+  .sfq__head:focus-visible { outline: 2px solid var(--vx-primary); outline-offset: 2px; }
+  .sfq__handle { border: 0; background: none; color: var(--vx-faint); cursor: grab; display: grid; place-items: center; width: 22px; height: 34px; padding: 0; margin: 0 -.25rem 0 -.35rem; border-radius: 6px; flex-shrink: 0; }
+  .sfq__handle:hover, .sfq__handle:focus-visible { color: var(--vx-text); background: var(--vx-subtle); }
+  .sfq__handle:focus-visible { outline: 2px solid var(--vx-primary); outline-offset: 1px; }
+  .sfq__handle:active { cursor: grabbing; }
+  .sfq__icon { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--vx-primary-soft); color: var(--vx-primary-ink); font-size: 1.05rem; flex-shrink: 0; }
+  .sfq__title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .2rem; }
+  .sfq__label { font-weight: 600; font-size: .92rem; color: var(--vx-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sfq__badges { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+  .sfq__type { font-size: .74rem; color: var(--vx-muted); margin-right: .2rem; }
+  .sfq__chev { color: var(--vx-faint); transition: transform .15s; flex-shrink: 0; }
+  .sfq.is-open .sfq__chev { transform: rotate(180deg); }
+  .sfq__body { display: none; padding: .2rem 1rem 1rem; border-top: 1px solid var(--vx-border); }
+  .sfq.is-open .sfq__body { display: block; }
+  .sfq__grid { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: .8rem 1rem; padding-top: .9rem; }
+  .sfq__grid--one { grid-template-columns: minmax(0, 1fr); }
+  .sfq__field { display: flex; flex-direction: column; gap: .35rem; margin: 0; min-width: 0; }
+  .sfq__field > span { font-size: .76rem; font-weight: 600; color: var(--vx-text); }
+  .sfq__field small { font-weight: 400; color: var(--vx-muted); }
+  .sfq__field--full { grid-column: 1 / -1; }
+  .sfq .oh-input { width: 100%; min-width: 0; height: 40px; margin: 0; }
+  .sf-type { padding: 0 .6rem; cursor: pointer; }
+  .sfq__optlist { display: flex; flex-direction: column; gap: .4rem; }
+  .sfq__opt { display: flex; align-items: center; gap: .5rem; }
+  .sfq__dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--vx-border); flex-shrink: 0; }
+  .sfq__fixed { display: flex; gap: .4rem; align-items: center; margin: .9rem 0 0; font-size: .78rem; color: var(--vx-muted); }
+  .sfq__foot { display: flex; align-items: center; gap: 1.4rem; flex-wrap: wrap; margin-top: 1rem; }
+  .sfq__remove { margin-left: auto; border: 0; background: none; padding: .35rem .5rem; border-radius: 8px; color: var(--vx-muted); font-size: .82rem; font-weight: 600; display: inline-flex; align-items: center; gap: .35rem; cursor: pointer; }
+  .sfq__remove:hover, .sfq__remove:focus-visible { color: var(--vx-bad); background: #fef2f2; }
+  body.dark .sfq__remove:hover, body.dark .sfq__remove:focus-visible { background: #3f1d1d; }
+
+  .sfb-switch { display: inline-flex; align-items: center; gap: .5rem; font-size: .82rem; font-weight: 500; cursor: pointer; margin: 0; user-select: none; }
+  .sfb-switch input { position: absolute; opacity: 0; pointer-events: none; }
+  .sfb-switch__track { width: 34px; height: 20px; border-radius: 999px; background: #d1d5db; position: relative; transition: background .15s; flex-shrink: 0; }
+  .sfb-switch__track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s; }
+  .sfb-switch input:checked + .sfb-switch__track { background: var(--vx-primary); }
+  .sfb-switch input:checked + .sfb-switch__track::after { transform: translateX(14px); }
+  .sfb-switch input:focus-visible + .sfb-switch__track { outline: 2px solid var(--vx-primary); outline-offset: 2px; }
+
+  .sfb-icon { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--vx-border); background: var(--vx-surface); color: var(--vx-muted); display: grid; place-items: center; cursor: pointer; font-size: 1rem; padding: 0; flex-shrink: 0; }
+  .sfb-icon:hover { color: var(--vx-primary); border-color: var(--vx-primary); }
+  .sfb-link { border: 0; background: none; padding: .3rem 0; color: var(--vx-primary); font-weight: 600; font-size: .82rem; display: inline-flex; align-items: center; gap: .3rem; cursor: pointer; align-self: flex-start; }
+
+  .ui-sortable-helper { box-shadow: 0 12px 28px rgba(16, 24, 40, .18) !important; }
+  .sfq-placeholder { border: 2px dashed var(--vx-primary); border-radius: 12px; background: var(--vx-primary-soft); margin-bottom: .55rem; visibility: visible !important; }
+
+  /* add a question */
+  .sfb-add { margin-top: .4rem; }
+  .sfb-add__btn { width: 100%; border: 1.5px dashed var(--vx-border); border-radius: 12px; background: transparent; padding: .8rem; font-weight: 600; font-size: .88rem; color: var(--vx-primary); display: flex; align-items: center; justify-content: center; gap: .4rem; cursor: pointer; }
+  .sfb-add__btn:hover { border-color: var(--vx-primary); background: var(--vx-primary-soft); }
+  .sfq, .sfb-menu { scroll-margin: 1rem 0 90px; }  /* scrolled into view above the save bar, not under it */
+  .sfb-menu { border: 1px solid var(--vx-border); border-radius: 12px; background: var(--vx-surface); padding: .9rem; margin-top: .5rem; box-shadow: var(--vx-shadow); }
+  .sfb-menu__title { font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--vx-faint); margin: 0 0 .5rem; }
+  .sfb-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+  .sfb-tile { display: flex; align-items: center; gap: .6rem; text-align: left; border: 1px solid var(--vx-border); border-radius: 10px; background: var(--vx-surface); padding: .6rem .7rem; cursor: pointer; color: var(--vx-text); min-width: 0; }
+  .sfb-tile:hover { border-color: var(--vx-primary); background: var(--vx-primary-soft); }
+  .sfb-tile ion-icon { font-size: 1.1rem; color: var(--vx-primary-ink); flex-shrink: 0; }
+  .sfb-tile strong { display: block; font-size: .84rem; }
+  .sfb-tile small { display: block; font-size: .72rem; color: var(--vx-muted); }
+  .sfb-menu__back { margin-top: .9rem; }
+
+  /* save bar */
+  .sfb-save { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: 1rem; padding: .75rem 1rem; border: 1px solid var(--vx-border); border-radius: 12px; background: var(--vx-surface); box-shadow: 0 -4px 16px rgba(16, 24, 40, .06); }
+  .sfb-save__state { font-size: .82rem; color: var(--vx-muted); display: inline-flex; align-items: center; gap: .4rem; }
+  .sfb-save.is-dirty .sfb-save__state { color: #b45309; font-weight: 600; }
+  .sfb-save__actions { display: flex; gap: .5rem; margin-left: auto; flex-wrap: wrap; }
+
+  /* preview: the form as an employee sees it */
+  .sfp { max-width: 760px; margin: 0 auto; border: 1px solid var(--vx-border); border-radius: 14px; background: var(--vx-surface); overflow: hidden; box-shadow: var(--vx-shadow); }
+  .sfp__head { display: flex; gap: .9rem; align-items: center; padding: 1rem 1.3rem; border-bottom: 1px solid var(--vx-border); }
+  .sfp__head h3 { margin: 0; font-size: 1rem; font-weight: 700; }
+  .sfp__head p { margin: 0; font-size: .78rem; color: var(--vx-muted); }
+  .sfp__body { padding: 1.2rem 1.3rem; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1rem 1.1rem; }
+  .sfp__f { grid-column: span 12; min-width: 0; }
+  .sfp__f--6 { grid-column: span 6; } .sfp__f--4 { grid-column: span 4; }
+  .sfp__f label { display: block; font-size: .78rem; font-weight: 600; margin-bottom: .35rem; }
+  .sfp__f .req::after { content: " *"; color: var(--vx-bad); }
+  .sfp__f input, .sfp__f select, .sfp__f textarea { width: 100%; min-height: 40px; border: 1px solid var(--vx-border); border-radius: 8px; padding: .5rem .7rem; font-size: .86rem; background: var(--vx-surface); color: var(--vx-text); }
+  .sfp__f textarea { min-height: 70px; resize: vertical; }
+  .sfp__f p { font-size: .72rem; color: var(--vx-muted); margin: .3rem 0 0; }
+  .sfp__f .sfp__lock { color: #3730a3; }
+  .sfp__section { grid-column: span 12; padding-top: .8rem; border-top: 1px solid var(--vx-border); font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--vx-muted); }
+  .sfp__note { text-align: center; font-size: .78rem; color: var(--vx-muted); margin: .7rem 0 0; }
+
+  /* narrow: kept last, so they win over the rules above */
+  @container (max-width: 620px) {
+    .sfq__grid { grid-template-columns: minmax(0, 1fr); }
+    .sfb-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sfp__f--6, .sfp__f--4 { grid-column: span 12; }
+    .sfb-seg { margin-left: 0; }
+  }
+  @container (max-width: 420px) {
+    .sfb-tiles { grid-template-columns: minmax(0, 1fr); }
+    .sfq__type, .sfq__icon { display: none; }
+    .sfq__head { padding: .6rem .7rem; gap: .5rem; }
+    .sfq__label { white-space: normal; }
+    .sfq__body { padding: .1rem .7rem .8rem; }
+    .sfb-bar { padding: .8rem; }
+    .sfb-bar__pick { flex-wrap: wrap; }
+    .sfb-pick { max-width: none; }
+    /* on a phone the bar would cover half the box: it stays at the end of the form */
+    .sfb-save { position: static; box-shadow: none; }
+    .sfb-save__actions { margin-left: 0; width: 100%; }
+    .sfb-save__actions .oh-btn { flex: 1; justify-content: center; }
+  }
+</style>
+
+<div class="oh-wrapper">
+<div class="vx-page sfb">
+  <div class="sfb-head">
+    <h1 class="vx-title">{% trans "Status Update Forms" %}</h1>
+    <p class="vx-meta">{% trans "Choose a department to give it a custom form. Everyone else fills in the default form. Changing a form never changes updates already submitted." %}</p>
+  </div>
+
+  <div class="vx-card sfb-bar">
+    <div class="sfb-bar__pick">
+      <label for="sfPick">{% trans "Form for" %}</label>
+      <select id="sfPick" class="oh-input sfb-pick" data-url="{% url 'vertex-status-forms' %}">
+        <option value="default" {% if selected == 'default' %}selected{% endif %}>{% trans "Default form (everyone else)" %}</option>
+        {% if custom_departments %}
+        <optgroup label="{% trans 'Departments with a custom form' %}">
+          {% for d in custom_departments %}<option value="{{ d.pk }}" {% if selected == d.pk %}selected{% endif %}>{{ d.department }}</option>{% endfor %}
+        </optgroup>
+        {% endif %}
+        {% if default_departments %}
+        <optgroup label="{% trans 'Departments using the default form' %}">
+          {% for d in default_departments %}<option value="{{ d.pk }}" {% if selected == d.pk %}selected{% endif %}>{{ d.department }}</option>{% endfor %}
+        </optgroup>
+        {% endif %}
+      </select>
+    </div>
+    <div class="sfb-seg" role="tablist" aria-label="{% trans 'View' %}">
+      <button type="button" class="is-on" data-view="edit" role="tab" aria-selected="true"><ion-icon name="create-outline"></ion-icon>{% trans "Edit" %}</button>
+      <button type="button" data-view="preview" role="tab" aria-selected="false"><ion-icon name="eye-outline"></ion-icon>{% trans "Preview" %}</button>
+    </div>
+    <div class="sfb-state">
+      {% if department and saved %}
+        <span class="sfb-badge sfb-badge--custom">{% trans "Custom form" %}</span>{% blocktrans with dept=department.department %}People in {{ dept }} fill in this form instead of the default form.{% endblocktrans %}
+      {% elif department %}
+        <span class="sfb-badge">{% trans "Uses the default form" %}</span>{% blocktrans with dept=department.department %}This department fills in the default form, shown below. Change it and save to give {{ dept }} a custom form.{% endblocktrans %}
+      {% elif saved %}
+        <span class="sfb-badge sfb-badge--custom">{% trans "Default form" %}</span>{% trans "Every department without a custom form fills in this form." %}
+      {% else %}
+        <span class="sfb-badge">{% trans "Built-in" %}</span>{% trans "Every department without a custom form fills in this form: the questions status updates have always asked." %}
+      {% endif %}
+      {% if saved %}<span>&middot; {% trans "Last changed" %} {{ saved.updated_at|date:"j M Y, H:i" }}{% if saved.updated_by %} {% trans "by" %} {{ saved.updated_by.get_full_name }}{% endif %}</span>{% endif %}
+    </div>
+  </div>
+
+  {% if errors %}
+  <div class="vx-card vx-card--pad" style="border-color:#f43f5e;margin-bottom:1rem" role="alert">
+    <strong style="display:block;margin-bottom:.3rem">{% trans "The form was not saved:" %}</strong>
+    <ul style="margin:0;padding-left:1.2rem">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+
+  <form method="post" data-settings-native="true" id="sfForm">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save">
+    <input type="hidden" name="department" value="{{ selected }}">
+
+    <div id="sfEdit">
+      <div class="sfb-fixed">
+        <ion-icon name="lock-closed-outline"></ion-icon>
+        <span>{% trans "Every form starts with" %}</span>
+        <span class="vx-chip">{% trans "Project" %}</span><span class="vx-chip">{% trans "Date" %}</span>
+        <span class="vx-chip">{% trans "Billable hours" %}</span><span class="vx-chip">{% trans "Non-billable hours" %}</span>
+        <span class="vx-chip">{% trans "Status" %}</span>
+      </div>
+
+      <div id="sfRows">
+        {% for row in questions %}
+          {% include "vertex/_status_form_question.html" with i=forloop.counter0 q=row.q builtin=row.builtin headline=row.headline icon=row.icon type_label=row.type_label fixed_label=row.fixed_label note=row.note open=False %}
+        {% endfor %}
+      </div>
+
+      {% if can_edit %}
+      <div class="sfb-add">
+        <button type="button" class="sfb-add__btn" id="sfAddBtn" aria-expanded="false" aria-controls="sfMenu"><ion-icon name="add-circle-outline"></ion-icon>{% trans "Add question" %}</button>
+        <div class="sfb-menu" id="sfMenu" hidden>
+          <p class="sfb-menu__title">{% trans "New question" %}</p>
+          <div class="sfb-tiles">
+            {% for value, label, icon, hint in types %}
+              <button type="button" class="sfb-tile" data-add-type="{{ value }}"><ion-icon name="{{ icon }}"></ion-icon><span><strong>{{ label }}</strong><small>{{ hint }}</small></span></button>
+            {% endfor %}
+          </div>
+          <div class="sfb-menu__back" id="sfBack">
+            <p class="sfb-menu__title">{% trans "Put back a built-in question" %}</p>
+            <div class="sfb-tiles">
+              {% for b in addable_builtins %}
+                <button type="button" class="sfb-tile" data-add-builtin="{{ b.q.key }}" {% if b.on_form %}style="display:none"{% endif %}><ion-icon name="refresh-outline"></ion-icon><span><strong>{{ b.q.label }}</strong><small>{% trans "Built-in" %}</small></span></button>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <div id="sfPreview" hidden>
+      <div class="sfp">
+        <div class="sfp__head">
+          <div class="sfq__icon"><ion-icon name="pulse-outline"></ion-icon></div>
+          <div><h3>{% trans "New status update" %}</h3><p>{% trans "Today's progress on a project you are assigned to." %}</p></div>
+        </div>
+        <div class="sfp__body" id="sfPreviewBody"></div>
+      </div>
+      <p class="sfp__note">{% if department %}{% blocktrans with dept=department.department %}What people in {{ dept }} see when they submit a status update.{% endblocktrans %}{% else %}{% trans "What everyone without a department form sees when they submit a status update." %}{% endif %}</p>
+    </div>
+
+    {% if can_edit or can_reset %}
+    <div class="sfb-save" id="sfSave">
+      <span class="sfb-save__state" id="sfState"><ion-icon name="checkmark-circle-outline"></ion-icon><span>{% trans "No unsaved changes" %}</span></span>
+      <span class="sfb-save__actions">
+        {% if can_reset %}<button class="oh-btn oh-btn--light" type="submit" form="sfResetForm">{% if department %}{% trans "Use the default form instead" %}{% else %}{% trans "Reset to the built-in form" %}{% endif %}</button>{% endif %}
+        {% if can_edit %}<button type="submit" class="oh-btn oh-btn--secondary" id="sfSaveBtn"><ion-icon name="save-outline" class="me-1"></ion-icon>{% trans "Save form" %}</button>{% endif %}
+      </span>
+    </div>
+    {% endif %}
+  </form>
+
+  {% if can_reset %}
+  <form method="post" data-settings-native="true" id="sfResetForm" hidden
+        onsubmit="return confirm('{% if department %}{% trans "Remove the custom form of this department? Its people will fill in the default form." %}{% else %}{% trans "Go back to the built-in default form?" %}{% endif %}')">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="reset">
+    <input type="hidden" name="department" value="{{ selected }}">
+  </form>
+  {% endif %}
+</div>
+</div>
+
+{% if can_edit %}
+<template id="sfNew">{% include "vertex/_status_form_question.html" with i="__i__" q=None builtin=False headline=False icon="document-text-outline" type_label="" fixed_label="" note="" open=True %}</template>
+{% for b in addable_builtins %}
+<template id="sfBuiltin-{{ b.q.key }}">{% include "vertex/_status_form_question.html" with i="__i__" q=b.q builtin=True headline=False icon="document-text-outline" type_label=types.1.1 fixed_label=b.q.label note=b.note open=True %}</template>
+{% endfor %}
+{% endif %}
+{{ type_meta|json_script:"sfTypes" }}
+
+<script>
+(function () {
+  var form = document.getElementById("sfForm"), rows = document.getElementById("sfRows");
+  if (!form || !rows) return;
+  var max = {{ max_questions }};
+  var TYPES = JSON.parse(document.getElementById("sfTypes").textContent);
+  var T = {
+    untitled: "{% trans 'Untitled question' %}", unsaved: "{% trans 'Unsaved changes' %}",
+    saved: "{% trans 'No unsaved changes' %}", leave: "{% trans 'You have unsaved changes. Leave without saving?' %}",
+    full: "{% trans 'A form can have at most' %} " + max + " {% trans 'questions.' %}",
+    option: "{% trans 'Option' %}", internal: "{% trans 'Only HR and the project managers see this answer.' %}",
+    pick: "{% trans 'Pick one' %}", yes: "{% trans 'Yes' %}", no: "{% trans 'No' %}",
+    progress: "{% trans 'Progress' %}", visibility: "{% trans 'Visibility' %}",
+    project: "{% trans 'Project' %}", date: "{% trans 'Date' %}", billable: "{% trans 'Billable hours' %}",
+    nonbillable: "{% trans 'Non-billable hours' %}", status: "{% trans 'Status' %}", ontrack: "{% trans 'On track' %}",
+    choose: "{% trans 'Choose a project' %}"
+  };
+  var dirty = false;
+
+  function cards() { return Array.prototype.slice.call(rows.querySelectorAll(".sfq")); }
+  function field(card, prefix) { return card.querySelector("[name^='" + prefix + "_']"); }
+
+  // ---------------------------------------------------------------- unsaved changes
+  function setDirty(on) {
+    dirty = on;
+    var bar = document.getElementById("sfSave"), state = document.getElementById("sfState");
+    if (!bar || !state) return;
+    bar.classList.toggle("is-dirty", on);
+    state.querySelector("span").textContent = on ? T.unsaved : T.saved;
+    state.querySelector("ion-icon").setAttribute("name", on ? "ellipse" : "checkmark-circle-outline");
+  }
+  window.addEventListener("beforeunload", function (e) {
+    // Settings can swap this page out without a reload: only warn while this form is still shown
+    if (dirty && document.body.contains(form)) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  // ---------------------------------------------------------------- a card's header follows what is typed
+  // a built-in question has no answer type or visibility control, and Work completed no Required switch:
+  // its badges, drawn by the server, stay as they are
+  function typeOf(card) { var t = field(card, "type"); return t ? t.value : "long_text"; }
+  function refresh(card) {
+    var label = field(card, "label"), type = field(card, "type"), req = field(card, "required"), internal = field(card, "internal");
+    card.querySelector(".sfq__label").textContent = (label.value || "").trim() || T.untitled;
+    if (type) {
+      var meta = TYPES[type.value] || {};
+      card.querySelector(".sfq__type").textContent = meta.label || "";
+      card.querySelector(".sfq__icon ion-icon").setAttribute("name", meta.icon || "help-outline");
+      var opts = card.querySelector(".sfq__options");
+      if (opts) opts.style.display = type.value === "choice" ? "" : "none";
+    }
+    if (req) card.querySelector(".sfb-badge--req").hidden = !req.checked;
+    if (internal) card.querySelector(".sfb-badge--int").hidden = !internal.checked;
+  }
+  function syncOptions(card) {
+    var box = card.querySelector(".sfq__options textarea");
+    if (!box) return;
+    box.value = Array.prototype.map.call(card.querySelectorAll(".sfq__opt input"), function (i) { return i.value.trim(); })
+      .filter(Boolean).join("\n");
+  }
+  cards().forEach(refresh);
+
+  function toggle(card, open) {
+    var on = open === undefined ? !card.classList.contains("is-open") : open;
+    card.classList.toggle("is-open", on);
+    card.querySelector(".sfq__head").setAttribute("aria-expanded", on ? "true" : "false");
+  }
+
+  rows.addEventListener("click", function (e) {
+    var card = e.target.closest(".sfq");
+    if (!card) return;
+    if (e.target.closest(".sfq__head") && !e.target.closest(".sfq__handle")) { toggle(card); return; }
+    var btn = e.target.closest("button");
+    if (!btn) return;
+    if (btn.hasAttribute("data-remove")) {
+      var key = card.dataset.key;
+      card.remove();
+      var back = document.querySelector("[data-add-builtin='" + key + "']");
+      if (key && back) back.style.display = "";
+      updateBack();
+      setDirty(true);
+    }
+    if (btn.hasAttribute("data-opt-add")) {
+      var list = card.querySelector(".sfq__optlist"), first = list.querySelector(".sfq__opt");
+      var copy = first.cloneNode(true), input = copy.querySelector("input");
+      input.value = ""; input.placeholder = T.option + " " + (list.children.length + 1);
+      list.appendChild(copy); input.focus();
+      syncOptions(card); setDirty(true);
+    }
+    if (btn.hasAttribute("data-opt-remove")) {
+      var listEl = card.querySelector(".sfq__optlist");
+      if (listEl.children.length > 1) btn.closest(".sfq__opt").remove(); else btn.closest(".sfq__opt").querySelector("input").value = "";
+      syncOptions(card); setDirty(true);
+    }
+  });
+  rows.addEventListener("keydown", function (e) {
+    // the drag handle also moves its question with the arrow keys, for those not using a mouse
+    var handle = e.target.closest(".sfq__handle");
+    if (handle && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      var moving = handle.closest(".sfq");
+      if (e.key === "ArrowUp" && moving.previousElementSibling) rows.insertBefore(moving, moving.previousElementSibling);
+      else if (e.key === "ArrowDown" && moving.nextElementSibling) rows.insertBefore(moving.nextElementSibling, moving);
+      else return;
+      handle.focus(); setDirty(true);
+      return;
+    }
+    if (handle && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); return; }
+    var head = e.target.closest(".sfq__head");
+    if (head && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(head.closest(".sfq")); return; }
+    if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
+    e.preventDefault();  // Enter in a box never sends the whole form
+    var opt = e.target.closest(".sfq__opt");
+    if (!opt) return;
+    // Enter in an option goes to the next one, adding it when this was the last
+    var next = opt.nextElementSibling;
+    if (next) { next.querySelector("input").focus(); return; }
+    if (e.target.value.trim()) opt.closest(".sfq").querySelector("[data-opt-add]").click();
+  });
+  rows.addEventListener("input", function (e) {
+    var card = e.target.closest(".sfq");
+    if (!card) return;
+    if (e.target.closest(".sfq__opt")) syncOptions(card);
+    refresh(card); setDirty(true);
+  });
+  rows.addEventListener("change", function (e) {
+    var card = e.target.closest(".sfq");
+    if (card) { refresh(card); setDirty(true); }
+  });
+
+  // ---------------------------------------------------------------- drag to reorder
+  if (window.jQuery && jQuery.fn.sortable) {
+    jQuery(rows).sortable({
+      // the handle is a button (so the keyboard can reach it): the default cancel list would refuse to drag it
+      handle: ".sfq__handle", cancel: "input, textarea, select, option", axis: "y", tolerance: "pointer",
+      placeholder: "sfq-placeholder", forcePlaceholderSize: true,
+      update: function () { setDirty(true); }
+    });
+  }
+
+  // ---------------------------------------------------------------- add a question
+  var addBtn = document.getElementById("sfAddBtn"), menu = document.getElementById("sfMenu");
+  function updateBack() {
+    var back = document.getElementById("sfBack");
+    if (!back) return;
+    var any = Array.prototype.some.call(back.querySelectorAll("[data-add-builtin]"), function (b) { return b.style.display !== "none"; });
+    back.style.display = any ? "" : "none";
+  }
+  function showMenu(on) {
+    if (!menu) return;
+    menu.hidden = !on;
+    addBtn.setAttribute("aria-expanded", on ? "true" : "false");
+    if (on) menu.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+  function addCard(templateId, type) {
+    if (rows.children.length >= max) { alert(T.full); return; }
+    var holder = document.createElement("div");
+    holder.innerHTML = document.getElementById(templateId).innerHTML;
+    var card = holder.firstElementChild;
+    cards().forEach(function (c) { toggle(c, false); });
+    rows.appendChild(card);
+    if (type) field(card, "type").value = type;
+    refresh(card); syncOptions(card);
+    showMenu(false); setDirty(true);
+    card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    var label = field(card, "label");
+    if (label && !label.value) label.focus();
+  }
+  if (addBtn) addBtn.addEventListener("click", function () { updateBack(); showMenu(menu.hidden); });
+  document.querySelectorAll("[data-add-type]").forEach(function (tile) {
+    tile.addEventListener("click", function () { addCard("sfNew", tile.dataset.addType); });
+  });
+  document.querySelectorAll("[data-add-builtin]").forEach(function (tile) {
+    tile.addEventListener("click", function () {
+      addCard("sfBuiltin-" + tile.dataset.addBuiltin);
+      tile.style.display = "none"; updateBack();
+    });
+  });
+  updateBack();
+
+  // ---------------------------------------------------------------- preview: the form as the employee sees it
+  function esc(text) { var d = document.createElement("div"); d.textContent = text == null ? "" : text; return d.innerHTML; }
+  function control(type, options) {
+    if (type === "long_text") return "<textarea></textarea>";
+    if (type === "number") return "<input type='number' step='any'>";
+    if (type === "date") return "<input type='date'>";
+    if (type === "yes_no") return "<select><option>" + esc(T.pick) + "</option><option>" + esc(T.yes) + "</option><option>" + esc(T.no) + "</option></select>";
+    if (type === "choice") return "<select><option>" + esc(T.pick) + "</option>" + options.map(function (o) { return "<option>" + esc(o) + "</option>"; }).join("") + "</select>";
+    return "<input type='text'>";
+  }
+  var BUILT_IN_WIDTH = { work_completed: 12, next_planned_work: 6, blockers: 6, dependencies: 12, client_shareable_summary: 6, internal_note: 6 };
+  function renderPreview() {
+    var html = [
+      "<div class='sfp__f sfp__f--6'><label class='req'>" + esc(T.project) + "</label><select><option>" + esc(T.choose) + "</option></select></div>",
+      "<div class='sfp__f sfp__f--6'><label class='req'>" + esc(T.date) + "</label><input type='date'></div>",
+      "<div class='sfp__f sfp__f--4'><label class='req'>" + esc(T.billable) + "</label><input type='number' value='8'></div>",
+      "<div class='sfp__f sfp__f--4'><label class='req'>" + esc(T.nonbillable) + "</label><input type='number' value='0'></div>",
+      "<div class='sfp__f sfp__f--4'><label class='req'>" + esc(T.status) + "</label><select><option>" + esc(T.ontrack) + "</option></select></div>"
+    ];
+    var list = cards();
+    list.forEach(function (card, index) {
+      var key = card.dataset.key, type = typeOf(card);
+      var label = (field(card, "label").value || "").trim() || T.untitled;
+      var help = (field(card, "help").value || "").trim();
+      // the badges follow the switches, and keep what the server drew where there is no switch
+      var required = !card.querySelector(".sfb-badge--req").hidden, internal = !card.querySelector(".sfb-badge--int").hidden;
+      var options = Array.prototype.map.call(card.querySelectorAll(".sfq__opt input"), function (i) { return i.value.trim(); }).filter(Boolean);
+      var later = list.slice(index).map(function (c) { return c.dataset.key; });
+      if (index === 0) html.push("<div class='sfp__section'>" + esc(T.progress) + "</div>");
+      else if (key === "client_shareable_summary" && later.every(function (k) { return k === "client_shareable_summary" || k === "internal_note"; }))
+        html.push("<div class='sfp__section'>" + esc(T.visibility) + "</div>");
+      var width = key ? BUILT_IN_WIDTH[key] : (type === "long_text" ? 12 : 6);
+      html.push(
+        "<div class='sfp__f sfp__f--" + width + "'><label class='" + (required ? "req" : "") + "'>" + esc(label) + "</label>" +
+        control(type, options) + (help ? "<p>" + esc(help) + "</p>" : "") +
+        (internal ? "<p class='sfp__lock'>" + esc(T.internal) + "</p>" : "") + "</div>"
+      );
+    });
+    document.getElementById("sfPreviewBody").innerHTML = html.join("");
+  }
+  document.querySelectorAll("[data-view]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var preview = btn.dataset.view === "preview";
+      if (preview) renderPreview();
+      document.getElementById("sfEdit").hidden = preview;
+      document.getElementById("sfPreview").hidden = !preview;
+      document.querySelectorAll("[data-view]").forEach(function (b) {
+        b.classList.toggle("is-on", b === btn); b.setAttribute("aria-selected", b === btn ? "true" : "false");
+      });
+    });
+  });
+
+  // ---------------------------------------------------------------- switching form, saving
+  var pick = document.getElementById("sfPick");
+  pick.addEventListener("change", function () {
+    if (dirty && !confirm(T.leave)) { pick.value = "{{ selected }}"; return; }
+    dirty = false;
+    window.location.href = pick.dataset.url + "?department=" + encodeURIComponent(pick.value);
+  });
+  var resetForm = document.getElementById("sfResetForm");
+  if (resetForm) resetForm.addEventListener("submit", function () { dirty = false; });
+  form.addEventListener("submit", function () {
+    // the server reads the cards in the order they are shown: number them that way
+    cards().forEach(function (card, index) {
+      syncOptions(card);
+      card.querySelectorAll("[name]").forEach(function (el) {
+        el.name = el.name.replace(/^([a-z]+)_(\d+|__i__)$/, "$1_" + index);
+      });
+    });
+    dirty = false;
+  });
+  {% if errors %}setDirty(true);{% endif %}
+})();
+</script>
+{% endblock settings %}
