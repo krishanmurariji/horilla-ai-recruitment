@@ -7,9 +7,10 @@ departments, promotions, training, the 9-box) and the payroll CSV of completed p
 
 import csv
 import io
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
+from django.test import SimpleTestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -24,7 +25,9 @@ from vertex.models import (
     Goal,
     GoalStatus,
     Promotion,
+    ProjectStatus,
     PromotionStage,
+    StatusUpdate,
     TrainingRecommendation,
     TrainingStatus,
 )
@@ -148,6 +151,32 @@ class OverviewTests(DashboardBase):
         # the analytics link is only for people who can open it
         self.assertContains(self.login(self.hr).get(reverse("vertex-overview")), reverse("vertex-analytics"))
         self.assertNotContains(self.login(self.dev).get(reverse("vertex-overview")), reverse("vertex-analytics"))
+
+
+class TodaysStatusDueTests(DashboardBase):
+    """The "Submit today's status" card counts only active projects the person has not reported on today."""
+
+    def test_counts_active_projects_not_yet_reported_today(self):
+        done = make_project("DONE", status=ProjectStatus.ACTIVE)
+        left = make_project("LEFT", status=ProjectStatus.ACTIVE)
+        paused = make_project("HOLD", status=ProjectStatus.ON_HOLD)
+        for project in (done, left, paused):
+            join(project, self.dev)
+        StatusUpdate.objects.create(
+            project=done, employee=self.dev, update_date=timezone.localdate(), work_completed="done"
+        )
+        projects = dashboard.access.assignable_projects(self.dev.employee_user_id)
+        self.assertEqual(dashboard.todays_status_due(self.dev, projects), 1)
+
+    def test_yesterdays_update_does_not_count_for_today(self):
+        project = make_project("YDAY", status=ProjectStatus.ACTIVE)
+        join(project, self.dev)
+        StatusUpdate.objects.create(
+            project=project, employee=self.dev, update_date=timezone.localdate() - timedelta(days=1),
+            work_completed="done",
+        )
+        projects = dashboard.access.assignable_projects(self.dev.employee_user_id)
+        self.assertEqual(dashboard.todays_status_due(self.dev, projects), 1)
 
 
 class AnalyticsTests(DashboardBase):
@@ -284,3 +313,19 @@ class PayrollExportTests(DashboardBase):
         self.assertEqual(self.login(self.hr).get(url).status_code, 200)
         for employee in (self.boss, self.dev, self.nobody):  # boss reads analytics but has no export switch
             self.assertEqual(self.login(employee).get(url).status_code, 302, employee)
+
+
+class ProjectHealthTileTests(SimpleTestCase):
+    """The square tile in Project Health shows a clean short code; the full code sits beside the name."""
+
+    def test_short_code_stops_at_the_first_hyphen(self):
+        self.assertEqual(dashboard.short_code("NXT-DEMO"), "NXT")
+        self.assertEqual(dashboard.short_code("MBP-2026"), "MBP")
+
+    def test_short_code_keeps_at_most_four_characters(self):
+        self.assertEqual(dashboard.short_code("PAYROLL"), "PAYR")
+        self.assertEqual(dashboard.short_code("ABCDEF-1"), "ABCD")
+
+    def test_short_code_of_a_code_that_starts_with_a_hyphen(self):
+        self.assertEqual(dashboard.short_code("-X1"), "-X1")
+        self.assertEqual(dashboard.short_code(""), "")

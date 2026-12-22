@@ -28,7 +28,9 @@
   .vx-hrow:first-child { border-top: 0; }
   .vx-hrow__code { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; font-size: .68rem; background: var(--vx-primary-soft); color: var(--vx-primary-ink); flex-shrink: 0; letter-spacing: .02em; }
   .vx-hrow__body { min-width: 0; flex: 1; }
-  .vx-hrow__name { font-weight: 600; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vx-hrow__title { display: flex; align-items: center; gap: .45rem; min-width: 0; }
+  .vx-hrow__name { font-weight: 600; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .vx-hrow__fullcode { flex-shrink: 0; margin-right: 0; }
   .vx-hrow__sub { color: var(--vx-muted); font-size: .76rem; }
   .vx-hpill { font-size: .7rem; font-weight: 700; border-radius: 999px; padding: .12rem .65rem; }
   .vx-hpill--green { background: #dcfce7; color: #15803d; } .vx-hpill--amber { background: #fef3c7; color: #b45309; } .vx-hpill--red { background: #fee2e2; color: #b91c1c; }
@@ -86,9 +88,9 @@
       <div style="padding:1rem 1.1rem .6rem"><h2 class="vx-section-title" style="margin:0">{% trans "Project health" %}</h2><p class="vx-sub" style="margin:.15rem 0 0">{% trans "Status and missing-update signals across your projects" %}</p></div>
       {% for row in projects_health %}
         <div class="vx-hrow">
-          <span class="vx-hrow__code">{{ row.code|slice:":4" }}</span>
+          <span class="vx-hrow__code" title="{{ row.code }}">{{ row.short_code }}</span>
           <div class="vx-hrow__body">
-            <div class="vx-hrow__name">{{ row.name }}</div>
+            <div class="vx-hrow__title"><span class="vx-hrow__name">{{ row.name }}</span><span class="vx-code vx-hrow__fullcode">{{ row.code }}</span></div>
             <div class="vx-hrow__sub">{% if row.status != "active" %}{{ row.status_label }}{% elif row.missing %}{{ row.missing }} {% if row.missing == 1 %}{% trans "missing update today" %}{% else %}{% trans "missing updates today" %}{% endif %}{% else %}{% trans "All updates in" %}{% endif %}</div>
           </div>
           <span class="vx-hpill vx-hpill--{{ row.health }}">{{ row.health_label }}</span>

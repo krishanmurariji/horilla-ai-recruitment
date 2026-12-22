@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from vertex import access
+from vertex.templatetags.vertex_extras import out_of_five  # the same x.x / 5 as My Summary
 from vertex.models import (
     AppraisalStage,
     Feedback,
@@ -151,6 +152,15 @@ def missing_updates(projects):
     return missing
 
 
+def todays_status_due(employee, projects):
+    """
+    How many of ``projects`` still wait for this person's status update today: active projects only (like the
+    missing-update count), less the ones they have already reported on today.
+    """
+    done = StatusUpdate.objects.filter(employee=employee, update_date=timezone.localdate()).values("project_id")
+    return projects.filter(status=ProjectStatus.ACTIVE).exclude(pk__in=done).count()
+
+
 def _stat(label, value, tone, icon, hint=""):
     return {"label": label, "value": value, "tone": tone, "icon": icon, "hint": hint}
 
@@ -204,7 +214,7 @@ def stat_cards(user, kind, projects, missing_total, calls):
     return [
         _stat(_("My projects"), len(projects), "brand", "folder-outline"),
         _stat(_("My updates"), StatusUpdate.objects.filter(employee=me).count() if me else 0, "info", "create-outline"),
-        _stat(_("Latest score"), f"{latest.overall_score:g}" if latest else "-", "good", "trending-up-outline",
+        _stat(_("Latest score"), out_of_five(latest.overall_score) if latest else "-", "good", "trending-up-outline",
               latest.get_rating_display() if latest else ""),
         _stat(_("Upcoming calls"), len(calls), "info", "calendar-outline"),
     ]
@@ -219,17 +229,27 @@ def attention_cards(user, kind, missing_total):
         open_requests = _hiring_open().count()
         if open_requests:
             rows.append({"title": _("Hiring requests"), "count": open_requests, "detail": _("Open in the pipeline")})
-    if kind == "employee" and user.has_perm("vertex.add_statusupdate") and access.employee_of(user) is not None:
-        mine = access.assignable_projects(user).count()
+    employee = access.employee_of(user)
+    if kind == "employee" and user.has_perm("vertex.add_statusupdate") and employee is not None:
+        mine = todays_status_due(employee, access.assignable_projects(user))
         if mine:
             rows.append({"title": _("Submit today's status"), "count": mine, "detail": _("Keep your projects updated")})
     return rows
 
 
+def short_code(code):
+    """
+    The few letters in a project's square tile: the code up to its first hyphen, at most 4 characters, so
+    "NXT-DEMO" shows NXT rather than a cut-off "NXT-". The full code is shown beside the name.
+    """
+    head = (code or "").split("-", 1)[0].strip()
+    return (head or (code or "").strip())[:4]
+
+
 def health_rows(projects, missing):
     rows = [
         {
-            "code": p.code, "name": p.name, "health": p.health, "health_label": p.get_health_display(), "status": p.status, "status_label": p.get_status_display(),
+            "code": p.code, "short_code": short_code(p.code), "name": p.name, "health": p.health, "health_label": p.get_health_display(), "status": p.status, "status_label": p.get_status_display(),
             "missing": missing.get(p.pk, 0),
         }
         for p in projects
