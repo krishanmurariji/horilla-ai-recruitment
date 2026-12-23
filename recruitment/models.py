@@ -3371,9 +3371,49 @@ class AISettings(models.Model):
         default="llama3.2:3b",
         verbose_name=_("Ollama Model"),
     )
+    # Document AI: used instead of the above only for requests that carry
+    # pictures (a scanned or photographed bill). "same" keeps using the text
+    # AI. The API key and the Ollama address above are shared by both.
+    VISION_PROVIDERS = [("same", _("Same as Text AI"))] + PROVIDERS
+    vision_provider = models.CharField(
+        max_length=10,
+        choices=VISION_PROVIDERS,
+        default="same",
+        verbose_name=_("Document AI provider"),
+    )
+    vision_openai_model = models.CharField(
+        max_length=100,
+        blank=True,
+        default="gpt-4o-mini",
+        verbose_name=_("Document AI OpenAI model"),
+    )
+    vision_ollama_model = models.CharField(
+        max_length=100,
+        blank=True,
+        default="llama3.2-vision",
+        verbose_name=_("Document AI Ollama model"),
+    )
 
     def __str__(self):
         return f"AI Settings ({self.get_provider_display()})"
+
+    def route(self, for_images=False):
+        """(provider, model) a request uses: the Document AI for pictures, else the Text AI."""
+        if for_images and self.vision_provider in ("openai", "ollama"):
+            if self.vision_provider == "openai":
+                return "openai", self.vision_openai_model or "gpt-4o-mini"
+            return "ollama", self.vision_ollama_model or "llama3.2-vision"
+        if self.provider == "openai":
+            return "openai", self.openai_model or "gpt-4o-mini"
+        return "ollama", self.ollama_model or ""
+
+    @property
+    def uses_openai(self):
+        return "openai" in (self.provider, self.vision_provider)
+
+    @property
+    def uses_ollama(self):
+        return "ollama" in (self.provider, self.vision_provider)
 
     @classmethod
     def get_solo(cls):

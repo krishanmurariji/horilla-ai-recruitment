@@ -1,0 +1,98 @@
+{% extends "settings.html" %}
+{% load i18n %}
+{% comment %}
+  Shared page for integrations that keep a list of OAuth app accounts
+  (Outlook Mail, Gmail Mail, Google Meet). Context: `page`, a dict with
+  logo, title, description, pill (status, label), list_title, list_hint,
+  add_url, add_label, blank_title, blank_text, accounts, disabled_note.
+  Each account: initials, title, subtitle, primary, status, status_label,
+  facts [(icon, text)], note, actions (see base.integration_ui.action).
+{% endcomment %}
+{% block settings %}
+{% include "integrations/_styles.html" %}
+{% block extra_modals %}{% endblock %}
+<div class="ez">
+  <header class="ez-hero">
+    {% include "integrations/_logo.html" with kind=page.logo %}
+    <div class="ez-hero__text">
+      <h2>{{ page.title }}</h2>
+      {% if page.description %}<p>{{ page.description }}</p>{% endif %}
+    </div>
+    <div class="ez-hero__actions">
+      {% block hero_actions %}{% endblock %}
+      {% if page.pill %}<span class="ez-pill ez-pill--{{ page.pill.0 }}">{{ page.pill.1 }}</span>{% endif %}
+    </div>
+  </header>
+
+  {% block before_accounts %}{% endblock %}
+
+  {% if page.disabled_note %}
+    <div class="ez-blank">
+      <ion-icon name="power-outline"></ion-icon>
+      <h4>{{ page.disabled_note.0 }}</h4>
+      <p>{{ page.disabled_note.1 }}</p>
+    </div>
+  {% else %}
+    <div class="ez-section-title">
+      <div>
+        <h3>{{ page.list_title }}</h3>
+        {% if page.list_hint %}<p>{{ page.list_hint }}</p>{% endif %}
+      </div>
+      {% if page.add_url and page.accounts %}
+        <button type="button" class="ez-btn ez-btn--primary" hx-get="{{ page.add_url }}" hx-target="#genericModalBody" data-toggle="oh-modal-toggle" data-target="#genericModal"><ion-icon name="add-outline"></ion-icon>{{ page.add_label }}</button>
+      {% endif %}
+    </div>
+
+    {% if page.accounts %}
+      <div class="ez-accounts">
+        {% for account in page.accounts %}
+          <article class="ez-account{% if account.primary %} is-primary{% endif %}">
+            <span class="ez-avatar">{{ account.initials }}</span>
+            <div class="ez-account__main">
+              <div class="ez-account__title">
+                {{ account.title }}
+                {% if account.tag %}<span class="ez-tag"><ion-icon name="star"></ion-icon>{{ account.tag }}</span>{% endif %}
+                <span class="ez-pill ez-pill--{{ account.status }}">{{ account.status_label }}</span>
+              </div>
+              {% if account.subtitle %}<div class="ez-account__sub" title="{{ account.subtitle }}">{{ account.subtitle }}</div>{% endif %}
+              {% if account.facts %}
+                <div class="ez-account__facts">
+                  {% for icon, text in account.facts %}<span><ion-icon name="{{ icon }}"></ion-icon>{{ text }}</span>{% endfor %}
+                </div>
+              {% endif %}
+              {% if account.note %}<div class="ez-hint" style="color: var(--ez-bad);">{{ account.note }}</div>{% endif %}
+            </div>
+            <div class="ez-account__actions">
+              {% for item in account.actions %}
+                {% if item.kind == "link" %}
+                  <a href="{{ item.url }}" class="ez-btn {{ item.style }}" title="{{ item.label }}"><ion-icon name="{{ item.icon }}"></ion-icon>{% if "ez-btn--icon" not in item.style %}{{ item.label }}{% endif %}</a>
+                {% elif item.kind == "modal" %}
+                  <button type="button" class="ez-btn {{ item.style }}" title="{{ item.label }}" aria-label="{{ item.label }}" hx-get="{{ item.url }}" hx-target="#{{ item.target|default:'genericModal' }}Body" data-toggle="oh-modal-toggle" data-target="#{{ item.target|default:'genericModal' }}"><ion-icon name="{{ item.icon }}"></ion-icon>{% if "ez-btn--icon" not in item.style %}{{ item.label }}{% endif %}</button>
+                {% elif item.kind == "delete" %}
+                  <button type="button" class="ez-btn ez-btn--danger {{ item.style }}" title="{{ item.label }}" aria-label="{{ item.label }}" hx-get="{{ item.url }}" hx-target="#deleteConfirmationBody" data-toggle="oh-modal-toggle" data-target="#deleteConfirmation"><ion-icon name="{{ item.icon }}"></ion-icon>{% if "ez-btn--icon" not in item.style %}{{ item.label }}{% endif %}</button>
+                {% elif item.kind == "post" %}
+                  <form hx-post="{{ item.url }}" hx-swap="none" {% if item.confirm %}hx-confirm="{{ item.confirm }}"{% endif %} hx-on::after-request="window.location.reload()">
+                    {% csrf_token %}
+                    <button type="submit" class="ez-btn {{ item.style }}" title="{{ item.label }}" aria-label="{{ item.label }}"><ion-icon name="{{ item.icon }}"></ion-icon>{% if "ez-btn--icon" not in item.style %}{{ item.label }}{% endif %}</button>
+                  </form>
+                {% endif %}
+              {% endfor %}
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="ez-blank">
+        <ion-icon name="cloud-offline-outline"></ion-icon>
+        <h4>{{ page.blank_title }}</h4>
+        <p>{{ page.blank_text }}</p>
+        {% if page.add_url %}
+          <button type="button" class="ez-btn ez-btn--primary" hx-get="{{ page.add_url }}" hx-target="#genericModalBody" data-toggle="oh-modal-toggle" data-target="#genericModal"><ion-icon name="add-outline"></ion-icon>{{ page.add_label }}</button>
+        {% endif %}
+      </div>
+    {% endif %}
+  {% endif %}
+
+  {% block after_accounts %}{% endblock %}
+</div>
+{% endblock settings %}

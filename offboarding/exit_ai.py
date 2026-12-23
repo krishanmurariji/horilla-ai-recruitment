@@ -116,7 +116,7 @@ def summarize(case, *, fresh=False):
     except ai_client.AIProviderError as error:
         logger.warning("Exit history summary failed for case %s: %s", case.pk, error)
         raise SummaryError(
-            "The AI service could not be reached. Check Settings > Integrations > AI Settings."
+            "The AI service could not be reached. Check Settings > Integrations > AI Models."
         ) from error
     result = _parse(content)
     result.update(events=len(rows), model=ai_client.current_model_name(), cached=False)

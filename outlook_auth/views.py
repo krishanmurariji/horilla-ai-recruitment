@@ -338,6 +338,39 @@ def get_message(api: models.AzureApi, message_id: str):
 @permission_required("outlook_auth.view_azureapi")
 def view_outlook_records(request):
     """
-    View server records
+    Mailboxes page, on the shared integration layout (templates/integrations).
     """
-    return render(request, "outlook/view_records.html")
+    from django.urls import reverse
+
+    from base.integration_ui import mailbox_card, mailbox_page_pill
+
+    cards = [
+        mailbox_card(
+            api,
+            display_name=api.outlook_display_name,
+            email=api.outlook_email,
+            company=api.company,
+            user=request.user,
+            perm_prefix="outlook_auth",
+            model_label="outlook_auth.AzureApi",
+            login_url=reverse("outlook_login"),
+            refresh_url=reverse("refresh_outlook_token", args=[api.pk]),
+            edit_url=reverse("outlook_server_change", args=[api.pk]),
+            test_url=f"{reverse('mail-server-test-email')}?instance_id={api.pk}",
+        )
+        for api in models.AzureApi.objects.select_related("company").order_by("-is_primary", "outlook_display_name")
+    ]
+    page = {
+        "logo": "outlook",
+        "title": _("Outlook Mail"),
+        "description": _("Microsoft 365 mailboxes HRMS uses to send email, read the recruitment inbox and create Teams meetings."),
+        "pill": mailbox_page_pill(cards),
+        "list_title": _("Mailboxes"),
+        "list_hint": _("Add a mailbox, then click Sign in and sign in as that mailbox once."),
+        "add_url": reverse("outlook_server_create") if request.user.has_perm("outlook_auth.add_azureapi") else "",
+        "add_label": _("Add mailbox"),
+        "blank_title": _("No mailbox yet"),
+        "blank_text": _("Add your Microsoft 365 mailbox with the app details from Azure, then sign in to connect it."),
+        "accounts": cards,
+    }
+    return render(request, "outlook/view_records.html", {"page": page})

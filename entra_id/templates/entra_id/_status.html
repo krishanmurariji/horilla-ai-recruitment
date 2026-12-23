@@ -1,0 +1,38 @@
+{% load i18n %}
+<div id="ex-status" class="ez-card"
+  {% if config.is_running %}hx-get="{% url 'entra-sync-status' %}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  <h4><ion-icon name="cloud-done-outline"></ion-icon>{% trans "Last sync" %}
+    {% if config.is_running %}<span class="ez-pill ez-pill--run">{% trans "Running" %}</span>
+    {% elif latest %}{% include "entra_id/_run_chip.html" with run=latest %}{% endif %}
+  </h4>
+
+  {% if notice %}<div class="ez-alert ez-alert--bad"><ion-icon name="information-circle-outline"></ion-icon><span>{{ notice }}</span></div>{% endif %}
+
+  {% if config.is_running %}
+    <div class="ez-running"><span class="ez-spin"></span>{% trans "Reading your Microsoft users..." %}</div>
+  {% elif not latest %}
+    <p class="ez-empty">{% if config.is_configured %}{% trans "No sync has run yet. Click Sync now, or wait for the automatic one." %}{% else %}{% trans "Nothing yet. Connect to Microsoft first." %}{% endif %}</p>
+  {% elif latest.status == "failed" %}
+    <div class="ez-alert ez-alert--bad"><ion-icon name="alert-circle-outline"></ion-icon><span>{{ latest.message }}</span></div>
+  {% else %}
+    <div class="ez-big"><b>{{ latest.updated }}</b><span>{% blocktrans count n=latest.updated %}Work Email filled in{% plural %}Work Emails filled in{% endblocktrans %}</span></div>
+    <ul class="ez-stats">
+      <li><span>{% trans "Microsoft users read" %}</span><b>{{ latest.microsoft_users }}</b></li>
+      <li><span>{% trans "Already up to date" %}</span><b>{{ latest.already_set }}</b></li>
+      <li{% if latest.different %} class="is-warn"{% endif %}><span>{% trans "Different Work Email, kept" %}</span><b>{{ latest.different }}</b></li>
+      <li{% if latest.conflicts %} class="is-warn"{% endif %}><span>{% trans "Conflicts, skipped" %}</span><b>{{ latest.conflicts }}</b></li>
+      <li><span>{% trans "No matching employee" %}</span><b>{{ latest.not_matched }}</b></li>
+    </ul>
+  {% endif %}
+
+  {% if config.is_configured %}
+  <div class="ez-meta">
+    {% if latest and not config.is_running %}{% blocktrans with when=latest.started_at|date:"d M Y, H:i" how=latest.get_trigger_display %}{{ when }} &middot; {{ how }}{% endblocktrans %}
+      {% if can_history and latest.status != "failed" %} &middot; <a href="#" hx-get="{% url 'entra-sync-run' latest.pk %}" hx-target="#genericModalBody" data-toggle="oh-modal-toggle" data-target="#genericModal">{% trans "See details" %}</a>{% endif %}<br>{% endif %}
+    {% if not config.auto_sync %}{% trans "Automatic sync is off." %}
+    {% elif config.is_running %}{% trans "This panel updates when it is done." %}
+    {% elif config.last_attempt_at %}{% blocktrans with when=config.next_auto_sync_at|date:"d M, H:i" %}Next automatic sync: {{ when }}{% endblocktrans %}
+    {% else %}{% trans "First automatic sync: within 5 minutes." %}{% endif %}
+  </div>
+  {% endif %}
+</div>

@@ -80,7 +80,8 @@ class ServerForm(views.HorillaFormView):
 
     model = models.AzureApi
     form_class = forms.OutlookServerForm
-    new_display_title = _("Create Mail Server")
+    new_display_title = _("Add mailbox")
+    template_name = "integrations/account_form.html"
 
     def dispatch(self, request, *args, **kwargs):
         # Editing an existing mail server needs change_azureapi, not
@@ -91,20 +92,14 @@ class ServerForm(views.HorillaFormView):
             return handle_no_permission(request)
         return super().dispatch(request, *args, **kwargs)
 
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        if self.form.instance.pk:
-            self.form_class.verbose_name = _("Update Mail Server")
-        return context
-
     def form_valid(self, form: forms.OutlookServerForm) -> HttpResponse:
 
         if form.is_valid():
             if form.instance.pk:
-                message = _("Mail server updated successfully.")
+                message = _("Mailbox updated.")
             else:
-                message = _("Mail server created successfully.")
+                message = _("Mailbox added. Click Sign in to connect it.")
             form.save()
-            messages.success(self.request, _(message))
-            return self.HttpResponse()
+            messages.success(self.request, message)
+            return self.HttpResponse(script="window.location.reload();")
         return super().form_valid(form)

@@ -374,7 +374,16 @@ class ForcePasswordChangeMiddleware:
         if request.path.rstrip("/") in excluded_paths:
             return self.get_response(request)
 
-        if hasattr(request, "user") and request.user.is_authenticated:
+        # Someone who signed in with Microsoft (entra_id) uses their Microsoft password, so an HRMS password of
+        # their own is not needed and they are not sent to set one.
+        signed_in_with_microsoft = hasattr(request, "session") and request.session.get(
+            "signed_in_with_microsoft", False
+        )
+        if (
+            hasattr(request, "user")
+            and request.user.is_authenticated
+            and not signed_in_with_microsoft
+        ):
             if getattr(request.user, "is_new_employee", True):
                 # HTMX sub-requests that originate from the change-password page
                 # (e.g. the notification button's hx-trigger="load") must be allowed

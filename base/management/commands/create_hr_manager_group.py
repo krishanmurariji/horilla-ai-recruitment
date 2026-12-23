@@ -87,6 +87,17 @@ OUTLOOK_AUTH_CODENAMES = [
     "add_outlookmeeting",
 ]
 
+# Settings > Microsoft Entra ID: see the page, run the user sync (which fills in
+# new employees' Work Email), test the connection and see the sync history.
+# Changing the keys and switching Sign in with Microsoft on/off
+# (change_entraconfig) stays with administrators.
+ENTRA_ID_CODENAMES = [
+    "view_entraconfig",
+    "run_entra_sync",
+    "test_entra_connection",
+    "view_entrasyncrun",
+]
+
 # Needed for the same "Send Meeting Link" button when Google Meet (via
 # horilla_meet) is the configured provider instead of Teams.
 HORILLA_MEET_CODENAMES = [
@@ -133,8 +144,9 @@ class Command(BaseCommand):
         for model in RECRUITMENT_MODELS:
             codenames.update(f"{action}_{model}" for action in DEFAULT_ACTIONS)
 
-        app_labels = ["recruitment", "outlook_auth", "horilla_meet"]
+        app_labels = ["recruitment", "outlook_auth", "horilla_meet", "entra_id"]
         codenames.update(OUTLOOK_AUTH_CODENAMES)
+        codenames.update(ENTRA_ID_CODENAMES)
         codenames.update(HORILLA_MEET_CODENAMES)
         if include_onboarding:
             app_labels.append("onboarding")

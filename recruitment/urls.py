@@ -1217,6 +1217,11 @@ urlpatterns = [
         "candidate-intake-mailbox-settings/",
         candidate_intake_views.candidate_intake_mailbox_settings,
         name="candidate-intake-mailbox-settings",
+    path(
+        "ai-settings/test/",
+        ai_settings_views.ai_settings_test,
+        name="ai-settings-test",
+    ),
     ),
     path(
         "candidate-intake-mailbox-nav/",

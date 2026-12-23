@@ -128,7 +128,7 @@ def google_auth_callback(request):
 
 @post_only
 @login_required
-@permission_required("horilla_meet.delete_googlecloudcredentials")
+@permission_required("horilla_meet.delete_googlecloudcredential")
 def delete_google_credentials(request, obj_id):
     try:
         GoogleCloudCredential.objects.get(id=obj_id).delete()

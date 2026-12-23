@@ -786,8 +786,33 @@ def login_user(request):
         return redirect(next_url)
 
     return render(
-        request, "login.html", {"initialize_database": initialize_database_condition()}
+        request,
+        "login.html",
+        {
+            "initialize_database": initialize_database_condition(),
+            "microsoft_signin": _microsoft_signin_enabled(),
+        },
     )
+
+
+def _microsoft_signin_enabled():
+    """Whether the login page shows Sign in with Microsoft (Settings > Microsoft Entra ID)."""
+    from django.apps import apps as django_apps
+
+    if not django_apps.is_installed("entra_id"):
+        return False
+    try:
+        from entra_id.models import EntraConfig
+
+        config = EntraConfig.objects.filter(pk=1).first()
+        return bool(config and config.signin_enabled and config.is_configured)
+    except Exception:  # noqa: BLE001  the login page must always render
+        import logging
+
+        logging.getLogger(__name__).exception(
+            "Could not read the Microsoft sign-in setting"
+        )
+        return False
 
 
 def include_employee_instance(request, form):

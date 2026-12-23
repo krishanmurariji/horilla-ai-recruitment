@@ -8,12 +8,24 @@ call time - nothing else should read AISettings directly.
 """
 
 from django.contrib import messages
+from django.http import HttpResponse
 from django.shortcuts import render
+from django.utils.html import format_html
+from django.views.decorators.http import require_POST
 from django.utils.translation import gettext_lazy as _
 
 from horilla.decorators import login_required, permission_required
 from recruitment.forms import AISettingsForm
 from recruitment.models import AISettings
+
+
+# Offered in the Model dropdown; "Other model..." lets an admin type any other name.
+OPENAI_MODELS = [
+    ("gpt-4o-mini", "gpt-4o-mini (recommended)"),
+    ("gpt-4o", "gpt-4o"),
+    ("gpt-4.1-mini", "gpt-4.1-mini"),
+    ("gpt-4.1", "gpt-4.1"),
+]
 
 
 @login_required
@@ -50,5 +62,38 @@ def ai_settings_view(request):
     return render(
         request,
         "recruitment/ai_settings.html",
-        {"form": form, "has_openai_key": bool(ai_settings.openai_api_key)},
+        {
+            "form": form,
+            "has_openai_key": bool(ai_settings.openai_api_key),
+            "openai_models": OPENAI_MODELS,
+            "openai_model_values": [value for value, _label in OPENAI_MODELS],
+        },
     )
+
+
+@login_required
+@permission_required("recruitment.change_aisettings")
+@require_POST
+def ai_settings_test(request):
+    """
+    Test button: tries the Text AI or the Document AI with what is typed in the
+    form right now (not saved), so a model can be checked before saving.
+    """
+    from recruitment import ai_client
+
+    for_images = request.POST.get("which") == "document"
+    saved = AISettings.get_solo()
+    form = AISettingsForm(request.POST, instance=AISettings.objects.get(pk=saved.pk))
+    if not form.is_valid():
+        ok, message = False, _("Fix the highlighted fields first.")
+    else:
+        candidate = form.save(commit=False)  # not saved: only tried
+        if not candidate.openai_api_key:
+            candidate.openai_api_key = saved.openai_api_key
+        ok, message = ai_client.test_connection(candidate, for_images=for_images)
+    return HttpResponse(format_html(
+        '<span class="ez-test ez-test--{}"><ion-icon name="{}"></ion-icon>{}</span>',
+        "ok" if ok else "bad",
+        "checkmark-circle-outline" if ok else "alert-circle-outline",
+        message,
+    ))

@@ -1,0 +1,22 @@
+{% load i18n %}
+<div class="oh-modal__dialog-header">
+  <h2 class="oh-modal__dialog-title">{% trans "Sync details" %} &middot; {{ run.started_at|date:"d M Y, H:i" }}</h2>
+  <button type="button" class="oh-modal__close" aria-label="{% trans 'Close' %}"><ion-icon name="close-outline"></ion-icon></button>
+</div>
+<div class="oh-modal__dialog-body" style="font-size:.85rem">
+  <p>{{ run.message }}</p>
+  {% with d=run.details %}
+    <h3 style="font-size:.9rem;font-weight:700;margin-top:1rem">{% trans "Work emails filled in" %} ({{ run.updated }})</h3>
+    {% if d.updated %}<ul>{% for row in d.updated %}<li><b>{{ row.employee }}</b>: {{ row.work_email }}</li>{% endfor %}</ul>{% else %}<p class="text-muted">{% trans "None." %}</p>{% endif %}
+
+    <h3 style="font-size:.9rem;font-weight:700;margin-top:1rem">{% trans "Different Work Email, not changed" %} ({{ run.different }})</h3>
+    {% if d.different %}<ul>{% for row in d.different %}<li><b>{{ row.employee }}</b>: {% blocktrans with current=row.work_email ms=row.microsoft %}HRMS has {{ current }}, Microsoft has {{ ms }}{% endblocktrans %}</li>{% endfor %}</ul>{% else %}<p class="text-muted">{% trans "None." %}</p>{% endif %}
+
+    <h3 style="font-size:.9rem;font-weight:700;margin-top:1rem">{% trans "Conflicts, skipped" %} ({{ run.conflicts }})</h3>
+    {% if d.conflicts %}<ul>{% for row in d.conflicts %}<li><b>{{ row.account }}</b>: {{ row.reason }}</li>{% endfor %}</ul>{% else %}<p class="text-muted">{% trans "None." %}</p>{% endif %}
+
+    <h3 style="font-size:.9rem;font-weight:700;margin-top:1rem">{% trans "Microsoft accounts with no matching employee" %} ({{ run.not_matched }})</h3>
+    {% if d.not_matched %}<ul>{% for row in d.not_matched %}<li><b>{{ row.account }}</b>{% if row.name %} ({{ row.name }}){% endif %}: {{ row.reason }}</li>{% endfor %}</ul>{% else %}<p class="text-muted">{% trans "None." %}</p>{% endif %}
+    {% if run.updated > 200 or run.different > 200 or run.conflicts > 200 or run.not_matched > 200 %}<p class="text-muted">{% trans "Each list shows at most 200 rows." %}</p>{% endif %}
+  {% endwith %}
+</div>

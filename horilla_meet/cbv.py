@@ -44,6 +44,84 @@ class GMeetCredentialSectionView(views.HorillaSectionView):
 
     template_name = "gmeet_credentials/gmeet_credential_section_view.html"
 
+    def get_context_data(self, **kwargs):
+        """Builds the shared integration page (templates/integrations/accounts_page.html)."""
+        from django.apps import apps as django_apps
+        from django.utils.translation import gettext as _
+
+        from base.integration_ui import STATUS_OFF, STATUS_OK, STATUS_WARN, action, initials
+        from base.templatetags.horillafilters import is_integration_installed
+        from horilla_meet.methods import cloud_credential_for
+
+        context = super().get_context_data(**kwargs)
+        user = self.request.user
+        enabled = is_integration_installed("horilla_meet")
+        employee = getattr(user, "employee_get", None)
+        try:
+            mine = cloud_credential_for(self.request) if employee else None
+        except Exception:  # noqa: BLE001 - an account without a company just has no default
+            mine = None
+        signed_in = bool(employee and GoogleCredential.objects.filter(employee_id=employee).exists())
+
+        cards = []
+        credentials = GoogleCloudCredential.objects.entire().select_related("company_id").order_by("company_id__company")
+        for cred in credentials if enabled else []:
+            actions = []
+            if user.has_perm("horilla_meet.change_googlecloudcredential"):
+                actions.append(action(_("Edit"), "create-outline", "modal", cred.get_update_url(), "ez-btn--icon"))
+            if user.has_perm("horilla_meet.delete_googlecloudcredential"):
+                actions.append(action(
+                    _("Remove"), "trash-outline", "post", cred.get_delete_url(), "ez-btn--icon ez-btn--danger",
+                    confirm=_("Remove this Google app? Employees of its company can no longer create Meet links."),
+                ))
+            client = cred.client_id or ""
+            uris = cred.redirect_uri_list if cred.redirect_uris else []
+            facts = [("business-outline", str(cred.company_id) if cred.company_id else _("All companies"))]
+            if uris:
+                facts.append(("link-outline", uris[0] + (f" +{len(uris) - 1}" if len(uris) > 1 else "")))
+            cards.append({
+                "initials": initials(cred.project_id or "G"),
+                "title": cred.project_id or _("Google Cloud app"),
+                "subtitle": (client[:28] + "…") if len(client) > 28 else client,
+                "primary": mine is not None and cred.pk == mine.pk,
+                "tag": _("In use") if mine is not None and cred.pk == mine.pk else "",
+                "status": STATUS_OK,
+                "status_label": _("Ready"),
+                "facts": facts,
+                "note": "",
+                "actions": actions,
+            })
+
+        if not enabled:
+            pill = (STATUS_OFF, _("Off"))
+        elif not cards:
+            pill = (STATUS_OFF, _("Not set up"))
+        elif signed_in:
+            pill = (STATUS_OK, _("Connected"))
+        else:
+            pill = (STATUS_WARN, _("Sign-in needed"))
+        context["page"] = {
+            "logo": "meet",
+            "title": _("Google Meet"),
+            "description": _("Create Google Meet links for interviews and meetings. Each employee signs in with their own Google account once."),
+            "pill": pill,
+            "list_title": _("Google apps"),
+            "list_hint": _("One OAuth client per company, or one for all companies."),
+            "add_url": reverse_lazy("create-gmeet-credentials") if user.has_perm("horilla_meet.add_googlecloudcredential") else "",
+            "add_label": _("Add Google app"),
+            "blank_title": _("No Google app yet"),
+            "blank_text": _("Add the OAuth client from Google Cloud. Then each employee can connect their Google account."),
+            "accounts": cards,
+            "disabled_note": None if enabled else (
+                _("Google Meet is off"), _("Switch it on above to add your Google app and create Meet links."),
+            ),
+        }
+        context["meet_enabled"] = enabled
+        context["meet_signed_in"] = signed_in
+        context["meet_has_app"] = mine is not None
+        context["can_toggle"] = user.has_perm("horilla_meet.change_googlecloudcredential") or user.is_superuser
+        return context
+
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(check_integration_enabled(app_name="horilla_meet"), name="dispatch")
@@ -173,8 +251,8 @@ class GoogleCredentialsFormView(views.HorillaFormView):
 
     form_class = GoogleCloudCredentialForm
     model = GoogleCloudCredential
-    new_display_title = _trans("Create Google Cloud Credentials")
-    template_name = "generic/horilla_form.html"
+    new_display_title = _trans("Add Google app")
+    template_name = "integrations/account_form.html"
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -197,13 +275,13 @@ class GoogleCredentialsFormView(views.HorillaFormView):
 
     def form_valid(self, form: GoogleCloudCredentialForm) -> views.HttpResponse:
         if form.is_valid():
-            message = "Google cloud credential added"
+            message = _trans("Google app added.")
             if form.instance.pk:
-                message = "Google cloud credential updated"
+                message = _trans("Google app updated.")
             form.save()
 
-            messages.success(self.request, _trans(message))
-            return self.HttpResponse()
+            messages.success(self.request, message)
+            return self.HttpResponse(script="window.location.reload();")
 
         return super().form_valid(form)
 
@@ -256,13 +334,13 @@ class GmeetFormView(views.HorillaFormView):
 
     def form_valid(self, form: GoogleMeetingForm) -> views.HttpResponse:
         if form.is_valid():
-            message = "Google cloud credential added"
+            message = _trans("Google app added.")
             if form.instance.pk:
-                message = "Google cloud credential updated"
+                message = _trans("Google app updated.")
             form.save()
 
-            messages.success(self.request, _trans(message))
-            return self.HttpResponse()
+            messages.success(self.request, message)
+            return self.HttpResponse(script="window.location.reload();")
 
         return super().form_valid(form)
 

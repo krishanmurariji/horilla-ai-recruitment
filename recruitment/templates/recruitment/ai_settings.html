@@ -1,79 +1,238 @@
 {% extends 'settings.html' %}
 {% load i18n %}
 {% block settings %}
-<h2 class="oh-inner-sidebar-content__title mb-3">{% trans "AI Settings" %}</h2>
-<p style="color: hsl(0deg, 0%, 40%); font-size: 13px; margin-top: -10px;">
-    {% trans "Choose which AI provider powers resume parsing, email intake, candidate scoring, and job description generation." %}
-</p>
+{% include "integrations/_styles.html" %}
+<style>
+  .ai [hidden] { display: none !important; }
+  .ai { display: flex; flex-direction: column; gap: .65rem; }
+  .ai .ez-hero { padding: .6rem 1rem; }
+  .ai .ez-hero h2 { font-size: 1.08rem; }
+  .ai .ez-hero p { margin-top: .1rem; font-size: .82rem; }
+  .ai .ez-logo { width: 40px; height: 40px; }
+  .ai-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+  @media (max-width: 1000px) { .ai-pair { grid-template-columns: minmax(0, 1fr); } }
+  .ai-card { background: #fff; border: 1px solid var(--ez-border); border-radius: 14px; padding: .8rem 1rem; display: flex; flex-direction: column; gap: .6rem; }
+  .ai-card__head { display: flex; align-items: center; gap: .5rem; }
+  .ai-card__head h3 { margin: 0; font-size: .95rem; font-weight: 700; }
+  .ai-card__head span { color: var(--ez-muted); font-size: .76rem; }
+  .ai-card__head ion-icon { color: var(--ez-accent); font-size: 1.05rem; }
+  .ai-desc { margin: -.35rem 0 0; color: var(--ez-muted); font-size: .78rem; line-height: 1.45; }
 
-<div class="oh-switch mb-3" style="display: flex; align-items: center; gap: 10px; padding: 0.5rem 0;">
-    <span id="ollamaSwitchLabel" style="font-weight: 600;">{% trans "Ollama (Local)" %}</span>
-    <input
-        type="checkbox"
-        id="aiProviderSwitch"
-        class="oh-switch__checkbox"
-        {% if form.instance.provider == "openai" %}checked{% endif %}
-    >
-    <span id="openaiSwitchLabel">{% trans "OpenAI" %}</span>
-</div>
+  .ai-choice { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: .5rem; }
+  .ai-option { position: relative; display: flex; align-items: center; gap: .55rem; padding: .55rem .65rem; border: 1.5px solid var(--ez-border); border-radius: 11px; cursor: pointer; background: #fff; margin: 0; transition: border-color .15s, box-shadow .15s, background .15s; min-width: 0; }
+  .ai-option:hover { border-color: #cbd5e1; }
+  .ai-option input { position: absolute; opacity: 0; pointer-events: none; }
+  .ai-brand { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; background: #f3f4f6; color: #111827; }
+  .ai-brand svg { width: 19px; height: 19px; }
+  .ai-brand ion-icon { font-size: 1.05rem; color: #4b5563; }
+  .ai-brand--openai { background: #000; color: #fff; }
+  .ai-brand--ollama { background: #fff; color: #000; border: 1px solid #e5e7eb; }
+  .ai-option b { display: block; font-size: .83rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ai-option small { display: block; color: var(--ez-muted); font-size: .72rem; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ai-option > span:nth-child(3) { min-width: 0; }
+  .ai-option:has(input:checked) { border-color: var(--ez-accent); background: var(--ez-accent-soft); box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
+  .ai-option:has(input:focus-visible) { outline: 3px solid rgba(37, 99, 235, .3); outline-offset: 2px; }
 
-<form method="post" data-settings-native="true">
+  .ai-model { display: flex; align-items: flex-end; gap: .5rem; margin-top: auto; }
+  .ai-model .ez-field { flex: 1; min-width: 0; margin: 0; }
+  .ai-model .ez-field label { font-size: .78rem; margin-bottom: .25rem; }
+  .ai-model .ez-btn { flex-shrink: 0; }
+  .ai-same { flex: 1; display: flex; align-items: center; gap: .4rem; min-height: 40px; padding: .45rem .7rem; border-radius: 9px; background: var(--ez-soft); color: var(--ez-muted); font-size: .76rem; line-height: 1.35; }
+  .ai-same ion-icon { flex-shrink: 0; font-size: 1rem; }
+  .ai-result { margin-top: -.3rem; }
+  .ai-result:empty { display: none; }
+  .ez-test { display: inline-flex; align-items: center; gap: .3rem; font-size: .76rem; font-weight: 600; line-height: 1.35; }
+  .ez-test ion-icon { font-size: .95rem; flex-shrink: 0; }
+  .ez-test--ok { color: var(--ez-ok); }
+  .ez-test--bad { color: var(--ez-bad); }
+
+  .ai-conn { display: flex; align-items: flex-start; gap: .75rem; }
+  .ai-conn .ez-field { flex: 1; min-width: 0; margin: 0; }
+  .ai-conn .ez-field label { font-size: .78rem; margin-bottom: .25rem; }
+  .ai-conn .ez-hint { font-size: .72rem; }
+  .ai-conn__save { align-self: flex-start; margin-top: 1.55rem; flex-shrink: 0; }
+  .ai-key-saved { display: inline-flex; align-items: center; gap: .25rem; margin-left: .4rem; font-weight: 600; font-size: .72rem; color: var(--ez-ok); }
+
+  .ai-uses { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .4rem .75rem; align-items: center; padding: .6rem 1rem; border: 1px dashed var(--ez-border); border-radius: 14px; background: var(--ez-soft); }
+  .ai-uses__label { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ez-muted); white-space: nowrap; }
+  .ai-uses__list { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .ai-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .5rem; border-radius: 999px; background: #fff; border: 1px solid var(--ez-border); font-size: .74rem; color: #374151; white-space: nowrap; }
+  .ai-chip ion-icon { color: var(--ez-accent); font-size: .85rem; }
+  .ai-uses__tip { margin-left: auto; font-size: .74rem; color: var(--ez-muted); display: flex; gap: .35rem; align-items: center; }
+  .ai-uses__tip ion-icon { color: #d97706; flex-shrink: 0; }
+
+  body.dark .ai-card, body.dark .ai-option, body.dark .ai-chip { background: #1f2937; }
+  body.dark .ai-chip { color: #d1d5db; }
+  body.dark .ai-brand--ollama { background: #fff; }
+</style>
+
+{% with text_provider=form.provider.value|default:"ollama" doc_provider=form.vision_provider.value|default:"same" %}
+<div class="ez ai">
+  <header class="ez-hero">
+    {% include "integrations/_logo.html" with kind="ai" %}
+    <div class="ez-hero__text">
+      <h2>{% trans "AI Models" %}</h2>
+      <p>{% trans "Choose the AI for text work and for reading scanned bills." %}</p>
+    </div>
+    {% if form.instance.uses_openai and not has_openai_key %}<span class="ez-pill ez-pill--bad">{% trans "API key missing" %}</span>
+    {% else %}<span class="ez-pill ez-pill--ok">{{ form.instance.get_provider_display }}{% if form.instance.vision_provider != "same" and form.instance.vision_provider != form.instance.provider %} + {{ form.instance.get_vision_provider_display }}{% endif %}</span>{% endif %}
+  </header>
+
+  <form method="post" data-settings-native="true" id="aiSettingsForm" class="ai">
     {% csrf_token %}
-    <div style="display: none;">{{ form.provider }}</div>
+    <div class="ai-pair">
 
-    <div id="openaiFieldsGroup">
-        <div class="oh-input-group mb-3">
-            <label class="oh-label" for="{{ form.openai_api_key.id_for_label }}">{{ form.openai_api_key.label }}</label>
-            {{ form.openai_api_key }}
-            {% if has_openai_key %}
-                <small style="color: hsl(0deg, 0%, 45%);">
-                    {% trans "A key is already saved. Leave blank to keep using it." %}
-                </small>
-            {% endif %}
-            {% for error in form.openai_api_key.errors %}
-                <small class="text-danger">{{ error }}</small>
-            {% endfor %}
+      {# ---------- Text AI ---------- #}
+      <section class="ai-card">
+        <div class="ai-card__head"><ion-icon name="document-text-outline"></ion-icon><h3>{% trans "Text AI" %}</h3></div>
+        <p class="ai-desc">{% trans "Resumes, inbox, scoring, job posts and summaries." %}</p>
+        <div class="ai-choice" role="radiogroup" aria-label="{% trans 'Text AI provider' %}">
+          <label class="ai-option">
+            <input type="radio" name="{{ form.provider.html_name }}" value="openai"{% if text_provider == "openai" %} checked{% endif %}>
+            <span class="ai-brand ai-brand--openai">{% include "recruitment/_ai_brand.html" with brand="openai" %}</span>
+            <span><b>OpenAI</b><small>{% trans "Hosted, pay per use" %}</small></span>
+          </label>
+          <label class="ai-option">
+            <input type="radio" name="{{ form.provider.html_name }}" value="ollama"{% if text_provider != "openai" %} checked{% endif %}>
+            <span class="ai-brand ai-brand--ollama">{% include "recruitment/_ai_brand.html" with brand="ollama" %}</span>
+            <span><b>Ollama</b><small>{% trans "Your server, free" %}</small></span>
+          </label>
         </div>
-        <div class="oh-input-group mb-3">
-            <label class="oh-label" for="{{ form.openai_model.id_for_label }}">{{ form.openai_model.label }}</label>
-            {{ form.openai_model }}
-            <small style="color: hsl(0deg, 0%, 45%);">{% trans "e.g. gpt-4o-mini" %}</small>
+        <div class="ai-model">
+          <div class="ez-field" data-show-when="text:openai">
+            <label for="{{ form.openai_model.id_for_label }}">{% trans "Model" %}</label>
+            {% include "recruitment/_ai_model_select.html" with field=form.openai_model default="gpt-4o-mini" %}
+          </div>
+          <div class="ez-field{% if form.ollama_model.errors %} has-error{% endif %}" data-show-when="text:ollama">
+            <label for="{{ form.ollama_model.id_for_label }}">{% trans "Model" %}</label>
+            <input type="text" class="ez-input ez-mono" name="{{ form.ollama_model.html_name }}" id="{{ form.ollama_model.id_for_label }}" value="{{ form.ollama_model.value|default:'' }}" placeholder="llama3.2:3b">
+            {% if form.ollama_model.errors %}<span class="ez-error">{{ form.ollama_model.errors|join:" " }}</span>{% endif %}
+          </div>
+          <button type="button" class="ez-btn" hx-post="{% url 'ai-settings-test' %}" hx-include="#aiSettingsForm" hx-vals='{"which": "text"}' hx-target="#aiTestText" hx-indicator="#aiTestTextSpin" hx-disabled-elt="this">
+            <span id="aiTestTextSpin" class="ez-spin htmx-indicator"></span><ion-icon name="pulse-outline"></ion-icon>{% trans "Test" %}
+          </button>
         </div>
+        <div class="ai-result" id="aiTestText" aria-live="polite"></div>
+      </section>
+
+      {# ---------- Document AI ---------- #}
+      <section class="ai-card">
+        <div class="ai-card__head"><ion-icon name="image-outline"></ion-icon><h3>{% trans "Document AI" %}</h3></div>
+        <p class="ai-desc">{% trans "Only scanned or photographed bills (images, scanned PDFs)." %}</p>
+        <div class="ai-choice" role="radiogroup" aria-label="{% trans 'Document AI provider' %}">
+          <label class="ai-option">
+            <input type="radio" name="{{ form.vision_provider.html_name }}" value="same"{% if doc_provider == "same" %} checked{% endif %}>
+            <span class="ai-brand"><ion-icon name="copy-outline"></ion-icon></span>
+            <span><b>{% trans "Same" %}</b><small>{% trans "as Text AI" %}</small></span>
+          </label>
+          <label class="ai-option">
+            <input type="radio" name="{{ form.vision_provider.html_name }}" value="openai"{% if doc_provider == "openai" %} checked{% endif %}>
+            <span class="ai-brand ai-brand--openai">{% include "recruitment/_ai_brand.html" with brand="openai" %}</span>
+            <span><b>OpenAI</b><small>{% trans "Fastest" %}</small></span>
+          </label>
+          <label class="ai-option">
+            <input type="radio" name="{{ form.vision_provider.html_name }}" value="ollama"{% if doc_provider == "ollama" %} checked{% endif %}>
+            <span class="ai-brand ai-brand--ollama">{% include "recruitment/_ai_brand.html" with brand="ollama" %}</span>
+            <span><b>Ollama</b><small>{% trans "Needs GPU" %}</small></span>
+          </label>
+        </div>
+        <div class="ai-model">
+          <div class="ai-same" data-show-when="doc:same"><ion-icon name="information-circle-outline"></ion-icon><span>{% trans "The Text AI's model must read images (gpt-4o-mini can; llama3.2:3b cannot)." %}</span></div>
+          <div class="ez-field" data-show-when="doc:openai">
+            <label for="{{ form.vision_openai_model.id_for_label }}">{% trans "Model" %}</label>
+            {% include "recruitment/_ai_model_select.html" with field=form.vision_openai_model default="gpt-4o-mini" %}
+          </div>
+          <div class="ez-field{% if form.vision_ollama_model.errors %} has-error{% endif %}" data-show-when="doc:ollama">
+            <label for="{{ form.vision_ollama_model.id_for_label }}">{% trans "Vision model" %}</label>
+            <input type="text" class="ez-input ez-mono" name="{{ form.vision_ollama_model.html_name }}" id="{{ form.vision_ollama_model.id_for_label }}" value="{{ form.vision_ollama_model.value|default:'' }}" placeholder="llama3.2-vision">
+            {% if form.vision_ollama_model.errors %}<span class="ez-error">{{ form.vision_ollama_model.errors|join:" " }}</span>{% endif %}
+          </div>
+          <button type="button" class="ez-btn" hx-post="{% url 'ai-settings-test' %}" hx-include="#aiSettingsForm" hx-vals='{"which": "document"}' hx-target="#aiTestDoc" hx-indicator="#aiTestDocSpin" hx-disabled-elt="this" title="{% trans 'Sends a small picture and checks the AI can read it' %}">
+            <span id="aiTestDocSpin" class="ez-spin htmx-indicator"></span><ion-icon name="pulse-outline"></ion-icon>{% trans "Test" %}
+          </button>
+        </div>
+        <div class="ai-result" id="aiTestDoc" aria-live="polite"></div>
+      </section>
     </div>
 
-    <div id="ollamaFieldsGroup">
-        <div class="oh-input-group mb-3">
-            <label class="oh-label" for="{{ form.ollama_base_url.id_for_label }}">{{ form.ollama_base_url.label }}</label>
-            {{ form.ollama_base_url }}
+    {# ---------- Shared connection details + Save ---------- #}
+    <section class="ai-card">
+      <div class="ai-conn">
+        <div class="ez-field{% if form.openai_api_key.errors %} has-error{% endif %}" data-show-when="uses:openai">
+          <label for="{{ form.openai_api_key.id_for_label }}">{% trans "OpenAI API key" %}{% if has_openai_key %}<span class="ai-key-saved"><ion-icon name="lock-closed-outline"></ion-icon>{% trans "Saved" %}</span>{% endif %}</label>
+          <input type="password" class="ez-input ez-mono" name="{{ form.openai_api_key.html_name }}" id="{{ form.openai_api_key.id_for_label }}" autocomplete="new-password"
+                 placeholder="{% if has_openai_key %}{% trans 'Leave blank to keep the saved key' %}{% else %}sk-...{% endif %}">
+          {% if form.openai_api_key.errors %}<span class="ez-error">{{ form.openai_api_key.errors|join:" " }}</span>
+          {% else %}<span class="ez-hint">{% trans "Shared by both. Stored encrypted." %}</span>{% endif %}
         </div>
-        <div class="oh-input-group mb-3">
-            <label class="oh-label" for="{{ form.ollama_model.id_for_label }}">{{ form.ollama_model.label }}</label>
-            {{ form.ollama_model }}
+        <div class="ez-field{% if form.ollama_base_url.errors %} has-error{% endif %}" data-show-when="uses:ollama">
+          <label for="{{ form.ollama_base_url.id_for_label }}">{% trans "Ollama server address" %}</label>
+          <input type="text" class="ez-input ez-mono" name="{{ form.ollama_base_url.html_name }}" id="{{ form.ollama_base_url.id_for_label }}" value="{{ form.ollama_base_url.value|default:'' }}" placeholder="http://localhost:11434">
+          {% if form.ollama_base_url.errors %}<span class="ez-error">{{ form.ollama_base_url.errors|join:" " }}</span>
+          {% else %}<span class="ez-hint">{% trans "Shared by both. Pull the models there first." %}</span>{% endif %}
         </div>
-    </div>
+        <button type="submit" class="ez-btn ez-btn--primary ai-conn__save"><ion-icon name="checkmark-outline"></ion-icon>{% trans "Save" %}</button>
+      </div>
+    </section>
+  </form>
 
-    <button type="submit" class="oh-btn oh-btn--secondary">{% trans "Save" %}</button>
-</form>
+  {# ---------- What uses which ---------- #}
+  <div class="ai-uses">
+    <span class="ai-uses__label">{% trans "Text AI" %}</span>
+    <div class="ai-uses__list">
+      <span class="ai-chip"><ion-icon name="document-text-outline"></ion-icon>{% trans "Resumes" %}</span>
+      <span class="ai-chip"><ion-icon name="mail-outline"></ion-icon>{% trans "Inbox" %}</span>
+      <span class="ai-chip"><ion-icon name="podium-outline"></ion-icon>{% trans "Scoring" %}</span>
+      <span class="ai-chip"><ion-icon name="create-outline"></ion-icon>{% trans "Job posts" %}</span>
+      <span class="ai-chip"><ion-icon name="time-outline"></ion-icon>{% trans "Candidate summaries" %}</span>
+      <span class="ai-chip"><ion-icon name="exit-outline"></ion-icon>{% trans "Exit summaries" %}</span>
+      <span class="ai-chip"><ion-icon name="receipt-outline"></ion-icon>{% trans "Text PDF bills" %}</span>
+    </div>
+    <span class="ai-uses__label">{% trans "Document AI" %}</span>
+    <div class="ai-uses__list">
+      <span class="ai-chip"><ion-icon name="image-outline"></ion-icon>{% trans "Scanned and photographed bills" %}</span>
+      <span class="ai-uses__tip"><ion-icon name="bulb-outline"></ion-icon>{% trans "Best value: Ollama for text (runs most, free), OpenAI for documents (rare, much faster)." %}</span>
+    </div>
+  </div>
+</div>
+{% endwith %}
 
 <script>
-    function aiProviderChange(selectElement) {
-        var provider = selectElement && selectElement.val ? selectElement.val() : $("#id_provider").val();
-        var isOpenAI = provider === "openai";
-
-        $("#openaiFieldsGroup").toggle(isOpenAI);
-        $("#ollamaFieldsGroup").toggle(!isOpenAI);
-        $("#ollamaSwitchLabel, #openaiSwitchLabel").css("opacity", 1);
-        $(isOpenAI ? "#ollamaSwitchLabel" : "#openaiSwitchLabel").css("opacity", 0.5);
+  (function () {
+    var form = document.getElementById("aiSettingsForm");
+    function picked(name) {
+      var input = form.querySelector("input[name='" + name + "']:checked");
+      return input ? input.value : "";
     }
-
-    $(document).ready(function () {
-        aiProviderChange($("#id_provider"));
-
-        $("#aiProviderSwitch").on("change", function () {
-            var provider = this.checked ? "openai" : "ollama";
-            $("#id_provider").val(provider);
-            aiProviderChange($("#id_provider"));
+    function syncOther(select) {
+      var other = select.parentNode.querySelector("[data-model-other]");
+      var useOther = select.value === "__other__";
+      other.hidden = !useOther;
+      other.disabled = !useOther;
+      other.name = useOther ? select.getAttribute("data-name") : "";
+      select.name = useOther ? "" : select.getAttribute("data-name");
+    }
+    function refresh() {
+      var text = picked("{{ form.provider.html_name }}") || "ollama";
+      var doc = picked("{{ form.vision_provider.html_name }}") || "same";
+      var state = { text: text, doc: doc, uses: [text, doc === "same" ? text : doc] };
+      form.querySelectorAll("[data-show-when]").forEach(function (element) {
+        element.hidden = !element.getAttribute("data-show-when").split(" ").some(function (rule) {
+          var parts = rule.split(":"), value = state[parts[0]];
+          return Array.isArray(value) ? value.indexOf(parts[1]) !== -1 : value === parts[1];
         });
+      });
+    }
+    form.querySelectorAll("[data-model-select]").forEach(function (select) {
+      select.setAttribute("data-name", select.name);
+      select.addEventListener("change", function () {
+        syncOther(select);
+        if (select.value === "__other__") select.parentNode.querySelector("[data-model-other]").focus();
+      });
+      syncOther(select);
     });
+    form.querySelectorAll("input[type=radio]").forEach(function (radio) { radio.addEventListener("change", refresh); });
+    refresh();
+  })();
 </script>
 {% endblock settings %}

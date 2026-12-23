@@ -1,0 +1,11 @@
+{% load i18n %}
+{% comment %}OpenAI model dropdown with an "Other model..." box. field: the bound form field; default: its fallback value.{% endcomment %}
+{% with current=field.value|default:default %}
+<select class="ez-input" id="{{ field.id_for_label }}" name="{{ field.html_name }}" data-model-select>
+  {% for value, label in openai_models %}<option value="{{ value }}"{% if value == current %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  {% if current not in openai_model_values %}<option value="{{ current }}" selected>{{ current }}</option>{% endif %}
+  <option value="__other__">{% trans "Other model..." %}</option>
+</select>
+<input type="text" class="ez-input ez-mono" data-model-other hidden disabled placeholder="{% trans 'Model name, e.g. gpt-4.1' %}" style="margin-top: .5rem;" aria-label="{% trans 'Other model name' %}">
+{% if field.errors %}<span class="ez-error">{{ field.errors|join:" " }}</span>{% endif %}
+{% endwith %}

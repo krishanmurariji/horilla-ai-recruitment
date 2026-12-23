@@ -184,6 +184,7 @@ INSTALLED_APPS = [
     "horilla_dbtemplate",
     "outlook_auth",
     "gmail_auth",
+    "entra_id",
 ]
 
 # ========================================

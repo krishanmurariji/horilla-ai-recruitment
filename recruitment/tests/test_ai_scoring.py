@@ -432,7 +432,7 @@ class PlainErrorTests(TestCase):
             (requests.ReadTimeout(f"{pool}: Read timed out."), "took too long"),
             (requests.ConnectTimeout(pool), "took too long"),
             (requests.ConnectionError(f"{pool}: Max retries"), "could not be reached"),
-            (_http_error(401), "Check the API key in AI Settings"),
+            (_http_error(401), "Check the API key in AI Models"),
             (_http_error(429), "busy or over its usage limit"),
             (_http_error(500), "ran into a problem"),
             (ValueError("Expecting value: line 1 column 1"), "could not be used"),
@@ -451,11 +451,11 @@ class PlainErrorTests(TestCase):
 
     def test_a_message_raised_in_plain_words_is_kept(self):
         error = ai_client.AIProviderError(
-            "OpenAI is selected in AI Settings but no API key is configured."
+            "OpenAI is selected in AI Models but no API key is configured."
         )
         self.assertEqual(
             ai_client.plain_error(_raised(ai_scoring.ScoringError(str(error)), error)),
-            "OpenAI is selected in AI Settings but no API key is configured.",
+            "OpenAI is selected in AI Models but no API key is configured.",
         )
 
 

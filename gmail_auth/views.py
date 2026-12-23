@@ -236,6 +236,39 @@ def get_attachment_bytes_raw(api: models.GoogleApi, message_id: str, attachment_
 @permission_required("gmail_auth.view_googleapi")
 def view_gmail_records(request):
     """
-    View server records
+    Mailboxes page, on the shared integration layout (templates/integrations).
     """
-    return render(request, "gmail/view_records.html")
+    from django.urls import reverse
+    from django.utils.translation import gettext as _
+
+    from base.integration_ui import mailbox_card, mailbox_page_pill
+
+    cards = [
+        mailbox_card(
+            api,
+            display_name=api.google_display_name,
+            email=api.google_email,
+            company=api.company,
+            user=request.user,
+            perm_prefix="gmail_auth",
+            model_label="gmail_auth.GoogleApi",
+            login_url=reverse("gmail_login"),
+            refresh_url=reverse("refresh_google_token", args=[api.pk]),
+            edit_url=reverse("gmail_server_change", args=[api.pk]),
+        )
+        for api in models.GoogleApi.objects.select_related("company").order_by("-is_primary", "google_display_name")
+    ]
+    page = {
+        "logo": "gmail",
+        "title": _("Gmail Mail"),
+        "description": _("Gmail or Google Workspace mailboxes HRMS reads for the recruitment inbox. Read-only: email is sent through Mail Server or Outlook."),
+        "pill": mailbox_page_pill(cards),
+        "list_title": _("Mailboxes"),
+        "list_hint": _("Add a mailbox, then click Sign in and sign in as that mailbox once."),
+        "add_url": reverse("gmail_server_create") if request.user.has_perm("gmail_auth.add_googleapi") else "",
+        "add_label": _("Add mailbox"),
+        "blank_title": _("No mailbox yet"),
+        "blank_text": _("Add your Gmail mailbox with the OAuth client details from Google Cloud, then sign in to connect it."),
+        "accounts": cards,
+    }
+    return render(request, "gmail/view_records.html", {"page": page})

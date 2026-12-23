@@ -1,0 +1,220 @@
+{% extends "settings.html" %}
+{% load i18n %}
+{% block settings %}
+{% include "integrations/_styles.html" %}
+<div class="ez">
+
+  {# ---------- Header ---------- #}
+  <header class="ez-hero">
+    <span class="ez-logo" aria-hidden="true">
+      <svg viewBox="0 0 21 21"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>
+    </span>
+    <div class="ez-hero__text">
+      <h2>{% trans "Microsoft Entra ID" %}</h2>
+    </div>
+    {% if not config.is_configured %}<span class="ez-pill ez-pill--muted">{% trans "Not connected" %}</span>
+    {% elif config.connection_ok is False %}<span class="ez-pill ez-pill--bad">{% trans "Connection failed" %}</span>
+    {% elif config.connection_ok is None %}<span class="ez-pill ez-pill--warn">{% trans "Not tested" %}</span>
+    {% elif config.last_status == "failed" %}<span class="ez-pill ez-pill--bad">{% trans "Last sync failed" %}</span>
+    {% else %}<span class="ez-pill ez-pill--ok">{% trans "Connected" %}</span>{% endif %}
+  </header>
+
+
+  <div class="ez-layout">
+    <div class="ez-main">
+
+      {# ---------- Step 1: connect ---------- #}
+      {% with f=forms.connection editing=failed_section %}
+      <section class="ez-step{% if config.is_configured and config.connection_ok %} is-done{% elif config.is_configured and config.connection_ok is False %} is-failed{% endif %}">
+        <div class="ez-step__head">
+          <div>
+            <h3>{% trans "Connect to Microsoft" %}</h3>
+            <p>{% trans "Three values from your app registration in Azure." %}</p>
+          </div>
+        </div>
+
+        {% if config.is_configured %}
+          <div class="ez-summary" id="ez-connect-summary"{% if editing == "connection" %} hidden{% endif %}>
+            {% if config.connection_ok %}
+              <div class="ez-alert ez-alert--ok"><ion-icon name="checkmark-circle-outline"></ion-icon><span><b>{% trans "Connected." %}</b> {{ config.connection_message|default:_("HRMS can read your directory.") }}</span></div>
+            {% elif config.connection_ok is False %}
+              <div class="ez-alert ez-alert--bad"><ion-icon name="alert-circle-outline"></ion-icon><span><b>{% trans "Could not connect." %}</b> {{ config.connection_message }}</span></div>
+            {% else %}
+              <div class="ez-alert ez-alert--warn"><ion-icon name="help-circle-outline"></ion-icon><span>{% trans "Not tested yet. Click Test connection." %}</span></div>
+            {% endif %}
+            <dl>
+              <div><dt>{% trans "Tenant ID" %}</dt><dd><code>{{ config.tenant_id }}</code></dd></div>
+              <div><dt>{% trans "Client ID" %}</dt><dd><code>{{ config.client_id }}</code></dd></div>
+              <div><dt>{% trans "Client secret" %}</dt><dd><span class="ez-ok"><ion-icon name="lock-closed-outline"></ion-icon> {% trans "Saved" %}</span></dd></div>
+            </dl>
+            <div class="ez-row-actions">
+              {% if can_test %}
+                <form method="post" action="{% url 'entra-test-connection' %}" onsubmit="ezBusy(this)">
+                  {% csrf_token %}
+                  <button type="submit" class="ez-btn"><ion-icon name="pulse-outline"></ion-icon><span>{% trans "Test connection" %}</span></button>
+                </form>
+              {% endif %}
+              {% if can_change %}
+                <button type="button" class="ez-btn ez-btn--ghost" onclick="ezToggleConnect(true)"><ion-icon name="create-outline"></ion-icon>{% trans "Change details" %}</button>
+              {% endif %}
+            </div>
+          </div>
+        {% endif %}
+
+        {% if can_change %}
+          <form method="post" action="{% url 'entra-settings' %}" class="ez-form" id="ez-connect-form" onsubmit="ezBusy(this)"{% if config.is_configured and editing != "connection" %} hidden{% endif %}>
+            {% csrf_token %}
+            <input type="hidden" name="section" value="connection">
+            {% for field in f %}
+              <div class="ez-field{% if field.errors %} has-error{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% if field.errors %}<span class="ez-error">{{ field.errors|join:" " }}</span>{% else %}<span class="ez-hint">{{ field.help_text }}</span>{% endif %}
+              </div>
+            {% endfor %}
+            <div class="ez-row-actions ez-row-actions--end">
+              {% if config.is_configured %}<button type="button" class="ez-btn ez-btn--ghost" onclick="ezToggleConnect(false)">{% trans "Cancel" %}</button>{% endif %}
+              <button type="submit" class="ez-btn ez-btn--primary"><ion-icon name="flash-outline"></ion-icon><span>{% trans "Save and test connection" %}</span></button>
+            </div>
+          </form>
+        {% elif not config.is_configured %}
+          <p class="ez-note">{% trans "An administrator needs to enter these values." %}</p>
+        {% endif %}
+
+      </section>
+      {% endwith %}
+
+    </div>
+
+    {# ---------- Side panel ---------- #}
+    <aside class="ez-side">
+      {% include "entra_id/_status.html" %}
+
+      {# ---------- Step 2: sync ---------- #}
+      {% with f=forms.sync %}
+      <section class="ez-step ez-step--side{% if not config.is_configured %} is-locked{% endif %}">
+        <div class="ez-step__head">
+          <div>
+            <h3>{% trans "Keep employees in sync" %}</h3>
+            <p>{% trans "HRMS reads your Microsoft users and fills in the Work Email of each new employee it can match. An existing Work Email is never changed." %}</p>
+          </div>
+        </div>
+        {% if not config.is_configured %}
+          <p class="ez-note"><ion-icon name="lock-closed-outline"></ion-icon>{% trans "Available when Entra ID is connected." %}</p>
+        {% else %}
+          <form method="post" action="{% url 'entra-settings' %}" class="ez-setting">
+            {% csrf_token %}
+            <input type="hidden" name="section" value="sync">
+            <label class="ez-switch" title="{% trans 'Sync automatically' %}">
+              <input type="checkbox" name="{{ f.auto_sync.html_name|default:'sync-auto_sync' }}" {% if config.auto_sync %}checked{% endif %} {% if not can_change %}disabled{% endif %} onchange="this.form.requestSubmit()">
+              <span></span>
+            </label>
+            <div class="ez-setting__text">
+              <b>{% trans "Sync automatically" %}</b>
+              <span class="ez-inline">
+                {% trans "every" %}
+                {% if can_change %}<select name="{{ f.sync_every_hours.html_name }}" class="ez-select" onchange="this.form.requestSubmit()" aria-label="{% trans 'Repeat every' %}">{% for value, label in f.fields.sync_every_hours.choices %}<option value="{{ value }}"{% if value == config.sync_every_hours %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+                {% else %}<b>{{ config.sync_every_hours }} h</b>{% endif %}
+              </span>
+              {% if f.non_field_errors %}<span class="ez-error">{{ f.non_field_errors|join:" " }}</span>{% endif %}
+            </div>
+          </form>
+          {% if can_sync %}
+            <div class="ez-setting ez-setting--action">
+              <form hx-post="{% url 'entra-sync-now' %}" hx-target="#ex-status" hx-swap="outerHTML">
+                {% csrf_token %}
+                <button type="submit" class="ez-btn ez-btn--primary"><ion-icon name="sync-outline"></ion-icon>{% trans "Sync now" %}</button>
+              </form>
+              <span class="ez-hint">{% trans "Runs it right away. The Last sync panel shows the result." %}</span>
+            </div>
+          {% endif %}
+        {% endif %}
+      </section>
+      {% endwith %}
+
+      {# ---------- Step 3: sign-in ---------- #}
+      {% with f=forms.signin %}
+      <section class="ez-step ez-step--side{% if not config.is_configured %} is-locked{% endif %}">
+        <div class="ez-step__head">
+          <div>
+            <h3>{% trans "Sign in with Microsoft" %}</h3>
+            <p>{% trans "Adds a Sign in with Microsoft button to the login page. Password sign-in keeps working." %}</p>
+          </div>
+        </div>
+        {% if not config.is_configured %}
+          <p class="ez-note"><ion-icon name="lock-closed-outline"></ion-icon>{% trans "Available when Entra ID is connected." %}</p>
+        {% else %}
+          <form method="post" action="{% url 'entra-settings' %}" class="ez-setting">
+            {% csrf_token %}
+            <input type="hidden" name="section" value="signin">
+            <label class="ez-switch" title="{% trans 'Sign in with Microsoft' %}">
+              <input type="checkbox" name="{{ f.signin_enabled.html_name|default:'signin-signin_enabled' }}" {% if config.signin_enabled %}checked{% endif %} {% if not can_change %}disabled{% endif %} onchange="this.form.requestSubmit()">
+              <span></span>
+            </label>
+            <div class="ez-setting__text">
+              <b>{% if config.signin_enabled %}{% trans "On: employees see the Microsoft button" %}{% else %}{% trans "Off" %}{% endif %}</b>
+              {% if f.non_field_errors %}<span class="ez-error">{{ f.non_field_errors|join:" " }}</span>{% endif %}
+            </div>
+          </form>
+          <div class="ez-copy">
+            <span class="ez-hint">{% blocktrans %}Add this address in Azure under <b>Authentication &rsaquo; Add a platform &rsaquo; Web &rsaquo; Redirect URI</b>:{% endblocktrans %}</span>
+            <div class="ez-copy__box">
+              <code id="ez-callback">{{ callback_uri }}</code>
+              <button type="button" class="ez-btn ez-btn--sm" onclick="ezCopy(this, 'ez-callback')"><ion-icon name="copy-outline"></ion-icon><span>{% trans "Copy" %}</span></button>
+            </div>
+          </div>
+        {% endif %}
+      </section>
+      {% endwith %}
+    </aside>
+  </div>
+
+  {# ---------- History ---------- #}
+  {% if can_history and history %}
+    <details class="ez-card ez-history">
+      <summary><ion-icon name="time-outline"></ion-icon>{% trans "Sync history" %} <span class="ez-count">{{ history|length }}</span></summary>
+      <div class="table-responsive">
+        <table class="ez-table">
+          <thead><tr>
+            <th>{% trans "When" %}</th><th>{% trans "Result" %}</th>
+            <th class="num">{% trans "Filled in" %}</th><th class="num">{% trans "Conflicts" %}</th><th class="num">{% trans "Not matched" %}</th><th></th>
+          </tr></thead>
+          <tbody>
+            {% for run in history %}
+              <tr>
+                <td>{{ run.started_at|date:"d M Y, H:i" }}<small>{{ run.get_trigger_display }}{% if run.started_by %} &middot; {{ run.started_by.employee_get|default:run.started_by }}{% endif %}</small></td>
+                <td>{% include "entra_id/_run_chip.html" with run=run %}{% if run.status == "failed" %}<small>{{ run.message }}</small>{% endif %}</td>
+                <td class="num">{{ run.updated }}</td><td class="num">{{ run.conflicts }}</td><td class="num">{{ run.not_matched }}</td>
+                <td class="num">{% if run.is_finished and run.status != "failed" %}<button type="button" class="ez-btn ez-btn--sm ez-btn--ghost" hx-get="{% url 'entra-sync-run' run.pk %}" hx-target="#genericModalBody" data-toggle="oh-modal-toggle" data-target="#genericModal">{% trans "Details" %}</button>{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  {% endif %}
+</div>
+<script>
+  function ezToggleConnect(edit) {
+    var form = document.getElementById("ez-connect-form");
+    var summary = document.getElementById("ez-connect-summary");
+    if (form) form.hidden = !edit;
+    if (summary) summary.hidden = edit;
+    if (edit && form) { var first = form.querySelector("input:not([type=hidden])"); if (first) first.focus(); }
+  }
+  function ezBusy(form) {
+    var button = form.querySelector("button[type=submit]");
+    if (!button) return;
+    button.disabled = true;
+    var label = button.querySelector("span");
+    if (label) label.textContent = "{% trans 'Checking with Microsoft...' %}";
+    button.insertAdjacentHTML("afterbegin", '<span class="ez-spin"></span>');
+  }
+  function ezCopy(button, id) {
+    var text = document.getElementById(id).textContent.trim();
+    var label = button.querySelector("span");
+    var done = function () { if (label) { var old = label.textContent; label.textContent = "{% trans 'Copied' %}"; setTimeout(function () { label.textContent = old; }, 1500); } };
+    if (navigator.clipboard) { navigator.clipboard.writeText(text).then(done); } else { done(); }
+  }
+</script>
+{% endblock settings %}

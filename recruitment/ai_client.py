@@ -7,6 +7,10 @@ prompt to whichever LLM provider is configured via Settings > Integrations
 > AI Settings (recruitment.models.AISettings). Nothing outside this module
 should branch on provider - callers only ever call chat() and get back the
 model's raw text reply, exactly as before this module existed.
+
+There are two settings: the Text AI, used for every request, and the
+Document AI, used instead for requests that carry pictures (a scanned or
+photographed bill). By default the Document AI is "same as Text AI".
 """
 
 import base64
@@ -19,6 +23,7 @@ from recruitment.models import AISettings
 
 OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions"
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
+TEST_TIMEOUT = 60  # seconds; the Test buttons wait for this at most
 
 
 class AIProviderError(Exception):
@@ -55,7 +60,7 @@ def plain_error(exc: BaseException) -> str:
             if status in (401, 403):
                 return _(
                     "The AI service turned the request down. Check the API key "
-                    "in AI Settings."
+                    "in AI Models."
                 )
             if status == 429:
                 return _(
@@ -84,18 +89,23 @@ def _active_settings():
     return AISettings.objects.first()
 
 
-def current_model_name() -> str:
+def _route(ai_settings, for_images=False):
+    """(provider, model) for one request; Django settings when nobody has saved AI Settings yet."""
+    if ai_settings is None:
+        return "ollama", settings.OLLAMA_INTAKE_MODEL
+    provider, model = ai_settings.route(for_images)
+    if provider == "ollama" and not model:
+        model = settings.OLLAMA_INTAKE_MODEL
+    return provider, model
+
+
+def current_model_name(for_images: bool = False) -> str:
     """
     The model name currently in effect, for display/audit purposes only
     (e.g. CandidateAIScore.model_used, CandidateHistorySummary.model_used)
     - never used to decide how to call the provider, that's chat()'s job.
     """
-    ai_settings = _active_settings()
-    if ai_settings and ai_settings.provider == "openai":
-        return ai_settings.openai_model or DEFAULT_OPENAI_MODEL
-    if ai_settings and ai_settings.ollama_model:
-        return ai_settings.ollama_model
-    return settings.OLLAMA_INTAKE_MODEL
+    return _route(_active_settings(), for_images)[1]
 
 
 def run_time_limit(ai_calls: int = 1) -> int:
@@ -158,20 +168,22 @@ def chat(
 
     images, if given, is a list of PNG / JPEG file contents (bytes) sent with
     the prompt, for a model that can read pictures (a photographed bill, a
-    scanned PDF page). A text-only model either ignores them or refuses: the
-    provider's answer decides, the caller only sees AIProviderError.
+    scanned PDF page). Such a request goes to the Document AI. A text-only
+    model either ignores them or refuses: the provider's answer decides, the
+    caller only sees AIProviderError.
     """
     ai_settings = _active_settings()
-    provider = ai_settings.provider if ai_settings else "ollama"
+    provider, model = _route(ai_settings, for_images=bool(images))
 
     if provider == "openai":
         if not ai_settings or not ai_settings.openai_api_key:
             raise AIProviderError(
-                "OpenAI is selected in AI Settings but no API key is configured."
+                "OpenAI is selected in AI Models but no API key is configured."
             )
         return _call_openai(
             prompt,
             ai_settings,
+            model=model,
             json_mode=json_mode,
             json_schema=json_schema,
             temperature=temperature,
@@ -180,6 +192,7 @@ def chat(
     return _call_ollama(
         prompt,
         ai_settings,
+        model=model,
         json_mode=json_mode,
         json_schema=json_schema,
         temperature=temperature,
@@ -191,9 +204,8 @@ def _image_type(data: bytes) -> str:
     return "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
 
 
-def _call_ollama(prompt, ai_settings, *, json_mode, json_schema, temperature, images=None):
+def _call_ollama(prompt, ai_settings, *, model, json_mode, json_schema, temperature, images=None, timeout=None):
     base_url = (ai_settings.ollama_base_url if ai_settings else "") or settings.OLLAMA_BASE_URL
-    model = (ai_settings.ollama_model if ai_settings else "") or settings.OLLAMA_INTAKE_MODEL
 
     message = {"role": "user", "content": prompt}
     if images:
@@ -214,7 +226,7 @@ def _call_ollama(prompt, ai_settings, *, json_mode, json_schema, temperature, im
         response = requests.post(
             f"{base_url}/api/chat",
             json=payload,
-            timeout=settings.OLLAMA_TIMEOUT,
+            timeout=timeout or settings.OLLAMA_TIMEOUT,
         )
         response.raise_for_status()
         return response.json()["message"]["content"]
@@ -222,7 +234,7 @@ def _call_ollama(prompt, ai_settings, *, json_mode, json_schema, temperature, im
         raise AIProviderError(str(exc)) from exc
 
 
-def _call_openai(prompt, ai_settings, *, json_mode, json_schema, temperature, images=None):
+def _call_openai(prompt, ai_settings, *, model, json_mode, json_schema, temperature, images=None, timeout=None):
     content = prompt
     if images:
         content = [{"type": "text", "text": prompt}] + [
@@ -235,7 +247,7 @@ def _call_openai(prompt, ai_settings, *, json_mode, json_schema, temperature, im
             for image in images
         ]
     payload = {
-        "model": ai_settings.openai_model or DEFAULT_OPENAI_MODEL,
+        "model": model or DEFAULT_OPENAI_MODEL,
         "messages": [{"role": "user", "content": content}],
     }
     if json_schema is not None:
@@ -260,9 +272,67 @@ def _call_openai(prompt, ai_settings, *, json_mode, json_schema, temperature, im
                 "Content-Type": "application/json",
             },
             json=payload,
-            timeout=settings.OLLAMA_TIMEOUT,
+            timeout=timeout or settings.OLLAMA_TIMEOUT,
         )
         response.raise_for_status()
         return response.json()["choices"][0]["message"]["content"]
     except (requests.RequestException, KeyError, IndexError, ValueError) as exc:
         raise AIProviderError(str(exc)) from exc
+
+
+def _test_picture() -> bytes:
+    """A small PNG with the number 47 written on it, for the Document AI test."""
+    import io
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    image = Image.new("RGB", (320, 160), "white")
+    draw = ImageDraw.Draw(image)
+    try:
+        font = ImageFont.load_default(size=96)
+    except TypeError:  # Pillow before 10.1 has no sized default font
+        font = ImageFont.load_default()
+    draw.text((90, 20), "47", fill="black", font=font)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def test_connection(ai_settings, for_images: bool = False) -> tuple[bool, str]:
+    """
+    Tries the Text AI (or, with for_images, the Document AI) of the given,
+    possibly unsaved, settings with one tiny request. Returns (worked, message
+    in plain words). Used by the Test buttons on the AI Settings page.
+    """
+    provider, model = _route(ai_settings, for_images)
+    if provider == "openai" and not ai_settings.openai_api_key:
+        return False, _("Add the OpenAI API key first.")
+    call = _call_openai if provider == "openai" else _call_ollama
+    try:
+        if for_images:
+            reply = call(
+                "What number is written in this picture? Reply with the digits only.",
+                ai_settings, model=model, json_mode=False, json_schema=None, temperature=0,
+                images=[_test_picture()], timeout=TEST_TIMEOUT,
+            )
+        else:
+            reply = call(
+                "Reply with the single word OK.",
+                ai_settings, model=model, json_mode=False, json_schema=None, temperature=0,
+                timeout=TEST_TIMEOUT,
+            )
+    except AIProviderError as error:
+        cause = error.__cause__
+        if isinstance(cause, requests.Timeout):
+            return False, _("No answer within %(seconds)s seconds.") % {"seconds": TEST_TIMEOUT}
+        if isinstance(cause, requests.ConnectionError):
+            return False, _("Could not reach OpenAI.") if provider == "openai" else _("Could not reach the Ollama server.")
+        status = getattr(getattr(cause, "response", None), "status_code", None)
+        if for_images and status in (400, 404, 422, 500):
+            return False, _("%(model)s could not take the picture. Pick a model that can read images.") % {"model": model}
+        if status == 404 and provider == "ollama":
+            return False, _("%(model)s is not on the Ollama server. Pull it there first.") % {"model": model}
+        return False, plain_error(error)
+    if for_images and "47" not in (reply or ""):
+        return False, _("%(model)s answered but could not read the picture. Pick a model that can read images.") % {"model": model}
+    return True, _("%(model)s answered.") % {"model": model}

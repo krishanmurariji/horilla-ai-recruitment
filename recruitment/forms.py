@@ -2177,10 +2177,9 @@ class CandidateIntakeMailboxForm(BaseModelForm):
 
 class AISettingsForm(BaseModelForm):
     """
-    AISettings form. `provider` is driven entirely by the switch in
-    recruitment/ai_settings.html (see aiProviderChange() there) - it stays
-    a real <select> for the form to submit, just hidden from view, so
-    there's exactly one control the user actually interacts with.
+    AISettings form. recruitment/ai_settings.html renders its own inputs:
+    the Text AI and the Document AI each pick a provider (option cards) and
+    a model; the OpenAI key and the Ollama address are shared by both.
     """
 
     openai_api_key = forms.CharField(
@@ -2198,10 +2197,10 @@ class AISettingsForm(BaseModelForm):
             "openai_model",
             "ollama_base_url",
             "ollama_model",
+            "vision_provider",
+            "vision_openai_model",
+            "vision_ollama_model",
         ]
-        widgets = {
-            "provider": forms.Select(attrs={"onchange": "aiProviderChange($(this))"}),
-        }
 
     def clean_openai_api_key(self):
         value = self.cleaned_data.get("openai_api_key")

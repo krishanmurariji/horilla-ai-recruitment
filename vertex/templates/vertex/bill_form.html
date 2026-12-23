@@ -36,7 +36,7 @@
   {% if not bill %}
   <div class="vx-card vx-card--pad">
     <h2 class="vx-section-title">{% trans "Upload the bill / invoice" %}</h2>
-    <p class="vx-text" style="color:var(--vx-muted);margin-bottom:.75rem">{% trans "A PDF, PNG or JPG, up to 10 MB. The details are read with the AI set up in AI Settings and filled in for you to check." %}</p>
+    <p class="vx-text" style="color:var(--vx-muted);margin-bottom:.75rem">{% trans "A PDF, PNG or JPG, up to 10 MB. The details are read with the AI set up in AI Models and filled in for you to check." %}</p>
     <form method="post" action="{% url 'vertex-bill-upload' %}" enctype="multipart/form-data" class="bill-upload">
       {% csrf_token %}
       <input type="file" name="document" accept=".pdf,.png,.jpg,.jpeg" required class="oh-input">

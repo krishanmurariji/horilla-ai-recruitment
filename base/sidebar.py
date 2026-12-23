@@ -111,6 +111,12 @@ def outlook_mail_accessibility(request, submenu, user_perms, *args, **kwargs):
     ) and apps.is_installed("outlook_auth")
 
 
+def entra_id_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return apps.is_installed("entra_id") and request.user.has_perm(
+        "entra_id.view_entraconfig"
+    )
+
+
 def gmail_mail_accessibility(request, submenu, user_perms, *args, **kwargs):
     return request.user.has_perm(
         "base.view_dynamicemailconfiguration"
@@ -369,6 +375,11 @@ class IntegrationsSettings:
             "accessibility": outlook_mail_accessibility,
         },
         {
+            "label": _("Microsoft Entra ID"),
+            "url": "/entra/settings/",
+            "accessibility": entra_id_accessibility,
+        },
+        {
             "label": _("Gmail Mail"),
             "url": reverse_lazy("gmail_view_records"),
             "accessibility": gmail_mail_accessibility,
@@ -379,7 +390,7 @@ class IntegrationsSettings:
             "accessibility": whatsapp_accessibility,
         },
         {
-            "label": _("AI Settings"),
+            "label": _("AI Models"),
             "url": reverse_lazy("ai-settings"),
             "accessibility": ai_settings_accessibility,
         },

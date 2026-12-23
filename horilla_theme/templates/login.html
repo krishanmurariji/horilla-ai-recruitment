@@ -115,6 +115,20 @@
                     {% endif %}
                     <button type="submit" class="al-btn" id="signInButton">{% trans "Sign in" %}</button>
                 </form>
+                {% if microsoft_signin %}
+                    <style>
+                        .al-or { display: flex; align-items: center; gap: .75rem; margin: 1.1rem 0; font-size: .75rem; color: #6b7280; text-transform: uppercase; letter-spacing: .06em; }
+                        .al-or::before, .al-or::after { content: ""; flex: 1; height: 1px; background: #e5e7eb; }
+                        .al-ms { display: flex; align-items: center; justify-content: center; gap: .6rem; width: 100%; padding: .7rem 1rem; border: 1px solid #d1d5db; border-radius: .6rem; background: #fff; color: #1f2937; font-size: .9rem; font-weight: 600; text-decoration: none; transition: background .15s, border-color .15s; }
+                        .al-ms:hover { background: #f9fafb; border-color: #9ca3af; color: #111827; }
+                        .al-ms svg { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
+                    </style>
+                    <div class="al-or">{% trans "or" %}</div>
+                    <a class="al-ms" id="microsoftSignIn" href="{% url 'entra-signin' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}">
+                        <svg viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>
+                        {% trans "Sign in with Microsoft" %}
+                    </a>
+                {% endif %}
                 <script>
                     // Sign in stays off until both fields have something in them. Browsers fill saved
                     // logins in without typing events, so the state is also re-read on load, on focus,

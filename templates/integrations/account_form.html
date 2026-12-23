@@ -1,0 +1,54 @@
+{% load i18n %}
+{% comment %}
+  Add / edit form for an integration account, shown in #genericModal.
+  The form uses base.integration_ui.IntegrationFormMixin (sections, form_title, logo).
+{% endcomment %}
+{% include "integrations/_styles.html" %}
+<div class="ez ez-modal-form">
+  <div class="ez-modal-head">
+    {% include "integrations/_logo.html" with kind=form.logo %}
+    <div>
+      <h3>{{ form.form_title }}</h3>
+      {% if form.subtitle %}<p>{{ form.subtitle }}</p>{% endif %}
+    </div>
+    <button type="button" class="ez-modal-close" onclick="$(this).closest('.oh-modal--show').removeClass('oh-modal--show')" aria-label="{% trans 'Close' %}"><ion-icon name="close-outline"></ion-icon></button>
+  </div>
+  <div class="ez-modal-body">
+  {% if form.non_field_errors %}
+    <div class="ez-alert ez-alert--bad"><ion-icon name="alert-circle-outline"></ion-icon><span>{{ form.non_field_errors|join:" " }}</span></div>
+  {% endif %}
+
+  <form class="ez-form" hx-post="{{ request.path }}?{{ request.GET.urlencode }}" hx-target="#genericModalBody" hx-swap="innerHTML" novalidate>
+    {% csrf_token %}
+    {% for title, fields, collapsed, has_error in form.section_fields %}
+      {% if collapsed %}<details class="ez-fieldset"{% if has_error %} open{% endif %}><summary>{{ title }}</summary>
+      {% else %}<fieldset class="ez-fieldset"><legend>{{ title }}</legend>{% endif %}
+        <div class="ez-grid">
+          {% for field in fields %}
+            {% if field.widget_type == "checkbox" %}
+              <div class="ez-field ez-field--switch">
+                <label class="ez-switch"><input type="checkbox" name="{{ field.html_name }}" id="{{ field.id_for_label }}"{% if field.value %} checked{% endif %}><span></span></label>
+                <div>
+                  <label class="ez-switch-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                  {% if field.help_text %}<span class="ez-hint">{{ field.help_text }}</span>{% endif %}
+                </div>
+              </div>
+            {% else %}
+              <div class="ez-field{% if field.errors %} has-error{% endif %}{% if field.name in form.wide_fields or field.widget_type == 'textarea' %} is-wide{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="ez-req">*</span>{% endif %}</label>
+                {{ field }}
+                {% if field.errors %}<span class="ez-error">{{ field.errors|join:" " }}</span>
+                {% elif field.help_text %}<span class="ez-hint">{{ field.help_text }}</span>{% endif %}
+              </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+      {% if collapsed %}</details>{% else %}</fieldset>{% endif %}
+    {% endfor %}
+    <div class="ez-row-actions ez-row-actions--end">
+      <button type="button" class="ez-btn ez-btn--ghost" onclick="$(this).closest('.oh-modal').removeClass('oh-modal--show');">{% trans "Cancel" %}</button>
+      <button type="submit" class="ez-btn ez-btn--primary"><ion-icon name="checkmark-outline"></ion-icon>{% trans "Save" %}</button>
+    </div>
+  </form>
+  </div>
+</div>
