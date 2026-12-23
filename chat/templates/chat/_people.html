@@ -1,0 +1,27 @@
+{% load i18n chat_tags %}
+{% for e in employees %}
+    <button type="button" class="ch-person" data-ch-person data-kind="employees" data-id="{{ e.pk }}" data-name="{{ e.get_full_name }}">
+        <img class="ch-avatar ch-avatar--sm" src="{{ e.get_avatar }}" alt="" loading="lazy" />
+        <span class="ch-person__body">
+            <span class="ch-person__name">{{ e.get_full_name }}</span>
+            <span class="ch-person__sub">{{ e.get_job_position|default:e.email }}</span>
+        </span>
+        {% if mode != "start" %}<span class="ch-check"><i class="fas fa-check"></i></span>{% endif %}
+    </button>
+{% endfor %}
+{% if candidates %}
+    {% if not candidates_only %}<div class="ch-people-label">{% trans "Candidates" %}</div>{% endif %}
+    {% for c in candidates %}
+        <button type="button" class="ch-person" data-ch-person data-kind="candidates" data-id="{{ c.pk }}" data-name="{{ c.name }}">
+            <img class="ch-avatar ch-avatar--sm" src="{{ c.get_avatar }}" alt="" loading="lazy" />
+            <span class="ch-person__body">
+                <span class="ch-person__name">{{ c.name }}</span>
+                <span class="ch-person__sub">{{ c.recruitment_id|default:c.email }}</span>
+            </span>
+            {% if mode != "start" %}<span class="ch-check"><i class="fas fa-check"></i></span>{% endif %}
+        </button>
+    {% endfor %}
+{% endif %}
+{% if not employees and not candidates %}
+    <div class="ch-empty-list"><p>{% if candidates_only %}{% if query %}{% trans "No candidate found." %}{% else %}{% trans "No candidates to show." %}{% endif %}{% elif query %}{% trans "Nobody found." %}{% else %}{% trans "Nobody to show." %}{% endif %}</p></div>
+{% endif %}

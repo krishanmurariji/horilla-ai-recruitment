@@ -26,7 +26,11 @@ from channels.auth import AuthMiddlewareStack
 from channels.routing import ProtocolTypeRouter, URLRouter
 from channels.security.websocket import AllowedHostsOriginValidator
 
+import chat.routing
 import recruitment.routing
+
+# the recruitment pipeline's candidate chat, and the top-bar chat (one socket per person)
+websocket_urlpatterns = recruitment.routing.websocket_urlpatterns + chat.routing.websocket_urlpatterns
 
 application = ProtocolTypeRouter(
     {
@@ -42,7 +46,7 @@ application = ProtocolTypeRouter(
         # visitor's session cookie (cross-site WebSocket hijacking), because
         # browsers do not apply CORS to websockets.
         "websocket": AllowedHostsOriginValidator(
-            AuthMiddlewareStack(URLRouter(recruitment.routing.websocket_urlpatterns))
+            AuthMiddlewareStack(URLRouter(websocket_urlpatterns))
         ),
     }
 )

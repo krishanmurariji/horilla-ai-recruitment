@@ -108,6 +108,9 @@
                     {% endif %}
                 </a>
             </button>
+            {% if request.user.is_authenticated %}
+                {% include "chat/_nav.html" %}
+            {% endif %}
             {% if show_section %}
                 <button class="md:block oh-hdr-btn group text-primary-600 bg-primary-100 hover:bg-primary-600 transition duration-300 flex items-center justify-center">
                     <a href="{% url 'settings' %}">

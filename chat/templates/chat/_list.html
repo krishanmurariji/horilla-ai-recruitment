@@ -1,0 +1,67 @@
+{% load i18n chat_tags %}
+<div class="ch-side__head">
+    <h2>{% trans "Chats" %}</h2>
+    <div class="ch-side__actions">
+        {% if can_start %}
+            <button type="button" class="ch-icon-btn" data-ch-view="new-chat" data-ch-tip="{% trans 'New chat' %}" aria-label="{% trans 'New chat' %}"><i class="fas fa-pen-to-square"></i></button>
+        {% endif %}
+        {% if can_group %}
+            <button type="button" class="ch-icon-btn" data-ch-view="new-group" data-ch-tip="{% trans 'New group' %}" aria-label="{% trans 'New group' %}"><i class="fas fa-user-group"></i></button>
+        {% endif %}
+        <button type="button" class="ch-icon-btn ch-side-close" data-ch-close data-ch-tip="{% trans 'Close' %}" aria-label="{% trans 'Close' %}"><i class="fas fa-times"></i></button>
+    </div>
+</div>
+<div class="ch-search">
+    <i class="fas fa-search"></i>
+    <input type="search" id="chListSearch" value="{{ query }}" placeholder="{% trans 'Search chats' %}" autocomplete="off" />
+</div>
+<div class="ch-rows" id="chRows">
+    {% if rm_suggestion %}
+        <button type="button" class="ch-conv ch-conv--suggest" data-ch-rm>
+            <img class="ch-avatar" src="{{ rm_suggestion.get_avatar }}" alt="" loading="lazy" />
+            <span class="ch-conv__body">
+                <span class="ch-conv__top"><span class="ch-conv__name">{{ rm_suggestion.get_full_name }}</span></span>
+                <span class="ch-conv__bottom"><span class="ch-conv__preview">{% trans "Your Reporting Manager · tap to chat" %}</span></span>
+            </span>
+        </button>
+    {% endif %}
+    {% for row in rows %}
+        <button type="button" class="ch-conv{% if row.unread %} is-unread{% endif %}" data-ch-open="{{ row.conversation.pk }}">
+            {% if row.conversation.kind == "group" %}
+                <span class="ch-avatar ch-avatar--group"><i class="fas fa-users"></i></span>
+            {% elif row.avatar %}
+                <img class="ch-avatar" src="{{ row.avatar }}" alt="" loading="lazy" />
+            {% else %}
+                <span class="ch-avatar">{{ row.initials }}</span>
+            {% endif %}
+            <span class="ch-conv__body">
+                <span class="ch-conv__top">
+                    <span class="ch-conv__name">{{ row.title }}{% if row.tag %} <span class="ch-tag ch-tag--accent">{{ row.tag }}</span>{% endif %}</span>
+                    <span class="ch-conv__time">{{ row.last.created_at|chat_list_time }}</span>
+                </span>
+                <span class="ch-conv__bottom">
+                    <span class="ch-conv__preview" data-ch-preview="{{ row.conversation.pk }}">{% if row.conversation.read_only %}<i class="fas fa-lock"></i> {% endif %}{{ row.preview }}</span>
+                    {% if row.unread %}<span class="ch-count">{{ row.unread }}</span>{% endif %}
+                </span>
+            </span>
+        </button>
+    {% empty %}
+        {% if not rm_suggestion %}
+        <div class="ch-empty-list">
+            {% if query %}
+                <p>{% trans "No chats match your search." %}</p>
+            {% else %}
+                <div class="ch-empty-list__icon"><i class="far fa-comment-dots"></i></div>
+                <p><strong>{% trans "No conversations yet" %}</strong></p>
+                {% if can_start %}
+                    <p>{% trans "Start one with the pen button above." %}</p>
+                {% elif is_candidate %}
+                    <p>{% trans "When someone from the team messages you, the chat shows up here." %}</p>
+                {% else %}
+                    <p>{% trans "Chats that colleagues start with you show up here." %}</p>
+                {% endif %}
+            {% endif %}
+        </div>
+        {% endif %}
+    {% endfor %}
+</div>

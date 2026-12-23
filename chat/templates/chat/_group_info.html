@@ -1,0 +1,61 @@
+{% load i18n chat_tags %}
+<div class="ch-thread" data-conversation="{{ conversation.pk }}">
+    <header class="ch-thread__head">
+        <button type="button" class="ch-icon-btn" data-ch-open="{{ conversation.pk }}" aria-label="{% trans 'Back' %}"><i class="fas fa-arrow-left"></i></button>
+        <div class="ch-thread__who"><div class="ch-thread__name">{% trans "Group info" %}</div></div>
+        <button type="button" class="ch-icon-btn" data-ch-close aria-label="{% trans 'Close' %}"><i class="fas fa-times"></i></button>
+    </header>
+    <div class="ch-info">
+        <div class="ch-info__hero">
+            <span class="ch-avatar ch-avatar--lg ch-avatar--group"><i class="fas fa-users"></i></span>
+            {% if can_manage %}
+                <form class="ch-rename" data-ch-rename="{{ conversation.pk }}">
+                    <input type="text" name="title" value="{{ conversation.title }}" maxlength="80" aria-label="{% trans 'Group name' %}" />
+                    <button type="submit" class="ch-btn ch-btn--ghost">{% trans "Rename" %}</button>
+                </form>
+            {% else %}
+                <h3>{{ conversation.title }}</h3>
+            {% endif %}
+            <p>{% blocktrans count n=members|length %}{{ n }} member{% plural %}{{ n }} members{% endblocktrans %}</p>
+        </div>
+
+        {% if can_manage %}
+            <div class="ch-info__section">
+                <div class="ch-search">
+                    <i class="fas fa-user-plus"></i>
+                    <input type="search" id="chAddSearch" data-conversation="{{ conversation.pk }}" placeholder="{% trans 'Add people' %}" autocomplete="off" />
+                </div>
+                <div class="ch-people" id="chAddResults"></div>
+            </div>
+        {% endif %}
+
+        <div class="ch-info__section">
+            <div class="ch-people-label">{% trans "Members" %}</div>
+            {% for p in members %}
+                <div class="ch-person ch-person--static">
+                    <img class="ch-avatar ch-avatar--sm" src="{{ p.avatar }}" alt="" loading="lazy" />
+                    <span class="ch-person__body">
+                        <span class="ch-person__name">{{ p.display_name }}{% if p.pk == member.pk %} ({% trans "you" %}){% endif %}
+                            {% if p.is_admin %}<span class="ch-tag ch-tag--accent">{% trans "Admin" %}</span>{% endif %}
+                        </span>
+                        <span class="ch-person__sub">{{ p.subtitle }}</span>
+                    </span>
+                    {% if can_manage and p.pk != member.pk %}
+                        <span class="ch-person__actions">
+                            {% if not p.is_admin and not p.is_candidate %}
+                                <button type="button" class="ch-btn ch-btn--ghost ch-btn--sm" data-ch-admin="{{ p.pk }}">{% trans "Make admin" %}</button>
+                            {% endif %}
+                            <button type="button" class="ch-btn ch-btn--danger ch-btn--sm" data-ch-remove="{{ p.pk }}">{% trans "Remove" %}</button>
+                        </span>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+
+        {% if not is_candidate %}
+            <div class="ch-info__section">
+                <button type="button" class="ch-btn ch-btn--danger" data-ch-leave="{{ conversation.pk }}"><i class="fas fa-right-from-bracket"></i> {% trans "Leave group" %}</button>
+            </div>
+        {% endif %}
+    </div>
+</div>

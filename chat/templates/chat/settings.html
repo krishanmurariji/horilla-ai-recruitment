@@ -1,0 +1,202 @@
+{% extends "settings.html" %}
+{% load i18n %}
+{% block settings %}
+<style>
+  .chs { --chs-accent: #1e3a8a; --chs-line: #eceef2; --chs-muted: #6b7280; --chs-soft: #f6f7f9; max-width: 980px; container-type: inline-size; }
+  .chs * { box-sizing: border-box; }
+
+  /* header */
+  .chs-hero { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.25rem; }
+  .chs-hero__icon { flex: none; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; font-size: 1.25rem; color: #fff;
+    background: linear-gradient(135deg, var(--chs-accent), #3b82f6); box-shadow: 0 6px 16px rgba(30, 58, 138, .25); }
+  .chs-hero h1 { font-size: 1.3rem; font-weight: 700; margin: 0; line-height: 1.2; }
+  .chs-hero p { color: var(--chs-muted); margin: .2rem 0 0; font-size: .88rem; }
+
+  /* at-a-glance tiles */
+  .chs-glance { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-bottom: 1.25rem; }
+  .chs-tile { background: #fff; border: 1px solid var(--chs-line); border-radius: 14px; padding: .9rem 1rem; display: flex; align-items: center; gap: .8rem; }
+  .chs-tile__icon { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: #eef2ff; color: var(--chs-accent); }
+  .chs-tile__value { font-size: 1.15rem; font-weight: 700; line-height: 1.1; }
+  .chs-tile__label { font-size: .76rem; color: var(--chs-muted); margin-top: .15rem; }
+
+  /* sections: description left, controls right */
+  .chs-section { background: #fff; border: 1px solid var(--chs-line); border-radius: 16px; display: grid; grid-template-columns: 260px minmax(0, 1fr); margin-bottom: 1rem; overflow: hidden; }
+  .chs-section__intro { padding: 1.3rem 1.4rem; background: var(--chs-soft); border-right: 1px solid var(--chs-line); }
+  .chs-section__intro h2 { font-size: .98rem; font-weight: 700; margin: 0 0 .35rem; display: flex; align-items: center; gap: .5rem; }
+  .chs-section__intro h2 i { color: var(--chs-accent); }
+  .chs-section__intro p { font-size: .8rem; color: var(--chs-muted); margin: 0; line-height: 1.5; }
+  .chs-rules { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .45rem; }
+  .chs-rules li { font-size: .78rem; color: #374151; display: flex; gap: .5rem; line-height: 1.4; }
+  .chs-rules i { color: #dc2626; margin-top: .15rem; font-size: .72rem; }
+  .chs-rules li.is-ok i { color: #16a34a; }
+  .chs-section__body { padding: .4rem 1.4rem; }
+
+  .chs-row { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: .4rem 1.5rem; align-items: center; padding: 1rem 0; border-top: 1px solid var(--chs-line); }
+  .chs-row:first-child { border-top: 0; }
+  .chs-row--switch { grid-template-columns: minmax(0, 1fr) auto; }
+  .chs-row__label { font-weight: 600; font-size: .88rem; margin: 0; cursor: pointer; }
+  .chs-row__help { display: block; color: var(--chs-muted); font-weight: 400; font-size: .78rem; margin-top: .2rem; line-height: 1.45; }
+  .chs-row .errorlist { grid-column: 1 / -1; color: #b91c1c; font-size: .78rem; margin: 0; padding: 0; list-style: none; }
+
+  /* number input with a unit */
+  .chs-unit { width: 100%; display: flex; align-items: stretch; border: 1px solid #d8dce3; border-radius: 10px; overflow: hidden; background: #fff; transition: border-color .15s, box-shadow .15s; }
+  .chs-unit:focus-within { border-color: var(--chs-accent); box-shadow: 0 0 0 3px rgba(30, 58, 138, .12); }
+  .chs-unit input { border: 0 !important; outline: 0; box-shadow: none !important; height: 40px; width: 100%; min-width: 0; padding: 0 .75rem; font-weight: 600; font-size: .95rem; background: transparent; }
+  .chs-unit span { display: flex; align-items: center; padding: 0 .75rem; font-size: .76rem; color: var(--chs-muted); background: var(--chs-soft); border-left: 1px solid #e3e6eb; white-space: nowrap; }
+  .chs-unit input:disabled { color: #6b7280; }
+  /* the theme gives a focused .oh-input its own blue border (!important); the whole box shows focus here instead */
+  .chs .chs-unit input.oh-input, .chs .chs-unit input.oh-input:focus, .chs .chs-unit input.oh-input:focus-visible { border: 0 !important; outline: 0 !important; box-shadow: none !important; border-radius: 0; }
+  /* no spinner arrows: they crowd the number and are easy to hit by mistake */
+  .chs-unit input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+  .chs-unit input[type=number]::-webkit-inner-spin-button, .chs-unit input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+  /* save bar */
+  .chs-bar { margin-top: .25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    background: #fff; border: 1px solid var(--chs-line); border-radius: 14px; padding: .7rem .8rem .7rem 1.1rem; transition: border-color .15s, box-shadow .15s; }
+  .chs-bar.is-dirty { border-color: #fcd34d; box-shadow: 0 8px 24px rgba(245, 158, 11, .12); }
+  .chs-bar__status { font-size: .82rem; color: var(--chs-muted); display: flex; align-items: center; gap: .5rem; }
+  .chs-bar__dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; }
+  .chs-bar.is-dirty .chs-bar__dot { background: #f59e0b; }
+  .chs-bar__actions { display: flex; gap: .5rem; }
+  .chs-bar button[disabled] { opacity: .5; cursor: not-allowed; }
+  .chs-readonly { display: flex; gap: .6rem; align-items: center; font-size: .82rem; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: .7rem 1rem; margin-bottom: 1rem; }
+
+  @container (max-width: 760px) {
+    .chs-section { grid-template-columns: minmax(0, 1fr); }
+    .chs-section__intro { border-right: 0; border-bottom: 1px solid var(--chs-line); }
+  }
+  @container (max-width: 520px) {
+    .chs-glance { grid-template-columns: minmax(0, 1fr); }
+    .chs-row { grid-template-columns: minmax(0, 1fr); }
+    .chs-row--switch { grid-template-columns: minmax(0, 1fr) auto; }
+    .chs-bar { flex-wrap: wrap; }
+  }
+  @media (max-width: 600px) { .chs-unit input { font-size: 16px; } }
+
+  body.dark .chs { --chs-line: #2e2e2e; --chs-soft: #242424; --chs-muted: #9ca3af; }
+  body.dark .chs-tile, body.dark .chs-section, body.dark .chs-bar, body.dark .chs-unit { background: #1c1c1c; }
+  body.dark .chs-tile__icon { background: #1e2a4a; color: #93c5fd; }
+  body.dark .chs-rules li { color: #d1d5db; }
+  body.dark .chs-unit { border-color: #3a3a3a; }
+  body.dark .chs-unit span { border-color: #3a3a3a; }
+</style>
+
+<div class="oh-wrapper">
+<div class="chs">
+  <div class="chs-hero">
+    <div class="chs-hero__icon"><i class="fas fa-comments"></i></div>
+    <div>
+      <h1>{% trans "Chat settings" %}</h1>
+      <p>{% trans "Limits for the chat that opens from the chat icon in the top bar." %}</p>
+    </div>
+  </div>
+
+  {% if not can_change %}
+    <div class="chs-readonly"><i class="fas fa-lock"></i> {% trans "You can view these settings, but not change them." %}</div>
+  {% endif %}
+
+  <div class="chs-glance" aria-hidden="true">
+    <div class="chs-tile">
+      <div class="chs-tile__icon"><i class="fas fa-user-graduate"></i></div>
+      <div><div class="chs-tile__value" data-mirror="candidate_daily_limit">{{ form.candidate_daily_limit.value }}</div><div class="chs-tile__label">{% trans "messages per candidate a day" %}</div></div>
+    </div>
+    <div class="chs-tile">
+      <div class="chs-tile__icon"><i class="fas fa-align-left"></i></div>
+      <div><div class="chs-tile__value" data-mirror="max_message_length">{{ form.max_message_length.value }}</div><div class="chs-tile__label">{% trans "characters per message" %}</div></div>
+    </div>
+    <div class="chs-tile">
+      <div class="chs-tile__icon"><i class="fas fa-paperclip"></i></div>
+      <div><div class="chs-tile__value"><span data-mirror="max_attachment_mb">{{ form.max_attachment_mb.value }}</span> MB</div><div class="chs-tile__label">{% trans "largest attachment" %}</div></div>
+    </div>
+  </div>
+
+  <form method="post" data-settings-native="true" id="chsForm">
+    {% csrf_token %}
+
+    <section class="chs-section">
+      <div class="chs-section__intro">
+        <h2><i class="fas fa-user-graduate"></i> {% trans "Candidates" %}</h2>
+        <p>{% trans "Candidates reply only in chats that someone with the “Start chats” permission, or the system, opens with them." %}</p>
+        <ul class="chs-rules">
+          <li><i class="fas fa-times"></i> {% trans "Cannot start a chat" %}</li>
+          <li><i class="fas fa-times"></i> {% trans "Cannot search for or add people" %}</li>
+          <li class="is-ok"><i class="fas fa-check"></i> {% trans "Can reply, up to the daily limit" %}</li>
+        </ul>
+      </div>
+      <div class="chs-section__body">
+        <div class="chs-row">
+          <label class="chs-row__label" for="{{ form.candidate_daily_limit.id_for_label }}">{{ form.candidate_daily_limit.label }}<span class="chs-row__help">{{ form.candidate_daily_limit.help_text }}</span></label>
+          <div class="chs-unit">{{ form.candidate_daily_limit }}<span>{% trans "a day" %}</span></div>
+          {{ form.candidate_daily_limit.errors }}
+        </div>
+        <div class="chs-row chs-row--switch">
+          <label class="chs-row__label" for="{{ form.candidate_limit_in_onboarding_chats.id_for_label }}">{{ form.candidate_limit_in_onboarding_chats.label }}<span class="chs-row__help">{% trans "When off, a candidate can always message their Reporting Manager and Buddy, and those messages do not count towards the daily limit." %}</span></label>
+          <div class="oh-switch">{{ form.candidate_limit_in_onboarding_chats }}</div>
+          {{ form.candidate_limit_in_onboarding_chats.errors }}
+        </div>
+      </div>
+    </section>
+
+    <section class="chs-section">
+      <div class="chs-section__intro">
+        <h2><i class="fas fa-comment-dots"></i> {% trans "Messages" %}</h2>
+        <p>{% trans "Applies to everyone: employees and candidates." %}</p>
+      </div>
+      <div class="chs-section__body">
+        <div class="chs-row">
+          <label class="chs-row__label" for="{{ form.max_message_length.id_for_label }}">{% trans "Longest message" %}<span class="chs-row__help">{% trans "Longer messages cannot be sent." %}</span></label>
+          <div class="chs-unit">{{ form.max_message_length }}<span>{% trans "characters" %}</span></div>
+          {{ form.max_message_length.errors }}
+        </div>
+        <div class="chs-row">
+          <label class="chs-row__label" for="{{ form.max_attachment_mb.id_for_label }}">{% trans "Largest attachment" %}<span class="chs-row__help">{% trans "Images, PDF, Word, Excel, PowerPoint, text, CSV and ZIP files." %}</span></label>
+          <div class="chs-unit">{{ form.max_attachment_mb }}<span>MB</span></div>
+          {{ form.max_attachment_mb.errors }}
+        </div>
+      </div>
+    </section>
+
+    {% if can_change %}
+      <div class="chs-bar" id="chsBar">
+        <div class="chs-bar__status"><span class="chs-bar__dot"></span><span id="chsStatus" data-saved="{% trans 'All changes saved' %}" data-dirty="{% trans 'You have unsaved changes' %}">{% trans "All changes saved" %}</span></div>
+        <div class="chs-bar__actions">
+          <button type="reset" class="oh-btn oh-btn--light" id="chsReset" disabled>{% trans "Discard" %}</button>
+          <button type="submit" class="oh-btn oh-btn--secondary" id="chsSave" disabled>{% trans "Save changes" %}</button>
+        </div>
+      </div>
+    {% endif %}
+  </form>
+</div>
+</div>
+
+<script>
+  (function () {
+    var form = document.getElementById("chsForm");
+    if (!form) return;
+    var bar = document.getElementById("chsBar");
+    var status = document.getElementById("chsStatus");
+    var fields = Array.prototype.slice.call(form.querySelectorAll("input:not([type=hidden])"));
+    function value(el) { return el.type === "checkbox" ? String(el.checked) : el.value; }
+    var initial = fields.map(value);
+
+    function refresh() {
+      fields.forEach(function (el) {
+        var mirror = document.querySelector('[data-mirror="' + el.name + '"]');
+        if (mirror) mirror.textContent = el.value || "–";
+      });
+      if (!bar) return;
+      var dirty = fields.some(function (el, i) { return value(el) !== initial[i]; });
+      // a form that came back with errors starts dirty, so it can be saved again
+      if (form.querySelector(".errorlist")) dirty = true;
+      bar.classList.toggle("is-dirty", dirty);
+      status.textContent = dirty ? status.dataset.dirty : status.dataset.saved;
+      document.getElementById("chsSave").disabled = !dirty;
+      document.getElementById("chsReset").disabled = !dirty;
+    }
+    form.addEventListener("input", refresh);
+    form.addEventListener("change", refresh);
+    form.addEventListener("reset", function () { setTimeout(refresh, 0); });
+    refresh();
+  })();
+</script>
+{% endblock settings %}

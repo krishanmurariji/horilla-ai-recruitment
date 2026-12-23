@@ -164,6 +164,7 @@ INSTALLED_APPS = [
     "payroll",
     "payroll_pro",
     "vertex",
+    "chat",
     "accessibility",
     "horilla_audit",
     "horilla_widgets",
@@ -183,8 +184,8 @@ INSTALLED_APPS = [
     "horilla_ldap",
     "horilla_dbtemplate",
     "outlook_auth",
-    "gmail_auth",
     "entra_id",
+    "gmail_auth",
 ]
 
 # ========================================

@@ -1,0 +1,28 @@
+{% load i18n %}
+{# One interview on the candidate portal's timeline. iv_state: done | missed | today | upcoming; iv_label says it in words. #}
+<li class="cp-iv cp-iv--{{ iv_state }}">
+    <div class="cp-datetile cp-datetile--{{ iv_state }}">
+        <span>{{ interview.interview_date|date:"M" }}</span>
+        <strong>{{ interview.interview_date|date:"d" }}</strong>
+        <small>{{ interview.interview_date|date:"D" }}</small>
+    </div>
+    <div class="cp-iv__body">
+        <div class="cp-iv__top">
+            <h3>{% if interview.interview_mode == "online" %}{% trans "Online interview" %}{% else %}{% trans "In-person interview" %}{% endif %}</h3>
+            <span class="cp-status cp-status--{{ iv_state }}">{{ iv_label }}</span>
+        </div>
+        <p class="cp-iv__meta">
+            <span><i class="far fa-clock"></i>{{ interview.interview_time|time:"g:i A" }}{% if interview.interview_end_time %} – {{ interview.interview_end_time|time:"g:i A" }}{% endif %}</span>
+            <span>{% if interview.interview_mode == "online" %}<i class="fas fa-video"></i>{% trans "Video call" %}{% else %}<i class="fas fa-location-dot"></i>{% trans "At the office" %}{% endif %}</span>
+        </p>
+        {% with people=interview.employee_id.all %}
+        {% if people %}
+        <div class="cp-iv__people">
+            <span class="cp-avatars">{% for person in people|slice:":4" %}<img src="{{ person.get_avatar }}" alt="" title="{{ person.get_full_name }}" />{% endfor %}</span>
+            <span class="cp-iv__names">{% trans "With" %} {% for person in people %}{{ person.get_full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
+        </div>
+        {% endif %}
+        {% endwith %}
+        {% if interview.description %}<p class="cp-iv__desc">{{ interview.description }}</p>{% endif %}
+    </div>
+</li>

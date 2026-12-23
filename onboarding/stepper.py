@@ -90,6 +90,16 @@ CANDIDATE_ASSIGNED_PHASES = {"employee_checklist"}
 DEFAULT_MAX_UPLOAD_SIZE_MB = 25
 
 
+def sync_onboarding_chats_safely(candidate):
+    """The candidate's Reporting Manager / Buddy chats (chat/onboarding.py); never stops an onboarding save."""
+    from django.apps import apps
+
+    if apps.is_installed("chat"):
+        from chat.onboarding import sync_onboarding_chats_safely as sync
+
+        sync(candidate)
+
+
 def _get_detail(candidate):
     detail, _created = OnboardingCandidateDetail.objects.get_or_create(candidate_id=candidate)
     return detail
@@ -397,6 +407,8 @@ def finalize_onboarding(request, pk):
         if is_first_finalize:
             notify_reporting_manager_assigned(candidate, detail.reporting_manager_id)
             notify_onboarding_buddy_assigned(candidate, detail.buddy_id)
+        # the candidate's chats with their Reporting Manager and Buddy (idempotent; see chat/onboarding.py)
+        sync_onboarding_chats_safely(Candidate.objects.get(pk=candidate.pk))
         try:
             stage = candidate.recruitment_id.onboarding_stage.first()
             CandidateStage.objects.get_or_create(
@@ -553,6 +565,9 @@ def _save_step(request, candidate, detail, step_key):
                     notify_reporting_manager_assigned(candidate, detail.reporting_manager_id)
             if previous_buddy != detail.buddy_id and detail.buddy_id:
                 notify_onboarding_buddy_assigned(candidate, detail.buddy_id)
+            if previous_reporting_manager != detail.reporting_manager_id or previous_buddy != detail.buddy_id:
+                # the old person's chat becomes read-only, the new person gets one
+                sync_onboarding_chats_safely(Candidate.objects.get(pk=candidate.pk))
         return None
 
     if step_key in ("pre_joining", "post_joining", "employee_checklist"):

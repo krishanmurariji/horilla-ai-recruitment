@@ -1,0 +1,55 @@
+{% load i18n chat_tags %}
+<div class="ch-thread" data-conversation="{{ conversation.pk }}" data-kind="{{ conversation.kind }}">
+    <header class="ch-thread__head">
+        <button type="button" class="ch-icon-btn ch-back" data-ch-back data-ch-tip="{% trans 'Back to chats' %}" data-ch-tip-start aria-label="{% trans 'Back to chats' %}"><i class="fas fa-arrow-left"></i></button>
+        {% if conversation.kind == "group" %}
+            <span class="ch-avatar ch-avatar--group"><i class="fas fa-users"></i></span>
+        {% elif other %}
+            <img class="ch-avatar" src="{{ other.avatar }}" alt="" />
+        {% else %}
+            <span class="ch-avatar">{{ title|chat_initials }}</span>
+        {% endif %}
+        <div class="ch-thread__who"{% if conversation.kind == "group" %} data-ch-info="{{ conversation.pk }}" role="button" tabindex="0"{% endif %}>
+            <div class="ch-thread__name">{{ title }}{% if tag %} <span class="ch-tag ch-tag--accent">{{ tag }}</span>{% endif %}</div>
+            <div class="ch-thread__sub" id="chThreadSub" data-default="{% if conversation.kind == 'group' %}{% blocktrans count n=members|length %}{{ n }} member{% plural %}{{ n }} members{% endblocktrans %}{% elif other_gone %}{% trans 'No longer available' %}{% else %}{{ other.subtitle }}{% endif %}">
+                {% if conversation.kind == "group" %}{% blocktrans count n=members|length %}{{ n }} member{% plural %}{{ n }} members{% endblocktrans %}{% elif other_gone %}{% trans "No longer available" %}{% else %}{{ other.subtitle }}{% endif %}
+            </div>
+        </div>
+        {% if conversation.kind == "group" %}
+            <button type="button" class="ch-icon-btn" data-ch-info="{{ conversation.pk }}" data-ch-tip="{% trans 'Group info' %}" aria-label="{% trans 'Group info' %}"><i class="fas fa-circle-info"></i></button>
+        {% endif %}
+        <button type="button" class="ch-icon-btn" data-ch-close data-ch-tip="{% trans 'Close' %}" aria-label="{% trans 'Close' %}"><i class="fas fa-times"></i></button>
+    </header>
+
+    <div class="ch-thread__body" id="chThreadBody">
+        {% include "chat/_messages.html" %}
+    </div>
+
+    {% if blocked %}
+        <div class="ch-blocked"><i class="fas fa-lock"></i> {{ blocked }}</div>
+    {% else %}
+        <form class="ch-composer" id="chComposer" data-max="{{ setting.max_message_length }}" data-max-mb="{{ setting.max_attachment_mb }}" autocomplete="off">
+            <div class="ch-composer__file" id="chFileChip" hidden>
+                <i class="fas fa-paperclip"></i><span id="chFileName"></span>
+                <button type="button" class="ch-icon-btn ch-icon-btn--sm" data-ch-clear-file aria-label="{% trans 'Remove file' %}"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="ch-composer__error" id="chComposerError" hidden></div>
+            <div class="ch-composer__row">
+                <label class="ch-icon-btn" data-ch-tip="{% trans 'Attach a file' %}" data-ch-tip-up data-ch-tip-start aria-label="{% trans 'Attach a file' %}">
+                    <i class="fas fa-paperclip"></i>
+                    <input type="file" name="attachment" id="chFile" hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip" />
+                </label>
+                <textarea name="body" id="chInput" rows="1" maxlength="{{ setting.max_message_length }}" placeholder="{% trans 'Type a message' %}"></textarea>
+                <button type="submit" class="ch-send" id="chSend" aria-label="{% trans 'Send' %}"><i class="fas fa-paper-plane"></i></button>
+            </div>
+            <div class="ch-composer__foot">
+                {% if left_today is not None %}
+                    <span>{% blocktrans count n=left_today %}{{ n }} message left today{% plural %}{{ n }} messages left today{% endblocktrans %}</span>
+                {% else %}
+                    <span class="ch-hint">{% trans "Enter to send · Shift + Enter for a new line" %}</span>
+                {% endif %}
+                <span class="ch-counter" id="chCounter" hidden></span>
+            </div>
+        </form>
+    {% endif %}
+</div>

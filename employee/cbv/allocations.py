@@ -8,6 +8,7 @@ import ast
 import logging
 from datetime import datetime
 
+from django.apps import apps
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
@@ -157,6 +158,11 @@ class AllocationView(HorillaDetailedView):
                     converted_employee_id=instance
                 )
                 candidate.converted_employee_id = instance
+                # .update() fires no signal: move the candidate's chats to the employee here
+                if apps.is_installed("chat"):
+                    from chat.onboarding import carry_over_safely
+
+                    carry_over_safely(candidate)
                 if instance.employee_user_id:
                     instance.employee_user_id.is_active = False
                     instance.employee_user_id.save()

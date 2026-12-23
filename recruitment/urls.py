@@ -863,6 +863,11 @@ urlpatterns = [
         name="candidate-login",
     ),
     path(
+        "candidate-logout/",
+        views.candidate_logout,
+        name="candidate-logout",
+    ),
+    path(
         "create-reject-reason/", views.create_reject_reason, name="create-reject-reason"
     ),
     path(

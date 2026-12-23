@@ -1,0 +1,43 @@
+{% load i18n chat_tags %}
+<div class="ch-messages" id="chMessages" data-conversation="{{ conversation.pk }}" data-count="{{ messages|length }}">
+    {% if more %}
+        <div class="ch-system ch-system--muted">{% trans "Only the latest messages are shown." %}</div>
+    {% endif %}
+    {% for m in messages %}
+        {% ifchanged %}<div class="ch-day"><span>{{ m.created_at|chat_day }}</span></div>{% endifchanged %}
+        {% if m.is_system %}
+            <div class="ch-system">{{ m.body }}</div>
+        {% else %}
+            <div class="ch-row{% if m.mine %} ch-row--me{% endif %}" data-message="{{ m.pk }}">
+                {% if not m.mine and conversation.kind == "group" %}
+                    {% if m.sender %}<img class="ch-avatar ch-avatar--xs" src="{{ m.sender.avatar }}" alt="" loading="lazy" />{% else %}<span class="ch-avatar ch-avatar--xs">?</span>{% endif %}
+                {% endif %}
+                <div class="ch-bubble{% if m.is_deleted %} ch-bubble--deleted{% endif %}">
+                    {% if not m.mine and conversation.kind == "group" %}
+                        <div class="ch-sender">{% if m.sender %}{{ m.sender.display_name }}{% else %}{% trans "Former member" %}{% endif %}</div>
+                    {% endif %}
+                    {% if m.is_deleted %}
+                        <div class="ch-text"><i class="fas fa-ban"></i> {% if m.mine %}{% trans "You deleted this message" %}{% else %}{% trans "This message was deleted" %}{% endif %}</div>
+                    {% else %}
+                        {% if m.attachment_name %}
+                            {% if m.image %}
+                                <a class="ch-image" href="{% url 'chat-attachment' m.pk %}" target="_blank" rel="noopener"><img src="{% url 'chat-attachment' m.pk %}" alt="{{ m.attachment_name }}" loading="lazy" /></a>
+                            {% else %}
+                                <a class="ch-file" href="{% url 'chat-attachment' m.pk %}?download=1"><i class="fas fa-file-lines"></i><span>{{ m.attachment_name }}</span><i class="fas fa-download"></i></a>
+                            {% endif %}
+                        {% endif %}
+                        {% if m.body %}<div class="ch-text">{{ m.body|urlize|linebreaksbr }}</div>{% endif %}
+                    {% endif %}
+                    <div class="ch-meta">
+                        <span>{{ m.created_at|time:"H:i" }}</span>
+                        {% if m.can_delete %}
+                            <button type="button" class="ch-delete" data-ch-delete="{{ m.pk }}" data-ch-tip="{% trans 'Delete for everyone' %}" data-ch-tip-up aria-label="{% trans 'Delete for everyone' %}"><i class="fas fa-trash-can"></i></button>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+    {% empty %}
+        <div class="ch-system ch-system--muted">{% trans "No messages yet. Say hello!" %}</div>
+    {% endfor %}
+</div>

@@ -4263,13 +4263,94 @@ def candidate_login(request):
     return render(request, "candidate/self_login.html")
 
 
+@require_http_methods(["POST"])
 def candidate_logout(request):
     """Logs out the candidate by clearing session data."""
 
     request.session.pop("candidate_id", None)
     request.session.pop("candidate_email", None)
-    messages.success(request, "You have been logged out.")
-    return redirect("candidate_login")
+    messages.success(request, _("You have been logged out."))
+    return redirect("candidate-login")
+
+
+def _candidate_status(candidate):
+    """The short status pill beside the candidate's name in the portal: Applied, Onboarding or Joined."""
+    if candidate.converted or candidate.converted_employee_id_id:
+        return {"label": _("Joined"), "tone": "green"}
+    detail = getattr(candidate, "onboarding_detail", None)
+    if candidate.start_onboard or candidate.hired or (detail and detail.configuration_finalized_at):
+        return {"label": _("Onboarding"), "tone": "blue"}
+    return {"label": _("Applied"), "tone": "gray"}
+
+
+def _candidate_portal_context(request, candidate):
+    """
+    Everything the candidate portal page shows besides the tab the candidate is on: interviews, documents,
+    tasks, which of those sections have anything to show, the next interview, the chat button and the "Your
+    onboarding team" cards.
+    Every view that renders the page uses it, so a partial re-render (after a task update) never comes back
+    with an empty list.
+    """
+    from django.apps import apps
+
+    interviews = list(
+        candidate.candidate_interview.annotate(
+            is_today=Case(
+                When(interview_date=date.today(), then=0),
+                default=1,
+                output_field=IntegerField(),
+            )
+        )
+        .prefetch_related("employee_id")
+        .order_by("is_today", "-interview_date", "interview_time")
+    )
+    today = date.today()
+    upcoming = sorted(
+        (i for i in interviews if not i.completed and i.interview_date >= today),
+        key=lambda i: (i.interview_date, i.interview_time),
+    )
+    documents = list(candidate.candidatedocument_set.select_related("document_request_id"))
+    all_tasks = list(_candidate_all_tasks(candidate))
+    task_done = sum(1 for task in all_tasks if task.status == "done")
+    doc_sent = sum(1 for document in documents if document.document)
+
+    context = {
+        "interviews": interviews,
+        "next_interview": upcoming[0] if upcoming else None,
+        "documents": documents,
+        "doc_stats": {
+            "total": len(documents),
+            "sent": doc_sent,
+            "waiting": len(documents) - doc_sent,
+            "percent": round(doc_sent * 100 / len(documents)) if documents else 0,
+        },
+        "all_tasks": all_tasks,
+        "my_task_groups": _group_tasks_by_template(all_tasks),
+        "task_stats": {
+            "total": len(all_tasks),
+            "done": task_done,
+            "open": len(all_tasks) - task_done,
+            "percent": round(task_done * 100 / len(all_tasks)) if all_tasks else 0,
+        },
+        "status_choices": CandidateChecklistTask.STATUS_CHOICES,
+        # a section (and its tab, card and bottom-bar button) shows only once it has a record
+        "portal_sections": [
+            key
+            for key, records in (("schedule-interview", interviews), ("documents", documents), ("my-task", all_tasks))
+            if records
+        ],
+        "candidate_status": _candidate_status(candidate),
+        "today": today,
+        "chat_enabled": False,
+        "onboarding_team": [],
+        "is_candidate_session": not request.user.is_authenticated,
+    }
+    if apps.is_installed("chat"):
+        from chat import portal
+
+        context["chat_enabled"] = portal.chat_enabled(request, candidate)
+        context["onboarding_team"] = portal.onboarding_team(candidate)
+    return context
 
 
 def _candidate_all_tasks(candidate):
@@ -4349,6 +4430,7 @@ def candidate_self_status_tracking(request):
             "candidate/candidate_self_tracking.html",
             {
                 "candidate": candidate,
+                **_candidate_portal_context(request, candidate),
                 "interviews": interviews,
                 "all_tasks": all_tasks,
                 "my_task_groups": _group_tasks_by_template(all_tasks),
@@ -4358,7 +4440,7 @@ def candidate_self_status_tracking(request):
                 # template), purely so a real browser refresh lands back on
                 # the tab they were on instead of always defaulting to
                 # Scheduled Interviews.
-                "default_task_tab": request.GET.get("tab", "schedule-interview"),
+                "default_task_tab": request.GET.get("tab", ""),
             },
         )
     return render(request, "404.html")
@@ -4403,6 +4485,7 @@ def candidate_task_self_update(request, task_id):
         "candidate/candidate_self_tracking.html",
         {
             "candidate": candidate,
+            **_candidate_portal_context(request, candidate),
             "all_tasks": all_tasks,
             "my_task_groups": _group_tasks_by_template(all_tasks),
             "status_choices": CandidateChecklistTask.STATUS_CHOICES,
@@ -4450,6 +4533,7 @@ def candidate_self_status_tracking_managers_view(request, cand_id):
             "candidate/candidate_self_tracking.html",
             {
                 "candidate": candidate,
+                **_candidate_portal_context(request, candidate),
                 "interviews": interviews,
                 "all_tasks": all_tasks,
                 "my_task_groups": _group_tasks_by_template(all_tasks),
@@ -4459,7 +4543,7 @@ def candidate_self_status_tracking_managers_view(request, cand_id):
                 # template), purely so a real browser refresh lands back on
                 # the tab they were on instead of always defaulting to
                 # Scheduled Interviews.
-                "default_task_tab": request.GET.get("tab", "schedule-interview"),
+                "default_task_tab": request.GET.get("tab", ""),
             },
         )
     return render(request, "404.html")
@@ -5417,6 +5501,7 @@ def candidate_add_notes(request, cand_id):
         "candidate/candidate_self_tracking.html",
         {
             "candidate": candidate,
+            **_candidate_portal_context(request, candidate),
             "note_form": form,
         },
     )

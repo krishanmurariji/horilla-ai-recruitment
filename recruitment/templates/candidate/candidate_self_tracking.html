@@ -4,713 +4,408 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+        <meta name="theme-color" content="{{ theme_obj.primary_600|default:'#E54F38' }}" />
         <title>{% trans "Application Tracking" %}</title>
-        <link
-            href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css"
-            rel="stylesheet"
-        />
-        <link
-            href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
-            rel="stylesheet"
-        />
+        <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet" />
+        <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" />
         <link rel="stylesheet" href="{% static 'build/css/style.min.css' %}" />
-        <link
-            rel="stylesheet"
-            type="text/css"
-            href="{% static 'css/style.css' %}"
-        />
-        <link rel="stylesheet" href="{% static 'recruitment/css/chat.css' %}" />
-        <script src="{% static '/jquery/jquery.min.js' %}"></script>
+        <link rel="stylesheet" type="text/css" href="{% static 'css/style.css' %}" />
+        {# TODO(chat-cleanup): the old portal chat column (commented out at the end of this page) used recruitment/css/chat.css; the link is gone, delete the file with the rest. #}
+        <link rel="stylesheet" href="{% static 'recruitment/css/candidate_portal.css' %}" />
         <style>
-            body {
-                background-color: #f8f9fa;
-                margin: 0;
-                padding: 0;
-                min-height: 100vh;
-            }
-
-            .tracking-container {
-                padding: 1rem;
-                width: 94%;
-                max-width: 1600px;
-                margin: 0 auto;
-            }
-
-            @media (min-width: 768px) {
-                .tracking-container {
-                    padding: 2rem;
-                }
-            }
-
-            /* ---------- 70 / 30 layout ---------- */
-            .tracking-columns {
-                display: grid;
-                grid-template-columns: 7fr 3fr;
-                align-items: stretch;
-                gap: 1.5rem;
-            }
-            .tracking-col-left,
-            .tracking-col-right {
-                min-width: 0;
-            }
-            @media (max-width: 767.98px) {
-                .tracking-columns {
-                    grid-template-columns: 1fr;
-                    gap: 0;
-                }
-            }
-
-            .tracking-card {
-                position: relative;
-                padding: 1rem;
-                background: white;
-                border-radius: 8px;
-                box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-            }
-            /* #taskCard didn't fill its grid-stretched column the way the
-               chat card (height:100% already) does, so the two cards ended
-               up visibly different heights side by side. */
-            #taskCard { height: 100%; }
-            @media (min-width: 768px) {
-                .tracking-card { padding: 1.5rem; }
-            }
-
-            /* ---------- Candidate profile card: photo, name, email, phone only ---------- */
-            .profile-header__main {
-                display: flex;
-                align-items: center;
-                gap: 1rem;
-            }
-            .profile-header__identity { min-width: 0; }
-            .profile-header__contact {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 0.5rem 1.25rem;
-                margin-top: 2px;
-            }
-            .profile-header__contact span {
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-                font-size: 0.85rem;
-                color: #6c757d;
-            }
-            .profile-header__contact i { font-size: 0.78rem; color: #9aa0a6; width: 14px; text-align: center; }
-
-            @media (max-width: 767.98px) {
-                .profile-header__contact { flex-direction: column; gap: 4px; }
-            }
-
-            .profile-image {
-                width: 56px;
-                height: 56px;
-                object-fit: cover;
-                border-radius: 50%;
-                flex: none;
-            }
-
-            /* ---------- Main tabs (Schedule Interview / Documents / My Task / Feedback Task) ---------- */
-            .oh-main-tabs {
-                display: flex;
-                gap: 4px;
-                border-bottom: 1px solid #e4e6ef;
-                margin-bottom: 1.25rem;
-                overflow-x: auto;
-            }
-            .oh-main-tab {
-                background: none;
-                border: none;
-                cursor: pointer;
-                font-size: 0.84rem;
-                font-weight: 600;
-                color: #888;
-                padding: 8px 4px 12px;
-                margin-right: 20px;
-                position: relative;
-                display: inline-flex;
-                align-items: center;
-                gap: 7px;
-                white-space: nowrap;
-            }
-            .oh-main-tab i { font-size: 0.8rem; }
-            .oh-main-tab-count {
-                font-size: 0.68rem;
-                font-weight: 600;
-                color: #888;
-                background: #eceeee;
-                border-radius: 20px;
-                padding: 1px 7px;
-            }
-            .oh-main-tab::after {
-                content: "";
-                position: absolute;
-                left: 0; right: 0; bottom: -1px;
-                height: 2px;
-                background: transparent;
-                border-radius: 2px 2px 0 0;
-            }
-            .oh-main-tab.active { color: #212529; }
-            .oh-main-tab.active::after { background: #E54F38; }
-            .oh-main-tab.active .oh-main-tab-count { background: #fcedeb; color: #E54F38; }
-
-            .oh-main-panel { display: none; }
-            .oh-main-panel.active { display: block; }
-            /* #note (the chat card) is also an .oh-main-panel now, so it can
-               be one of the four mobile pages - but chat.css's
-               .oh-chat-card{display:flex} (needed for the header/scrollable
-               body/input column layout) has lower specificity than the
-               two-class .oh-main-panel.active rule above and would
-               otherwise lose the flex layout, silently turning the message
-               list into an unshrinkable block that overflows past its
-               scroll container uncontrollably. */
-            #note.active { display: flex; }
-
-            .document-list, .notes-list, .interview-list {
-                height: 420px;
-                overflow-y: auto;
-            }
-
-            /* ---------- Desktop/tablet (>= 768px): unchanged 70/30 layout ----------
-               The chat column keeps showing regardless of which tab is active in
-               the left column - the "Chat" tab button only matters on mobile,
-               where it becomes the 4th page in the bottom navbar. */
-            @media (min-width: 768px) {
-                .oh-main-tab--chat { display: none; }
-                /* flex, not block - the chat card is a flex column
-                   (header / scrollable message list / compose bar) and
-                   must always show on desktop regardless of which left-hand
-                   tab is active. */
-                .tracking-col-right .oh-main-panel { display: flex !important; }
-            }
-
-            /* ---------- Mobile (< 768px): single-page-at-a-time "app" ----------
-               The top tab row becomes a fixed bottom navbar (icon over label,
-               like a native app) and drives which ONE of the four sections
-               (Interviews / Documents / Tasks / Chat) is visible - everything
-               else collapses to nothing via the existing .oh-main-panel rules
-               above, since the chat card is now tagged as one of those panels
-               too. */
-            @media (max-width: 767.98px) {
-                body { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
-
-                .tracking-container { padding: 0.75rem; }
-
-                .oh-mobile-profile-header { margin-bottom: 0.75rem; }
-                /* The chat page is meant to feel like its own full screen -
-                   the profile card (and its alert messages) makes way for it
-                   rather than eating into the message list's height. */
-                body[data-mobile-page="chat"] .oh-mobile-profile-header { display: none; }
-
-                #taskCard { padding-bottom: 0.25rem; }
-                /* Not display:none - .oh-main-tabs (the bottom navbar) lives
-                   inside #taskCard and is position:fixed, so it still needs
-                   #taskCard to render; only its "card" chrome and the (now
-                   inactive) panels inside it need to disappear, or there'd
-                   be no way back off the chat page. */
-                body[data-mobile-page="chat"] #taskCard {
-                    padding: 0;
-                    min-height: 0;
-                    background: transparent;
-                    box-shadow: none;
-                }
-
-                .oh-main-tabs {
-                    position: fixed;
-                    left: 0;
-                    right: 0;
-                    bottom: 0;
-                    z-index: 1000;
-                    justify-content: space-around;
-                    gap: 0;
-                    margin-bottom: 0;
-                    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
-                    background: #fff;
-                    border-top: 1px solid #e4e6ef;
-                    border-bottom: none;
-                    overflow-x: visible;
-                }
-                .oh-main-tab {
-                    flex: 1 1 0;
-                    flex-direction: column;
-                    justify-content: center;
-                    gap: 2px;
-                    margin-right: 0;
-                    padding: 6px 2px 4px;
-                    font-size: 0.62rem;
-                    text-align: center;
-                }
-                .oh-main-tab i { font-size: 1.05rem; }
-                .oh-main-tab::after { display: none; }
-                .oh-main-tab.active { color: #E54F38; }
-                .oh-main-tab-count {
-                    position: absolute;
-                    top: 2px;
-                    right: 20%;
-                    font-size: 0.55rem;
-                    line-height: 1.3;
-                    padding: 0 4px;
-                }
-
-                /* Let each page flow with the page scroll instead of its own
-                   inner 420px scrollbox - feels like one continuous screen. */
-                .document-list, .notes-list, .interview-list {
-                    height: auto;
-                    overflow-y: visible;
-                }
-
-                /* The chat page fills the remaining viewport below the
-                   navbar and manages its own internal scrolling (message
-                   list scrolls, header + compose bar stay put), same as a
-                   native chat screen. */
-                .oh-chat-card {
-                    /* !important: the unconditional .oh-chat-card rule further
-                       down this stylesheet (height:100%; min-height:560px)
-                       comes later in source order, so without it that rule
-                       would win the cascade despite this media query matching. */
-                    min-height: 0 !important;
-                    height: calc(100dvh - 60px - env(safe-area-inset-bottom)) !important;
-                    margin: -0.75rem -0.75rem 0;
-                    border-radius: 0;
-                }
-            }
-
-            /* ---------- Interviews ---------- */
-            .interview-item { border-bottom: 1px solid #e9ecef; padding: 1rem 0; }
-            .interview-item:first-child { padding-top: 0; }
-            .interview-item:last-child { border-bottom: none; }
-            .interview-date, .interview-time, .interview-interviewer {
-                font-size: 0.875rem; color: #6c757d; margin-bottom: 0.5rem;
-            }
-            .interview-description {
-                font-size: 0.875rem; color: #6c757d; margin-top: 0.5rem;
-                padding-left: 0.75rem; border-left: 3px solid #e9ecef;
-            }
-            .interviewer-chip {
-                display: inline-block; padding: 0.25rem 0.5rem;
-                background-color: #e9ecef; border-radius: 12px;
-                margin-right: 0.25rem; margin-bottom: 0.25rem;
-                font-size: 0.8125rem; white-space: nowrap;
-            }
-            .status-completed { color: #28a745; }
-            .status-expired { color: #dc3545; }
-            .status-upcoming { color: #ffc107; }
-            .status-today { color: #007bff; }
-
-            /* ---------- Documents ---------- */
-            .document-card { transition: all 0.3s ease; margin-bottom: 1rem; }
-            .document-card:first-child { margin-top: 0; }
-            .document-card:hover { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); }
-
-            /* ---------- Tasks ---------- */
-            .task-status-badge { font-size: 0.68rem; font-weight: 600; text-transform: uppercase; flex: none; }
-            .task-status-badge--stuck { background: #f3ddd7; color: #b3402f; }
-            .task-status-badge--todo { background: #eceeee; color: #6c757d; }
-            .task-status-badge--scheduled { background: #e3ecf7; color: #3e6b99; }
-            .task-status-badge--ongoing { background: #f3e6cc; color: #a6672e; }
-            .task-status-badge--done { background: #dcedde; color: #3e7d4f; }
-
-            .task-group-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 1rem; }
-            .task-group-tab {
-                display: inline-flex; align-items: center; gap: 6px;
-                padding: 5px 12px; border-radius: 20px;
-                background: #f1f2f6; color: #6c757d;
-                border: none; font-size: 0.76rem; font-weight: 600;
-                cursor: pointer;
-            }
-            .task-group-tab .task-tab-count { background: rgba(0,0,0,0.06); font-size: 0.66rem; border-radius: 20px; padding: 1px 6px; }
-            .task-group-tab.active { background: #E54F38; color: #fff; }
-            .task-group-tab.active .task-tab-count { background: rgba(255,255,255,0.25); color: #fff; }
-            .task-group-panel { display: none; }
-            .task-group-panel.active { display: block; }
-
-            /* ---------- My Task card ---------- */
-            .oh-task-card {
-                border: 1px solid #ebebeb;
-                border-radius: 8px;
-                padding: 0.9rem 1rem;
-            }
-            .oh-task-card:last-child { margin-bottom: 0 !important; }
-            .oh-task-card__top {
-                display: flex;
-                align-items: flex-start;
-                justify-content: space-between;
-                gap: 8px;
-            }
-            .oh-task-card__title {
-                margin: 0;
-                font-size: 0.88rem;
-                font-weight: 600;
-                color: #212529;
-            }
-            .oh-task-card__edit {
-                flex: none;
-                width: 28px;
-                height: 28px;
-                border-radius: 6px;
-                border: none;
-                background: transparent;
-                color: #6c757d;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                cursor: pointer;
-                transition: background .15s ease, color .15s ease;
-            }
-            .oh-task-card__edit:hover { background: #fcedeb; color: #E54F38; }
-            .oh-task-card__desc {
-                margin: 6px 0 0;
-                font-size: 0.8rem;
-                color: #6c757d;
-                line-height: 1.5;
-            }
-
-            /* ---------- Task edit modal ---------- */
-            .oh-task-edit-dialog { max-width: 480px; }
-            .oh-task-modal__label {
-                display: block;
-                font-size: 0.72rem;
-                font-weight: 600;
-                text-transform: uppercase;
-                letter-spacing: .02em;
-                color: #565E6C;
-                margin-bottom: 8px;
-            }
-            .oh-status-picker { display: flex; flex-wrap: wrap; gap: 8px; }
-            .oh-status-pill {
-                position: relative;
-                display: flex;
-                align-items: center;
-                gap: 6px;
-                padding: 7px 12px;
-                border-radius: 999px;
-                font-size: 0.76rem;
-                font-weight: 500;
-                background: var(--pill-bg, #f1f2f4);
-                color: var(--pill-color, #565E6C);
-                border: 1.5px solid transparent;
-                cursor: pointer;
-                transition: all .15s ease;
-            }
-            .oh-status-pill input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-            .oh-status-pill__dot { width: 7px; height: 7px; border-radius: 999px; background: var(--pill-color, #565E6C); }
-            .oh-status-pill:has(input:checked) {
-                background: var(--pill-color, #565E6C);
-                color: #fff;
-            }
-            .oh-status-pill:has(input:checked) .oh-status-pill__dot { background: #fff; }
-            .oh-status-pill[data-status="stuck"]     { --pill-color: #ef4444; --pill-bg: #fee2e2; }
-            .oh-status-pill[data-status="todo"]      { --pill-color: #6c757d; --pill-bg: #f1f2f4; }
-            .oh-status-pill[data-status="scheduled"] { --pill-color: #3b82f6; --pill-bg: #dbeafe; }
-            .oh-status-pill[data-status="ongoing"]   { --pill-color: #f59e0b; --pill-bg: #fef3c7; }
-            .oh-status-pill[data-status="done"]      { --pill-color: #22c55e; --pill-bg: #dcfce7; }
-
-            .oh-task-edit-footer {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                gap: 8px;
-                padding: 14px 20px;
-                border-top: 1px solid #ebebeb;
-            }
-            .oh-btn {
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-                padding: 8px 16px;
-                border-radius: 8px;
-                font-size: 0.78rem;
-                font-weight: 600;
-                border: 1px solid transparent;
-                cursor: pointer;
-                transition: all .15s ease;
-            }
-            .oh-btn--ghost { background: #fff; color: #565E6C; border-color: #ebebeb; }
-            .oh-btn--ghost:hover { background: #f6f6f6; }
-            .oh-btn--primary { background: #E54F38; color: #fff; }
-            .oh-btn--primary:hover { background: #cf4530; }
-
-            .oh-not-found {
-                display: flex; justify-content: center; align-items: center;
-                flex-direction: column; height: 50vh; opacity: 0.5;
-            }
-
-            .custom-dialog { max-width: 1000px; max-height: 800px; }
-
-            .btn, .form-control { padding: 0.375rem 0.75rem; }
-            .bg-orange { background-color: #e54f38; }
-            @media (max-width: 576px) {
-                .btn, .form-control { padding: 0.25rem 0.5rem; font-size: 0.875rem; min-height: 44px; }
-                .document-card .card-body { padding: 0.75rem; }
-                h2.h4 { font-size: 1.25rem; }
-                h3.h5 { font-size: 1.125rem; }
-                .interview-description { font-size: 0.8125rem; }
-                .status-badge { font-size: 0.8125rem; }
-            }
-            .d-flex { gap: 0.5rem; }
-
-            .row {
-                --bs-gutter-x: 1rem;
-                --bs-gutter-y: 1rem;
-            }
-            @media (min-width: 768px) {
-                .row { --bs-gutter-x: 1.5rem; --bs-gutter-y: 1.5rem; }
-            }
-
-            /* Page-specific override only - shared chat rules live in
-               recruitment/static/recruitment/css/chat.css. */
-            .oh-chat-card {
-                height: 100%;
-                min-height: 560px;
-            }
-
-            .file-validation {
-                color: #4f5bd9;
-                background-color: #d8e7f0;
-                border-color: #d6e9c6;
-                padding: 15px;
-                border: 1px solid transparent;
-                border-radius: 4px;
+            /* the company's theme colour drives the whole page */
+            :root {
+                --cp-accent: {{ theme_obj.primary_600|default:'#E54F38' }};
+                --cp-accent-strong: {{ theme_obj.primary_700|default:'#cf4530' }};
             }
         </style>
+        <script src="{% static '/jquery/jquery.min.js' %}"></script>
     </head>
-    <body>
-        {% now "Y-m-d" as now %}
+    <body class="cp-body" data-page="home">
         <div id="reloadMessages">{% include "generic/messages.html" %}</div>
-        <button
-            id="reloadMessagesButton"
-            hx-get="{% url 'reload-messages' %}"
-            hx-swap="afterend"
-            hidden
-            hx-target="#reloadMessages"
-        ></button>
+        <button id="reloadMessagesButton" hx-get="{% url 'reload-messages' %}" hx-swap="afterend" hidden hx-target="#reloadMessages"></button>
 
-        <div class="tracking-container">
-
-            <!-- Candidate profile card - identity only: photo, name, email, phone -->
-            <div class="row mb-4 oh-mobile-profile-header">
-                <div class="col-12">
-                    <div class="tracking-card">
-                        <div class="profile-header__main">
-                            <img
-                                src="{{ candidate.get_avatar }}"
-                                alt="Profile"
-                                width="56px"
-                                class="profile-image"
-                            />
-                            <div class="profile-header__identity">
-                                <h2 class="h4 mb-1">{{ candidate.get_full_name|title }}</h2>
-                                <div class="profile-header__contact">
-                                    {% if candidate.email %}
-                                    <span><i class="fas fa-envelope"></i>{{ candidate.email }}</span>
-                                    {% endif %}
-                                    {% if candidate.mobile %}
-                                    <span><i class="fas fa-phone"></i>{{ candidate.mobile }}</span>
-                                    {% endif %}
-                                </div>
+        {% with company=candidate.recruitment_id.company_id %}
+        <!-- Top bar: company, messages, account -->
+        <header class="cp-topbar">
+            <div class="cp-topbar__inner">
+                <div class="cp-brand">
+                    {% if company.icon %}
+                    {# a missing logo file falls back to the first letter #}
+                    <img class="cp-brand__logo" src="{{ company.icon.url }}" alt="" onerror="this.hidden=true;this.nextElementSibling.hidden=false;" />
+                    {% endif %}
+                    <span class="cp-brand__logo cp-brand__logo--letter"{% if company.icon %} hidden{% endif %}>{{ company.company|default:"A"|slice:":1"|upper }}</span>
+                    <div class="cp-brand__text">
+                        <strong>{{ company.company|default:_("Careers") }}</strong>
+                        <span>{% trans "Candidate portal" %}</span>
+                    </div>
+                </div>
+                <div class="cp-topbar__actions">
+                    {% if chat_enabled %}
+                    {% trans "Messages" as chat_label %}
+                    {% include "chat/_nav.html" with chat_button_class="cp-pill-btn" chat_button_label=chat_label %}
+                    {% endif %}
+                    <div class="cp-account">
+                        <button type="button" class="cp-account__btn" id="cpAccountBtn" aria-haspopup="true" aria-expanded="false" aria-label="{% trans 'Account' %}">
+                            <img src="{{ candidate.get_avatar }}" alt="" />
+                        </button>
+                        <div class="cp-account__menu" id="cpAccountMenu" hidden>
+                            <div class="cp-account__who">
+                                <strong>{{ candidate.get_full_name|title }}</strong>
+                                {% if candidate.email %}<span>{{ candidate.email }}</span>{% endif %}
                             </div>
+                            {% if is_candidate_session %}
+                            <form method="post" action="{% url 'candidate-logout' %}">
+                                {% csrf_token %}
+                                <button type="submit" class="cp-account__item"><i class="fas fa-arrow-right-from-bracket"></i>{% trans "Log out" %}</button>
+                            </form>
+                            {% endif %}
                         </div>
                     </div>
                 </div>
             </div>
+        </header>
 
-            <!-- 70 / 30 split -->
-            <div class="tracking-columns">
-
-                <!-- LEFT 70%: tabs (Scheduled Interviews / Documents / My Task / Feedback Task) -->
-                <div class="tracking-col-left">
-                    <div class="tracking-card" id="taskCard">
-                        {% if messages %}
-                            <div class="oh-wrapper">
-                                {% for message in messages %}
-                                    <div class="oh-alert-container">
-                                        <div class="oh-alert oh-alert--animated {{message.tags}}">
-                                        {{ message }}
-                                        </div>
-                                    </div>
-                                {% endfor %}
+        <main class="cp-main">
+            <!-- Home: the candidate's profile, and what needs attention next -->
+            <section class="cp-home" aria-label="{% trans 'Overview' %}">
+                <div class="cp-hero" id="cpHero">
+                    <div class="cp-hero__band" aria-hidden="true"></div>
+                    <div class="cp-hero__main">
+                        <img src="{{ candidate.get_avatar }}" alt="" class="cp-hero__avatar" />
+                        <div class="cp-hero__identity">
+                            <div class="cp-hero__nameline">
+                                <h1 class="cp-hero__name">{{ candidate.get_full_name|title }}</h1>
+                                <span class="cp-hero__status cp-hero__status--{{ candidate_status.tone }}">{{ candidate_status.label }}</span>
                             </div>
-                        {% endif %}
-
-                        <div class="oh-main-tabs">
-                            <button type="button" class="oh-main-tab{% if default_task_tab == 'schedule-interview' %} active{% endif %}" data-main-tab="schedule-interview">
-                                <i class="fas fa-calendar-alt"></i>{% trans "Scheduled Interviews" %}<span class="oh-main-tab-count">{{ interviews|length }}</span>
-                            </button>
-                            <button type="button" class="oh-main-tab{% if default_task_tab == 'documents' %} active{% endif %}" data-main-tab="documents">
-                                <i class="fas fa-file-alt"></i>{% trans "Documents" %}<span class="oh-main-tab-count">{{ candidate.candidatedocument_set.all|length }}</span>
-                            </button>
-                            <button type="button" class="oh-main-tab{% if default_task_tab == 'my-task' %} active{% endif %}" data-main-tab="my-task">
-                                <i class="fas fa-clipboard-list"></i>{% trans "My Task" %}<span class="oh-main-tab-count">{{ all_tasks|length }}</span>
-                            </button>
-                            <button type="button" class="oh-main-tab oh-main-tab--chat{% if default_task_tab == 'chat' %} active{% endif %}" data-main-tab="chat">
-                                <i class="fas fa-comments"></i>{% trans "Chat" %}<span class="oh-main-tab-count">{{ candidate.unread_chat_count }}</span>
-                            </button>
-                        </div>
-
-                        <!-- Scheduled Interviews -->
-                        <div class="oh-main-panel{% if default_task_tab == 'schedule-interview' %} active{% endif %}" data-main-panel="schedule-interview">
-                            <div class="interview-list">
-                                {% for interview in interviews %}
-                                    <div class="interview-item">
-                                        <div class="interview-date">
-                                            {% trans "Date" %}: {{ interview.interview_date }}
-                                        </div>
-                                        <div class="interview-time">{% trans "Time" %}: {{ interview.interview_time }}</div>
-                                        <div class="interview-interviewer">
-                                            {% trans "Interviewer" %}:
-                                            <div class="mt-1">
-                                                {% for interviewer in interview.employee_id.all %}
-                                                    <span class="interviewer-chip">
-                                                        <i class="fas fa-user-circle me-1"></i>
-                                                        {{ interviewer }}
-                                                    </span>
-                                                {% endfor %}
-                                            </div>
-                                        </div>
-                                        <div class="interview-description">
-                                            {{ interview.description }}
-                                        </div>
-                                        {% if interview.completed %}
-                                            <div class="d-flex align-items-center mt-2 status-completed">
-                                                <i class="fas fa-check-circle interview-status-icon"></i>
-                                                {% trans "Interview Completed" %}
-                                            </div>
-                                        {% elif interview.interview_date|date:"Y-m-d" < now %}
-                                            <div class="d-flex align-items-center mt-2 status-completed text-danger">
-                                                <i class="fas fa-close interview-status-icon"></i>
-                                                {% trans "Expired Interview" %}
-                                            </div>
-                                        {% elif interview.interview_date|date:"Y-m-d" > now %}
-                                            <div class="d-flex align-items-center mt-2 status-upcoming">
-                                                <i class="fas fa-clock interview-status-icon"></i>
-                                                {% trans "Upcoming Interview" %}
-                                            </div>
-                                        {% elif interview.interview_date|date:"Y-m-d" == now and not interview.completed %}
-                                            <div class="d-flex align-items-center mt-2 status-today">
-                                                <i class="fas fa-calendar-day interview-status-icon"></i>
-                                                {% trans "Interview Today" %}
-                                            </div>
-                                        {% endif %}
-                                    </div>
-                                    {% empty %}
-                                    <div class="d-flex justify-content-center align-items-center" style="height: 100%;">
-                                        <div>
-                                            <div style="width:30%; margin:10% auto;" class="oh-tracking-card">
-                                                <img style="width:100%" src="{% static 'images/ui/interview.png' %}"/>
-                                            </div>
-                                            <h5 class="oh-404__subtitle mt-4 ml-2">{% trans "No interviews are scheduled for this candidate" %}</h5>
-                                        </div>
-                                    </div>
-                                {% endfor %}
-                            </div>
-                        </div>
-
-                        <!-- Documents -->
-                        <div class="oh-main-panel{% if default_task_tab == 'documents' %} active{% endif %}" data-main-panel="documents">
-                            <div class="document-list">
-                                {% for document in candidate.candidatedocument_set.all %}
-                                    <div class="document-card card">
-                                        <div class="card-body"
-                                            hx-get="{% url 'candidate-view-file' document.id %}"
-                                            hx-target="#viewFile"
-                                            data-toggle="oh-modal-toggle"
-                                            data-target="#viewFileModal"
-                                        >
-                                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                                <div>
-                                                    <h6 class="mb-1">{{document.title}}</h6>
-                                                    <small class="text-muted" title="{{document.document_request_id.description}}"
-                                                        >{{document.document_request_id.description|truncatechars:50}}</small
-                                                    >
-                                                </div>
-                                                {% if document.document %}
-                                                    {% if document.status == "approved" %}
-                                                        <span class="badge text-success p-2">{% trans "Approved" %}</span>
-                                                    {% elif document.status == "rejected" %}
-                                                        <span class="badge text-danger p-2">{% trans "Rejected" %}</span>
-                                                    {% else %}
-                                                        <span class="badge text-info p-2">{% trans "Uploaded" %}</span>
-                                                    {% endif %}
-                                                {% else %}
-                                                     <button
-                                                        class="btn oh-btn--secondary border-0 px-3 py-1 small"
-                                                        hx-get="{% url 'candidate-file-upload' document.id %}"
-                                                        hx-target="#objectCreateModalTarget"
-                                                        data-document-id="{{ document.id }}"
-                                                        data-toggle="oh-modal-toggle"
-                                                        data-target="#objectCreateModal"
-                                                        onclick="event.stopPropagation()"
-                                                    >
-                                                        {% trans "Add" %}
-                                                    </button>
-                                                {% endif %}
-                                            </div>
-                                        </div>
-                                    </div>
-                                    {% empty %}
-                                    <div class="d-flex justify-content-center align-items-center" style="height: 100%;">
-                                        <div class="text-center">
-                                            <div style="width:30%; margin:10% auto;">
-                                                <img class="oh-404__image mb-3" style="width: 100%;" src="{% static 'images/ui/joiningchart.png' %}" alt="No documents">
-                                            </div>
-                                            <h5 class="oh-404__subtitle">{% trans "No document requests found." %}</h5>
-                                        </div>
-                                    </div>
-                                {% endfor %}
-                            </div>
-                        </div>
-
-                        <!-- My Task -->
-                        <div class="oh-main-panel{% if default_task_tab == 'my-task' %} active{% endif %}" data-main-panel="my-task">
-                            {% if not my_task_groups %}
-                            <div class="notes-list">
-                                <div class="d-flex justify-content-center align-items-center" style="height: 100%;">
-                                    <div class="text-center">
-                                        <i class="fas fa-clipboard-list fa-3x text-muted mb-3"></i>
-                                        <h5 class="oh-404__subtitle">{% trans "No tasks are assigned to you yet." %}</h5>
-                                    </div>
-                                </div>
-                            </div>
-                            {% else %}
-                            {% if my_task_groups|length > 1 %}
-                            <div class="task-group-tabs">
-                                {% for group in my_task_groups %}
-                                <button type="button" class="task-group-tab{% if forloop.first %} active{% endif %}" data-task-group-tab="{{ forloop.counter0 }}">
-                                    {{ group.title }}<span class="task-tab-count">{{ group.tasks|length }}</span>
-                                </button>
-                                {% endfor %}
-                            </div>
-                            {% endif %}
-                            {% for group in my_task_groups %}
-                            <div class="notes-list task-group-panel{% if forloop.first %} active{% endif %}" data-task-group-panel="{{ forloop.counter0 }}">
-                                {% for task in group.tasks %}
-                                    <div class="oh-task-card mb-3">
-                                        <div class="oh-task-card__top">
-                                            <h6 class="oh-task-card__title">{{ task.title }}</h6>
-                                            <button
-                                                type="button"
-                                                class="oh-task-card__edit"
-                                                data-toggle="oh-modal-toggle"
-                                                data-target="#taskEditModal{{ task.id }}"
-                                                aria-label="{% trans 'Edit task' %}"
-                                                title="{% trans 'Edit' %}"
-                                            >
-                                                <i class="fas fa-pen"></i>
-                                            </button>
-                                        </div>
-                                        {% trans "No description." as no_task_description %}
-                                        <p class="oh-task-card__desc">
-                                            {{ task.template_task_id.description|default:no_task_description }}
-                                        </p>
-                                    </div>
-                                {% endfor %}
-                            </div>
-                            {% endfor %}
+                            {% if candidate.job_position_id %}
+                            <span class="cp-hero__role"><i class="fas fa-briefcase"></i>{{ candidate.job_position_id }}</span>
                             {% endif %}
                         </div>
                     </div>
+                    <ul class="cp-hero__details">
+                        {% if candidate.email %}
+                        <li>
+                            <span class="cp-hero__icon"><i class="fas fa-envelope"></i></span>
+                            <span class="cp-hero__fact"><small>{% trans "Email" %}</small><a href="mailto:{{ candidate.email }}">{{ candidate.email }}</a></span>
+                        </li>
+                        {% endif %}
+                        {% if candidate.mobile %}
+                        <li>
+                            <span class="cp-hero__icon"><i class="fas fa-phone"></i></span>
+                            <span class="cp-hero__fact"><small>{% trans "Phone" %}</small><a href="tel:{{ candidate.mobile }}">{{ candidate.mobile }}</a></span>
+                        </li>
+                        {% endif %}
+                        {% if candidate.created_at %}
+                        <li>
+                            <span class="cp-hero__icon"><i class="fas fa-calendar-day"></i></span>
+                            <span class="cp-hero__fact"><small>{% trans "Applied on" %}</small><b>{{ candidate.created_at|date:"d M Y" }}</b></span>
+                        </li>
+                        {% endif %}
+                        {% if candidate.joining_date %}
+                        <li>
+                            <span class="cp-hero__icon"><i class="fas fa-flag"></i></span>
+                            <span class="cp-hero__fact"><small>{% trans "Joining date" %}</small><b>{{ candidate.joining_date|date:"d M Y" }}</b></span>
+                        </li>
+                        {% endif %}
+                    </ul>
+                </div>
 
-                    <!-- Task edit modals, kept outside #taskCard so they survive its htmx swaps -->
+                <!-- Up next: a card for each section that has records, a swipeable row on phones -->
+                <div class="cp-upnext{% if not portal_sections %} is-empty{% endif %}" id="cpUpnext">
+                    {% if "schedule-interview" in portal_sections %}
+                    <article class="cp-next">
+                        <header class="cp-next__head">
+                            <span class="cp-next__icon cp-next__icon--blue"><i class="fas fa-calendar-check"></i></span>
+                            <span class="cp-next__kicker">{% trans "Next interview" %}</span>
+                        </header>
+                        {% if next_interview %}
+                        <div class="cp-next__interview">
+                            <div class="cp-datetile">
+                                <span>{{ next_interview.interview_date|date:"M" }}</span>
+                                <strong>{{ next_interview.interview_date|date:"d" }}</strong>
+                            </div>
+                            <div>
+                                <strong class="cp-next__title">
+                                    {% if next_interview.interview_date == today %}{% trans "Today" %}{% else %}{{ next_interview.interview_date|date:"l" }}{% endif %}
+                                    · {{ next_interview.interview_time|time:"g:i A" }}
+                                </strong>
+                                <span class="cp-next__sub">
+                                    {% if next_interview.interview_mode == "online" %}<i class="fas fa-video"></i>{% trans "Online" %}{% else %}<i class="fas fa-location-dot"></i>{% trans "In person" %}{% endif %}
+                                </span>
+                            </div>
+                        </div>
+                        <button type="button" class="cp-next__cta" data-go="schedule-interview">{% trans "See details" %}<i class="fas fa-arrow-right"></i></button>
+                        {% else %}
+                        <p class="cp-next__empty">{% trans "No upcoming interview right now. We'll let you know when there is." %}</p>
+                        <button type="button" class="cp-next__cta" data-go="schedule-interview">{% trans "All interviews" %}<i class="fas fa-arrow-right"></i></button>
+                        {% endif %}
+                    </article>
+                    {% endif %}
+
+                    {% if "documents" in portal_sections %}
+                    <article class="cp-next">
+                        <header class="cp-next__head">
+                            <span class="cp-next__icon cp-next__icon--amber"><i class="fas fa-folder-open"></i></span>
+                            <span class="cp-next__kicker">{% trans "Documents" %}</span>
+                        </header>
+                        {% if doc_stats.total %}
+                        <div class="cp-next__progress">
+                            <strong class="cp-next__big">{{ doc_stats.sent }}<small>/{{ doc_stats.total }}</small></strong>
+                            <span class="cp-next__sub">{% trans "sent" %}</span>
+                        </div>
+                        <div class="cp-bar"><i style="width: {{ doc_stats.percent }}%"></i></div>
+                        <button type="button" class="cp-next__cta" data-go="documents">
+                            {% if doc_stats.waiting %}{% blocktrans count counter=doc_stats.waiting %}Upload {{ counter }} document{% plural %}Upload {{ counter }} documents{% endblocktrans %}{% else %}{% trans "View documents" %}{% endif %}<i class="fas fa-arrow-right"></i>
+                        </button>
+                        {% endif %}
+                    </article>
+                    {% endif %}
+
+                    {% if "my-task" in portal_sections %}
+                    <article class="cp-next">
+                        <header class="cp-next__head">
+                            <span class="cp-next__icon cp-next__icon--green"><i class="fas fa-list-check"></i></span>
+                            <span class="cp-next__kicker">{% trans "Tasks" %}</span>
+                        </header>
+                        {% if task_stats.total %}
+                        <div class="cp-next__ringrow">
+                            <span class="cp-ring" style="--p: {{ task_stats.percent }}"><b>{{ task_stats.percent }}%</b></span>
+                            <span class="cp-next__sub">
+                                {% if task_stats.open %}{% blocktrans count counter=task_stats.open %}{{ counter }} task to do{% plural %}{{ counter }} tasks to do{% endblocktrans %}{% else %}{% trans "All tasks done" %}{% endif %}
+                            </span>
+                        </div>
+                        <button type="button" class="cp-next__cta" data-go="my-task">{% trans "Open tasks" %}<i class="fas fa-arrow-right"></i></button>
+                        {% endif %}
+                    </article>
+                    {% endif %}
+                </div>
+            </section>
+
+            <div class="cp-grid">
+                <!-- Work area: interviews, documents and tasks (tabs on larger screens, pages on phones), each only once
+                     it has a record -->
+                {% if portal_sections %}
+                <section class="cp-work" id="taskCard">
+                    {% if messages %}
+                    <div class="oh-wrapper">
+                        {% for message in messages %}
+                        <div class="oh-alert-container"><div class="oh-alert oh-alert--animated {{ message.tags }}">{{ message }}</div></div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <div class="oh-main-tabs cp-tabs" role="tablist">
+                        {% if "schedule-interview" in portal_sections %}
+                        <button type="button" role="tab" class="oh-main-tab{% if default_task_tab == 'schedule-interview' %} active{% endif %}" data-main-tab="schedule-interview">
+                            <i class="fas fa-calendar-alt"></i>{% trans "Interviews" %}<span class="oh-main-tab-count">{{ interviews|length }}</span>
+                        </button>
+                        {% endif %}
+                        {% if "documents" in portal_sections %}
+                        <button type="button" role="tab" class="oh-main-tab{% if default_task_tab == 'documents' %} active{% endif %}" data-main-tab="documents">
+                            <i class="fas fa-file-alt"></i>{% trans "Documents" %}<span class="oh-main-tab-count">{{ documents|length }}</span>
+                        </button>
+                        {% endif %}
+                        {% if "my-task" in portal_sections %}
+                        <button type="button" role="tab" class="oh-main-tab{% if default_task_tab == 'my-task' %} active{% endif %}" data-main-tab="my-task">
+                            <i class="fas fa-clipboard-list"></i>{% trans "My Tasks" %}<span class="oh-main-tab-count">{{ all_tasks|length }}</span>
+                        </button>
+                        {% endif %}
+                        {% comment %}
+                        TODO(chat-cleanup): the old candidate <-> recruiters chat (recruitment.StageNote) had a Chat tab here,
+                        switched off when the top-bar chat (chat app) came in. Remove it with the chat column at the end of this
+                        page, recruitment/static/recruitment/css/chat.css and the StageNote portal views together.
+                        <button type="button" class="oh-main-tab oh-main-tab--chat" data-main-tab="chat">
+                            <i class="fas fa-comments"></i>{% trans "Chat" %}<span class="oh-main-tab-count">{{ candidate.unread_chat_count }}</span>
+                        </button>
+                        {% endcomment %}
+                    </div>
+
+                    <!-- Interviews -->
+                    {% if "schedule-interview" in portal_sections %}
+                    <div class="oh-main-panel{% if default_task_tab == 'schedule-interview' %} active{% endif %}" data-main-panel="schedule-interview">
+                        <div class="cp-panel-head">
+                            <h2>{% trans "Interviews" %}</h2>
+                            <span>{% blocktrans count counter=interviews|length %}{{ counter }} interview{% plural %}{{ counter }} interviews{% endblocktrans %}</span>
+                        </div>
+                        {% if interviews %}
+                        <ol class="cp-timeline">
+                            {% for interview in interviews %}
+                            {% if interview.completed %}{% trans "Completed" as iv_label %}{% with "done" as iv_state %}{% include "candidate/_portal_interview.html" %}{% endwith %}
+                            {% elif interview.interview_date < today %}{% trans "Missed" as iv_label %}{% with "missed" as iv_state %}{% include "candidate/_portal_interview.html" %}{% endwith %}
+                            {% elif interview.interview_date == today %}{% trans "Today" as iv_label %}{% with "today" as iv_state %}{% include "candidate/_portal_interview.html" %}{% endwith %}
+                            {% else %}{% trans "Upcoming" as iv_label %}{% with "upcoming" as iv_state %}{% include "candidate/_portal_interview.html" %}{% endwith %}
+                            {% endif %}
+                            {% endfor %}
+                        </ol>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+
+                    <!-- Documents -->
+                    {% if "documents" in portal_sections %}
+                    <div class="oh-main-panel{% if default_task_tab == 'documents' %} active{% endif %}" data-main-panel="documents">
+                        <div class="cp-panel-head">
+                            <h2>{% trans "Documents" %}</h2>
+                            {% if doc_stats.total %}<span>{% blocktrans with sent=doc_stats.sent total=doc_stats.total %}{{ sent }} of {{ total }} sent{% endblocktrans %}</span>{% endif %}
+                        </div>
+                        {% if documents %}
+                        <div class="cp-bar cp-bar--panel"><i style="width: {{ doc_stats.percent }}%"></i></div>
+                        <ul class="cp-docs">
+                            {% for document in documents %}
+                            {% if not document.document %}{% trans "Needed" as doc_label %}{% with "needed" as doc_state %}{% include "candidate/_portal_document.html" %}{% endwith %}
+                            {% elif document.status == "approved" %}{% trans "Verified" as doc_label %}{% with "verified" as doc_state %}{% include "candidate/_portal_document.html" %}{% endwith %}
+                            {% elif document.status == "rejected" %}{% trans "Rejected" as doc_label %}{% with "rejected" as doc_state %}{% include "candidate/_portal_document.html" %}{% endwith %}
+                            {% elif document.status == "under_verification" %}{% trans "Under review" as doc_label %}{% with "review" as doc_state %}{% include "candidate/_portal_document.html" %}{% endwith %}
+                            {% else %}{% trans "Sent" as doc_label %}{% with "sent" as doc_state %}{% include "candidate/_portal_document.html" %}{% endwith %}
+                            {% endif %}
+                            {% endfor %}
+                        </ul>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+
+                    <!-- My Tasks -->
+                    {% if "my-task" in portal_sections %}
+                    <div class="oh-main-panel{% if default_task_tab == 'my-task' %} active{% endif %}" data-main-panel="my-task">
+                        <div class="cp-panel-head">
+                            <h2>{% trans "My Tasks" %}</h2>
+                            {% if task_stats.total %}<span>{% blocktrans with done=task_stats.done total=task_stats.total %}{{ done }} of {{ total }} done{% endblocktrans %}</span>{% endif %}
+                        </div>
+                        {% if not my_task_groups %}
+                        <div class="cp-empty">
+                            <span class="cp-empty__icon"><i class="fas fa-list-check"></i></span>
+                            <h3>{% trans "No tasks yet" %}</h3>
+                            <p>{% trans "Your onboarding to-dos appear here once the team assigns them." %}</p>
+                        </div>
+                        {% else %}
+                        {% if my_task_groups|length > 1 %}
+                        <div class="task-group-tabs cp-chips">
+                            {% for group in my_task_groups %}
+                            <button type="button" class="task-group-tab{% if forloop.first %} active{% endif %}" data-task-group-tab="{{ forloop.counter0 }}">
+                                {{ group.title }}<span class="task-tab-count">{{ group.tasks|length }}</span>
+                            </button>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                        {% for group in my_task_groups %}
+                        <div class="task-group-panel{% if forloop.first %} active{% endif %}" data-task-group-panel="{{ forloop.counter0 }}">
+                            <ul class="cp-tasks">
+                                {% for task in group.tasks %}
+                                <li class="oh-task-card cp-task cp-task--{{ task.status }}">
+                                    <button
+                                        type="button"
+                                        class="oh-task-card__edit cp-task__main"
+                                        data-toggle="oh-modal-toggle"
+                                        data-target="#taskEditModal{{ task.id }}"
+                                        aria-label="{% trans 'Update task' %}: {{ task.title }}"
+                                    >
+                                        <span class="cp-task__check">{% if task.status == "done" %}<i class="fas fa-check"></i>{% endif %}</span>
+                                        <span class="cp-task__body">
+                                            <strong class="cp-task__title">{{ task.title }}</strong>
+                                            {% if task.template_task_id.description %}<span class="cp-task__desc">{{ task.template_task_id.description }}</span>{% endif %}
+                                        </span>
+                                        <span class="cp-status cp-status--{{ task.status }}">{{ task.get_status_display }}</span>
+                                    </button>
+                                </li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                        {% endfor %}
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </section>
+                {% else %}
+                <!-- nothing yet: one friendly note instead of three empty tabs -->
+                <section class="cp-waiting" id="taskCard">
+                    {% if messages %}
+                    <div class="oh-wrapper">
+                        {% for message in messages %}
+                        <div class="oh-alert-container"><div class="oh-alert oh-alert--animated {{ message.tags }}">{{ message }}</div></div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                    <span class="cp-waiting__icon"><i class="fas fa-hourglass-half"></i></span>
+                    <div>
+                        <h2>{% trans "Your application is with the team" %}</h2>
+                        <p>{% trans "Interviews, documents to upload and tasks appear here as soon as the team adds them." %}</p>
+                    </div>
+                </section>
+                {% endif %}
+
+                <!-- Side column: messages and the onboarding team -->
+                {% if chat_enabled or onboarding_team %}
+                <aside class="cp-side">
+                    {% if chat_enabled %}
+                    <div class="cp-card cp-chatcard">
+                        <div class="cp-chatcard__art" aria-hidden="true">
+                            <span><i class="fas fa-comment-dots"></i></span>
+                        </div>
+                        <div>
+                            <h2 class="cp-card__title">{% trans "Questions? Just ask." %}</h2>
+                            <p class="cp-card__hint">{% trans "Chat with the people working on your application and onboarding." %}</p>
+                        </div>
+                        <button type="button" class="cp-btn" data-ch-launch>
+                            <i class="fas fa-paper-plane"></i>{% trans "Open messages" %}<span class="cp-dot" data-ch-dot hidden></span>
+                        </button>
+                    </div>
+                    {% endif %}
+
+                    {% if onboarding_team %}
+                    <div class="cp-card">
+                        <h2 class="cp-card__title">{% trans "Your onboarding team" %}</h2>
+                        <p class="cp-card__hint">{% trans "The people who will help you settle in." %}</p>
+                        <ul class="cp-team">
+                            {% for member in onboarding_team %}
+                            <li class="cp-person">
+                                <img class="cp-person__photo" src="{{ member.avatar }}" alt="" />
+                                <div class="cp-person__body">
+                                    <div class="cp-person__roles">{% for role in member.roles %}<span class="cp-role">{{ role }}</span>{% endfor %}</div>
+                                    <strong class="cp-person__name">{{ member.name }}</strong>
+                                    {% if member.designation %}<span class="cp-person__title">{{ member.designation }}</span>{% endif %}
+                                </div>
+                                {% if chat_enabled and member.conversation_id %}
+                                <button type="button" class="cp-person__chat" data-ch-launch="{{ member.conversation_id }}" title="{% trans 'Message' %} {{ member.name }}" aria-label="{% trans 'Message' %} {{ member.name }}">
+                                    <i class="fas fa-comment-dots"></i>
+                                </button>
+                                {% endif %}
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                    {% endif %}
+                </aside>
+                {% endif %}
+            </div>
+        </main>
+        {% endwith %}
+
+        <!-- Phones: app-style bottom bar -->
+        <nav class="cp-bottomnav" aria-label="{% trans 'Sections' %}">
+            <button type="button" data-go="home"><i class="fas fa-house"></i><span>{% trans "Home" %}</span></button>
+            {% if "schedule-interview" in portal_sections %}
+            <button type="button" data-go="schedule-interview"><i class="fas fa-calendar-alt"></i><span>{% trans "Interviews" %}</span></button>
+            {% endif %}
+            {% if "documents" in portal_sections %}
+            <button type="button" data-go="documents">
+                <i class="fas fa-file-alt"></i><span>{% trans "Documents" %}</span>
+                {% if doc_stats.waiting %}<b class="cp-bottomnav__badge">{{ doc_stats.waiting }}</b>{% endif %}
+            </button>
+            {% endif %}
+            {% if "my-task" in portal_sections %}
+            <button type="button" data-go="my-task">
+                <i class="fas fa-list-check"></i><span>{% trans "Tasks" %}</span>
+                {% if task_stats.open %}<b class="cp-bottomnav__badge">{{ task_stats.open }}</b>{% endif %}
+            </button>
+            {% endif %}
+            {% if chat_enabled %}
+            <button type="button" data-ch-launch><i class="fas fa-comment-dots"></i><span>{% trans "Messages" %}</span><span class="cp-dot cp-dot--nav" data-ch-dot hidden></span></button>
+            {% endif %}
+        </nav>
+
+                    <!-- Task status modals, kept outside #taskCard so they survive its htmx swaps -->
                     {% for group in my_task_groups %}
                     {% for task in group.tasks %}
                     <div class="oh-modal oh-task-edit-modal" id="taskEditModal{{ task.id }}" role="dialog" aria-hidden="true">
@@ -728,6 +423,7 @@
                                     hx-target="#taskCard"
                                     hx-select="#taskCard"
                                     hx-swap="outerHTML"
+                                    hx-select-oob="#cpHero,#cpUpnext"
                                     hx-on-htmx-after-request="reloadMessage();"
                                 >
                                     {% csrf_token %}
@@ -755,8 +451,42 @@
                     </div>
                     {% endfor %}
                     {% endfor %}
+        <div
+            class="oh-modal"
+            id="viewFileModal"
+            role="dialog"
+            aria-labelledby="viewFileModal"
+            aria-hidden="true"
+        >
+            <div class="oh-modal__dialog custom-dialog">
+                <div class="oh-modal__dialog-header">
+                    <span class="oh-modal__dialog-title" id="viewFileModalLabel"
+                        >{% trans "View File" %}</span
+                    >
+                    <button class="oh-modal__close" aria-label="Close">
+                        <ion-icon
+                            name="close-outline"
+                            role="img"
+                            class="md hydrated"
+                            aria-label="close outline"
+                        ></ion-icon>
+                    </button>
                 </div>
+                <div class="oh-modal__dialog-body" id="viewFile"></div>
+            </div>
+        </div>
 
+        <div
+            class="oh-modal"
+            id="objectCreateModal"
+            role="dialog"
+            aria-labelledby="objectCreateModal"
+        >
+            <div class="oh-modal__dialog" id="objectCreateModalTarget"></div>
+        </div>
+                {% comment %}
+                TODO(chat-cleanup): the old candidate <-> recruiters chat column (recruitment.StageNote), switched off in
+                the portal when the top-bar chat (chat app) came in. Delete it with the mobile Chat tab above.
                 <!-- RIGHT 30%: Notes as a chat panel -->
                 <div class="tracking-col-right">
                     <div class="tracking-card oh-chat-card oh-main-panel{% if default_task_tab == 'chat' %} active{% endif %}" id="note" data-main-panel="chat" style="--oh-chat-accent: {{ theme_obj.primary_600|default:'#E54F38' }}; --oh-chat-accent-hover: {{ theme_obj.primary_700|default:'#cf4530' }};">
@@ -1034,43 +764,7 @@
                         </script>
                     </div>
                 </div>
-            </div>
-        </div>
-
-        <div
-            class="oh-modal"
-            id="viewFileModal"
-            role="dialog"
-            aria-labelledby="viewFileModal"
-            aria-hidden="true"
-        >
-            <div class="oh-modal__dialog custom-dialog">
-                <div class="oh-modal__dialog-header">
-                    <span class="oh-modal__dialog-title" id="viewFileModalLabel"
-                        >{% trans "View File" %}</span
-                    >
-                    <button class="oh-modal__close" aria-label="Close">
-                        <ion-icon
-                            name="close-outline"
-                            role="img"
-                            class="md hydrated"
-                            aria-label="close outline"
-                        ></ion-icon>
-                    </button>
-                </div>
-                <div class="oh-modal__dialog-body" id="viewFile"></div>
-            </div>
-        </div>
-
-        <div
-            class="oh-modal"
-            id="objectCreateModal"
-            role="dialog"
-            aria-labelledby="objectCreateModal"
-        >
-            <div class="oh-modal__dialog" id="objectCreateModalTarget"></div>
-        </div>
-
+                {% endcomment %}
         <script src="{% url 'javascript-catalog' %}"></script>
         <script src="{% static 'build/js/web.frontend.min.js' %}"></script>
         <script src="{% static 'htmx/htmx.min.js' %}"></script>
@@ -1146,45 +840,53 @@
                 htmx.trigger(statusForm, "submit");
             });
 
-            // Main tabs: Scheduled Interviews / Documents / My Task / Chat.
-            // On mobile these buttons relocate into a fixed bottom navbar
-            // (see the media query above) and act as the single source of
-            // truth for which of the four "pages" is showing - the panel
-            // selector below is document-wide (not scoped to #taskCard) so
-            // it also matches the chat card, which lives in the sibling
-            // .tracking-col-right column. document.body's data-mobile-page
-            // mirrors the active tab purely for the mobile-only CSS rules
-            // that hide the profile header and give the chat card full
-            // page height while it's the active page - desktop always
-            // shows the profile header and the chat column regardless.
-            function activateMainTab($tab, pushUrl) {
-                var tab = $tab.data("main-tab");
-                $tab.siblings(".oh-main-tab").addBack().removeClass("active");
-                $tab.addClass("active");
-                $(".oh-main-panel").removeClass("active");
-                $(".oh-main-panel[data-main-panel='" + tab + "']").addClass("active");
-                document.body.dataset.mobilePage = tab;
-                if (tab === "chat") {
-                    // Optimistic: zero the badge immediately rather than
-                    // waiting on the mark-read round trip.
-                    $(".oh-main-tab--chat .oh-main-tab-count").text("0");
-                    htmx.ajax("POST", "{% url 'candidate-notes-mark-read' candidate.id %}", { swap: "none" });
-                }
-                // Reflect the active tab in the URL (without navigating) so
-                // a real browser refresh - not just an htmx swap - lands
-                // back on the same tab instead of always defaulting to
-                // Scheduled Interviews. Server-side, candidate_self_status_tracking
-                // reads this back via request.GET.get("tab").
-                if (pushUrl) {
+            // ---------------------------------------------------------------- pages and tabs
+            // Phones show one page at a time (Home, Interviews, Documents, Tasks) from the bottom bar; larger screens
+            // show everything, with tabs for the work area. body[data-page] says which page is up; ?tab= keeps it
+            // across a refresh.
+            var cpTabs = $(".oh-main-tab[data-main-tab]").map(function () { return $(this).data("main-tab"); }).get();
+            var cpPhone = window.matchMedia("(max-width: 767.98px)");
+
+            function cpSetTab(tab) {
+                $(".oh-main-tab[data-main-tab]").removeClass("active").attr("aria-selected", "false")
+                    .filter("[data-main-tab='" + tab + "']").addClass("active").attr("aria-selected", "true");
+                $(".oh-main-panel").removeClass("active").filter("[data-main-panel='" + tab + "']").addClass("active");
+            }
+
+            function cpGo(page, remember) {
+                if (cpTabs.indexOf(page) < 0) page = "home";
+                // larger screens always have a tab open: the chosen one, else the first
+                cpSetTab(page !== "home" ? page : ($(".oh-main-tab.active").data("main-tab") || cpTabs[0]));
+                document.body.dataset.page = page;
+                $(".cp-bottomnav [data-go]").removeClass("is-active").filter("[data-go='" + page + "']").addClass("is-active");
+                if (remember) {
                     var url = new URL(window.location.href);
-                    url.searchParams.set("tab", tab);
+                    if (page === "home") url.searchParams.delete("tab"); else url.searchParams.set("tab", page);
                     history.replaceState(null, "", url);
                 }
             }
-            $(document).on("click", ".oh-main-tab", function () {
-                activateMainTab($(this), true);
+
+            $(document).on("click", ".oh-main-tab[data-main-tab]", function () {
+                cpGo($(this).data("main-tab"), true);
             });
-            activateMainTab($(".oh-main-tab.active").first(), false);
+            $(document).on("click", "[data-go]", function () {
+                var page = $(this).data("go");
+                cpGo(page, true);
+                if (cpPhone.matches) {
+                    window.scrollTo({ top: 0, behavior: "instant" in document.documentElement.style ? "instant" : "auto" });
+                } else if (page !== "home") {
+                    document.getElementById("taskCard").scrollIntoView({ behavior: "smooth", block: "start" });
+                }
+            });
+            cpGo("{{ default_task_tab|escapejs }}" || new URLSearchParams(window.location.search).get("tab"), false);
+
+            // #taskCard is swapped after a task update: keep the page the candidate is on
+            document.body.addEventListener("htmx:afterSettle", function (evt) {
+                if (evt.target && evt.target.id === "taskCard") {
+                    var page = document.body.dataset.page;
+                    if (cpTabs.indexOf(page) >= 0) cpSetTab(page);
+                }
+            });
 
             $(document).on("click", ".task-group-tab", function () {
                 var group = $(this).data("task-group-tab");
@@ -1195,84 +897,31 @@
                 wrap.find(".task-group-panel[data-task-group-panel='" + group + "']").addClass("active");
             });
 
-            $(document).on("change", ".task-status-select, .task-status-proof", function () {
-                var form = $(this).closest(".task-status-form");
-                var initial = form.data("initial-status");
-                var changed = form.find(".task-status-select").val() !== initial
-                    || form.find(".task-status-proof")[0]?.files.length > 0;
-                form.find(".task-status-submit").prop("disabled", !changed);
+            // ModalDialog binds its openers only at page load; rows swapped in later still need to open their dialog
+            $(document).on("click", ".cp-doc[data-target], .cp-doc__upload", function (event) {
+                event.stopPropagation();
+                var target = $(this).data("target");
+                if (target) { $(target).addClass("oh-modal--show"); }
             });
 
-            // Keep chat scrolled to the latest note, including after htmx swaps
-            function scrollChatToBottom() {
-                var chatBody = document.getElementById("chatBody");
-                if (chatBody) { chatBody.scrollTop = chatBody.scrollHeight; }
-            }
-            document.addEventListener("DOMContentLoaded", scrollChatToBottom);
-            // htmx:afterSwap fires mid-transition - the swapped-in element
-            // is still carrying htmx's own transitional classes
-            // (htmx-swapping/htmx-settling/etc.) at that point, and
-            // whatever classes we set here get silently overwritten a
-            // moment later when htmx's settle phase finishes and reconciles
-            // the class list. htmx:afterSettle fires once that's done, so
-            // any class changes made here are the ones that actually stick.
-            document.body.addEventListener("htmx:afterSettle", function (evt) {
-                if (evt.target && evt.target.id === "note") {
-                    // Sending a message swaps #note's entire outerHTML with
-                    // a fresh server render, which never includes "active"
-                    // (that's purely client-side state toggled by the tab
-                    // buttons). On desktop that's harmless - the chat panel
-                    // is forced visible regardless of "active" - but on
-                    // mobile, visibility is driven entirely by that class,
-                    // so the freshly-swapped card (and the success toast
-                    // inside it) would otherwise stay hidden after sending.
-                    if (document.body.dataset.mobilePage === "chat") {
-                        evt.target.classList.add("active");
-                    }
-                    scrollChatToBottom();
-                }
+            // documents with a file open the viewer from the keyboard too
+            $(document).on("keydown", ".cp-doc[role='button']", function (event) {
+                if (event.key === "Enter" || event.key === " ") { event.preventDefault(); this.click(); }
             });
 
-            // #taskCard is swapped wholesale after a task edit save, which
-            // re-renders its own tab row from the server's default_task_tab
-            // - resync the mobile page tracker so the bottom navbar and the
-            // chat-page CSS rules stay consistent with whichever tab the
-            // fresh markup actually marked active. Same afterSettle timing
-            // reason as above - htmx's own settle-phase class cleanup would
-            // otherwise clobber the classes activateMainTab sets.
-            document.body.addEventListener("htmx:afterSettle", function (evt) {
-                if (evt.target && evt.target.id === "taskCard") {
-                    // Scoped to the freshly-swapped node itself (not a
-                    // document-wide query) so this can't ever pick up a
-                    // stale/duplicate .active element from elsewhere.
-                    activateMainTab($(evt.target).find(".oh-main-tab.active").first());
+            // ---------------------------------------------------------------- account menu
+            (function () {
+                var button = document.getElementById("cpAccountBtn");
+                var menu = document.getElementById("cpAccountMenu");
+                if (!button || !menu) return;
+                function toggle(open) {
+                    menu.hidden = !open;
+                    button.setAttribute("aria-expanded", open ? "true" : "false");
                 }
-            });
-
-            // #chatBody polls every 10s for notes added by someone else (an
-            // HR user typing in the internal pipeline, for instance) - only
-            // #chatMessages inside it gets swapped, so #chatBody itself (and
-            // its scrollTop) is never recreated. Auto-scroll on that refresh
-            // only if the candidate was already at the bottom, so it doesn't
-            // yank their position while they're scrolled up reading older
-            // notes.
-            document.body.addEventListener("htmx:beforeRequest", function (evt) {
-                var chatBody = document.getElementById("chatBody");
-                if (evt.target === chatBody) {
-                    chatBody.dataset.wasAtBottom =
-                        chatBody.scrollHeight - chatBody.scrollTop - chatBody.clientHeight < 40
-                            ? "1"
-                            : "0";
-                }
-            });
-            document.body.addEventListener("htmx:afterSwap", function (evt) {
-                if (evt.target && evt.target.id === "chatMessages") {
-                    var chatBody = document.getElementById("chatBody");
-                    if (chatBody && chatBody.dataset.wasAtBottom !== "0") {
-                        scrollChatToBottom();
-                    }
-                }
-            });
+                button.addEventListener("click", function (event) { event.stopPropagation(); toggle(menu.hidden); });
+                document.addEventListener("click", function (event) { if (!menu.contains(event.target)) toggle(false); });
+                document.addEventListener("keydown", function (event) { if (event.key === "Escape") toggle(false); });
+            })();
         </script>
     </body>
 </html>

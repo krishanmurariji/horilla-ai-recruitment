@@ -1,0 +1,27 @@
+{% load i18n %}
+{# One requested document on the candidate portal. doc_state: needed | sent | review | verified | rejected; doc_label says it in words. #}
+<li class="cp-doc cp-doc--{{ doc_state }}"{% if document.document %} role="button" tabindex="0" hx-get="{% url 'candidate-view-file' document.id %}" hx-target="#viewFile" data-toggle="oh-modal-toggle" data-target="#viewFileModal"{% endif %}>
+    <span class="cp-doc__icon">
+        <i class="fas {% if doc_state == 'verified' %}fa-file-circle-check{% elif doc_state == 'rejected' %}fa-file-circle-xmark{% elif doc_state == 'needed' %}fa-file-arrow-up{% else %}fa-file-lines{% endif %}"></i>
+    </span>
+    <div class="cp-doc__body">
+        <strong class="cp-doc__title">{{ document.title }}</strong>
+        {% if document.document_request_id.description %}<span class="cp-doc__desc" title="{{ document.document_request_id.description }}">{{ document.document_request_id.description|truncatechars:90 }}</span>{% endif %}
+        {% if doc_state == "rejected" and document.reject_reason %}<span class="cp-doc__reason"><i class="fas fa-circle-exclamation"></i>{{ document.reject_reason }}</span>{% endif %}
+    </div>
+    {% if document.document %}
+    <span class="cp-status cp-status--{{ doc_state }}">{{ doc_label }}</span>
+    {% else %}
+    <button
+        type="button"
+        class="cp-btn cp-btn--sm cp-doc__upload"
+        hx-get="{% url 'candidate-file-upload' document.id %}"
+        hx-target="#objectCreateModalTarget"
+        data-document-id="{{ document.id }}"
+        data-toggle="oh-modal-toggle"
+        data-target="#objectCreateModal"
+    >
+        <i class="fas fa-arrow-up-from-bracket"></i>{% trans "Upload" %}
+    </button>
+    {% endif %}
+</li>
