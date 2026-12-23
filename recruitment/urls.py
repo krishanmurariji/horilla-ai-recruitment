@@ -1212,16 +1212,16 @@ urlpatterns = [
         ai_settings_views.ai_settings_view,
         name="ai-settings",
     ),
-    # Candidate Email Intake urls
-    path(
-        "candidate-intake-mailbox-settings/",
-        candidate_intake_views.candidate_intake_mailbox_settings,
-        name="candidate-intake-mailbox-settings",
     path(
         "ai-settings/test/",
         ai_settings_views.ai_settings_test,
         name="ai-settings-test",
     ),
+    # Candidate Email Intake urls
+    path(
+        "candidate-intake-mailbox-settings/",
+        candidate_intake_views.candidate_intake_mailbox_settings,
+        name="candidate-intake-mailbox-settings",
     ),
     path(
         "candidate-intake-mailbox-nav/",
