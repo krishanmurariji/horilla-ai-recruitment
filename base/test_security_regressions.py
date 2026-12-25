@@ -152,7 +152,7 @@ class ExportDisabledTests(IsolatedTestCase):
                     response = self._post(model, format_)
                     self.assertEqual(response.status_code, 503)
                     body = response.content.decode("utf-8", "ignore")
-                    self.assertNotIn("pbkdf2", body)  # password hash
+                    self.assertNotIn(self.user.password, body)  # password hash
                     self.assertNotIn("exp_admin", body)
                     self.assertNotIn("attachment", response.get("Content-Disposition", ""))
 

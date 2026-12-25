@@ -464,6 +464,25 @@ X_FRAME_OPTIONS = "SAMEORIGIN"
 # ========================================
 # TEMPLATES
 # ========================================
+# Template files, in order of priority: the theme's, the apps', the project's.
+# Each file is parsed once per process and then kept in memory; Django does
+# that by itself only when "loaders" is not set. `runserver` reads the files
+# for every page instead, so that a saved template shows at once: its
+# autoreloader takes seconds to notice one, and misses one saved soon after
+# the start.
+_template_file_loaders = [
+    (
+        "django.template.loaders.filesystem.Loader",
+        [BASE_DIR / THEME_APP / "templates"],
+    ),
+    "django.template.loaders.app_directories.Loader",
+    ("django.template.loaders.filesystem.Loader", [BASE_DIR / "templates"]),
+]
+if "runserver" not in sys.argv:
+    _template_file_loaders = [
+        ("django.template.loaders.cached.Loader", _template_file_loaders)
+    ]
+
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
@@ -495,14 +514,11 @@ TEMPLATES = [
                 "base.context_processors.enable_profile_edit",
                 "horilla_crumbs.context_processors.breadcrumbs",
             ],
+            # The database loader stays first and outside the cache above: a
+            # template edited in the database must be used at once.
             "loaders": [
                 "horilla_dbtemplate.loaders.Loader",
-                (
-                    "django.template.loaders.filesystem.Loader",
-                    [BASE_DIR / THEME_APP / "templates"],
-                ),
-                "django.template.loaders.app_directories.Loader",
-                ("django.template.loaders.filesystem.Loader", [BASE_DIR / "templates"]),
+                *_template_file_loaders,
             ],
         },
     },
@@ -862,3 +878,17 @@ AXES_ENABLED = "test" not in sys.argv
 # background thread so a slow mail server never holds up the action; tests turn that off.
 VERTEX_EMAIL_NOTIFICATIONS = env.bool("VERTEX_EMAIL_NOTIFICATIONS", default=True)
 VERTEX_EMAIL_BACKGROUND = "test" not in sys.argv
+
+# ========================================
+# FASTER TESTS (`manage.py test` only)
+# ========================================
+# Checks the command itself, not any argument as the lines above do:
+# `manage.py changepassword test` must not store an MD5 hash, which the
+# running site would refuse at sign-in.
+if sys.argv[1:2] == ["test"]:
+    # Look a static file up when it is asked for. By default WhiteNoise first
+    # lists every file in STATIC_ROOT, which takes seconds, and it does so for
+    # each test client that makes a request.
+    WHITENOISE_AUTOREFRESH = True
+    # The normal hasher is slow on purpose, and every test user needs a hash.
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
