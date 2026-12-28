@@ -3,8 +3,9 @@ stepper.py
 
 Full-page "Configure Onboarding" stepper for a candidate: Offer, Hiring &
 Closure -> Pre-Joining Checklist -> Job Profile -> Post-Joining Checklist
--> Roles & Responsibility -> Employee Checklist -> Finalize. Steps always
-run in this fixed order (no per-step skipping).
+-> Roles & Responsibility -> Do's & Don'ts -> Employee Checklist ->
+Finalize. Steps always run in this fixed order (no per-step skipping);
+Do's & Don'ts can be left empty, and then the candidate never sees it.
 "Offer, Hiring & Closure" (step key "documents", kept from when this was
 just Document Verification) bundles three tabs - Offer Letter/LOI,
 Document Verification, and Background Verification - so all of a
@@ -39,6 +40,7 @@ from horilla.decorators import hx_request_required, login_required, permission_r
 from onboarding.forms import (
     BackgroundVerificationForm,
     ChecklistTemplateSelectForm,
+    DosDontsForm,
     OnboardingDetailsForm,
     OnboardingDocumentRequestForm,
     RolesResponsibilityForm,
@@ -46,6 +48,7 @@ from onboarding.forms import (
 )
 from base.mail_helpers import run_in_background
 from onboarding.document_mails import notify_candidate_document_approved
+from onboarding.job_details import copy_job_details
 from onboarding.mailers import (
     notify_candidate_document_reminder,
     notify_onboarding_buddy_assigned,
@@ -69,6 +72,7 @@ STEPS = [
     ("details", _("Job Profile")),
     ("post_joining", _("Post-Joining Checklist")),
     ("roles", _("Roles & Responsibility")),
+    ("dos_donts", _("Do's & Don'ts")),
     ("employee_checklist", _("Employee Checklist")),
     ("finalize", _("Finalize")),
 ]
@@ -375,6 +379,10 @@ def _render_step(request, candidate, detail, step_key, extra=None):
         context.setdefault("form", RolesResponsibilityForm(instance=detail))
         template = "onboarding/stepper/step_roles.html"
 
+    elif step_key == "dos_donts":
+        context.setdefault("form", DosDontsForm(instance=detail))
+        template = "onboarding/stepper/step_dos_donts.html"
+
     else:
         context.update(_finalize_context(candidate, detail))
         template = "onboarding/stepper/step_finalize.html"
@@ -573,6 +581,13 @@ def _save_step(request, candidate, detail, step_key):
             else None
         )
         detail.save()
+        # The employee record may exist already (the portal can be used before this step is saved)
+        employee = Employee.objects.entire().filter(pk=_candidate_own_employee_id(candidate)).first()
+        if employee is not None:
+            try:
+                copy_job_details(candidate, employee)
+            except ValidationError as error:
+                return " ".join(error.messages)
 
         # Only notify on a change made *after* the initial finalize (which
         # already sent its own assignment mail) - re-saving this step
@@ -601,6 +616,13 @@ def _save_step(request, candidate, detail, step_key):
         form = RolesResponsibilityForm(request.POST, instance=detail)
         if not form.is_valid():
             return _("Please check the roles & responsibilities.")
+        form.save()
+        return None
+
+    if step_key == "dos_donts":
+        form = DosDontsForm(request.POST, instance=detail)
+        if not form.is_valid():
+            return _("Please check the do's & don'ts.")
         form.save()
         return None
 

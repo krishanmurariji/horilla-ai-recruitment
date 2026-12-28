@@ -63,7 +63,7 @@
             <span class="oh-timeoff-modal__stat-title">{% trans "Onboarding portal stage" %}</span>
             <span class="oh-timeoff-modal__stat-count">
                 <div class="oh-checkpoint-badge oh-checkpoint-badge--secondary" >
-                {{candidate.onboarding_portal.count}} / 7
+                {% if candidate.onboarding_portal %}{{candidate.onboarding_portal.progress_label}}{% else %}0 / 7{% endif %}
                 </div>
             </span>
         </div>

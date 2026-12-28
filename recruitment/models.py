@@ -1063,8 +1063,8 @@ class Candidate(HorillaModel):
         # which crashed this page with a 500 (found via load testing).
         portal = getattr(self, "onboarding_portal", None)
         return format_html(
-            '<div class="oh-checkpoint-badge oh-checkpoint-badge--secondary">{}/4</div>',
-            portal.count if portal else 0,
+            '<div class="oh-checkpoint-badge oh-checkpoint-badge--secondary">{}</div>',
+            portal.progress_label() if portal else "0 / 7",
         )
 
     def rating(self):

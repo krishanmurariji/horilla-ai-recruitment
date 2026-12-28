@@ -1,0 +1,36 @@
+{% load i18n %}
+{% include "onboarding/stepper/_nav.html" %}
+{% include "onboarding/stepper/_messages.html" %}
+<div class="oh-step">
+  <div class="oh-step__header">
+    <ion-icon name="checkmark-circle-outline" class="oh-step__icon"></ion-icon>
+    <div>
+      <h4 class="m-0">{% trans "Do's & Don'ts" %} <span class="oh-text-light" style="font-size: 0.82rem;">({% trans "optional" %})</span></h4>
+      <p class="oh-text-light m-0" style="font-size: 0.82rem;">{% trans "The candidate reads and acknowledges these in the onboarding portal. Leave both empty to skip this step for them." %}</p>
+    </div>
+  </div>
+  <form
+    hx-post="{% url 'onboarding-stepper-step' candidate.pk 'dos_donts' %}"
+    hx-target="#stepperContent"
+    hx-swap="innerHTML">
+    {% csrf_token %}
+    <div class="oh-step__body">
+      <div class="oh-field mb-4">
+        <label for="{{ form.dos.id_for_label }}">{% trans "Do's" %}</label>
+        {{ form.dos }}
+      </div>
+      <div class="oh-field">
+        <label for="{{ form.donts.id_for_label }}">{% trans "Don'ts" %}</label>
+        {{ form.donts }}
+      </div>
+    </div>
+    <div class="oh-step__footer">
+      <button type="button" class="oh-btn oh-btn--light"
+        hx-get="{% url 'onboarding-stepper-step' candidate.pk back_key %}"
+        hx-target="#stepperContent" hx-swap="innerHTML">
+        <ion-icon name="arrow-back-outline"></ion-icon> {% trans "Back" %}
+      </button>
+      <button type="submit" class="oh-btn oh-btn--secondary">{% trans "Next" %} <ion-icon name="arrow-forward-outline"></ion-icon></button>
+    </div>
+  </form>
+</div>

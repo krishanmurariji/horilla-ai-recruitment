@@ -1,0 +1,85 @@
+{% extends "onboarding/self_onboarding_base.html" %}
+{% load basefilters %}
+{% load i18n %}
+
+{% block extra_style %}
+.oh-dd { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; }
+.oh-dd__card {
+    border: 1px solid var(--dd-line);
+    border-top: 4px solid var(--dd-color);
+    border-radius: 10px;
+    background: var(--dd-soft);
+    padding: 1.1rem 1.3rem 1.25rem;
+    min-width: 0;
+}
+.oh-dd__card--do { --dd-color: #1e8e4e; --dd-line: #cfe9da; --dd-soft: #f5fbf7; }
+.oh-dd__card--dont { --dd-color: #c8372d; --dd-line: #f3d3d0; --dd-soft: #fef7f6; }
+.oh-dd__title { display: flex; align-items: center; gap: 8px; margin: 0 0 0.75rem; font-size: 1.05rem; font-weight: 700; color: var(--dd-color); }
+.oh-dd__title ion-icon { font-size: 1.4rem; flex: none; }
+.oh-dd__text { font-size: 0.92rem; line-height: 1.6; color: #3a3a3a; word-break: break-word; }
+.oh-dd__text ul { list-style: disc; padding-left: 1.2rem; margin: 0; }
+.oh-dd__text ol { list-style: decimal; padding-left: 1.3rem; margin: 0; }
+.oh-dd__text li { margin-bottom: 0.4rem; }
+/* the editor leaves an empty line at the end */
+.oh-dd__text p:last-child:has(> br:only-child) { display: none; }
+.oh-dd-accept {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 1.25rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.015);
+    cursor: pointer;
+}
+.oh-dd-accept input[type="checkbox"] { margin-top: 2px; width: 17px; height: 17px; flex: none; cursor: pointer; }
+.oh-dd-accept__label { font-size: 0.88rem; color: #333; user-select: none; }
+.oh-btn:disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+{% endblock %}
+
+{% block content %}
+<h1 class="oh-swz__title">{% trans "Do's & Don'ts" %}</h1>
+<p class="oh-swz__subtitle">{% trans "How we work together, as shared by your HR team." %}</p>
+
+<div class="oh-swz__panel">
+    <div class="oh-dd">
+        {% if dos %}
+        <section class="oh-dd__card oh-dd__card--do">
+            <h2 class="oh-dd__title"><ion-icon name="checkmark-circle"></ion-icon> {% trans "Do's" %}</h2>
+            <div class="oh-dd__text">{{ dos|sanitize_html }}</div>
+        </section>
+        {% endif %}
+        {% if donts %}
+        <section class="oh-dd__card oh-dd__card--dont">
+            <h2 class="oh-dd__title"><ion-icon name="close-circle"></ion-icon> {% trans "Don'ts" %}</h2>
+            <div class="oh-dd__text">{{ donts|sanitize_html }}</div>
+        </section>
+        {% endif %}
+    </div>
+    <form method="post">
+        {% csrf_token %}
+        <label class="oh-dd-accept">
+            <input type="checkbox" name="accept_dos_donts" id="acceptDosDonts" required>
+            <span class="oh-dd-accept__label">{% trans "I have read and acknowledge the Do's & Don'ts" %}</span>
+        </label>
+        <div class="oh-swz__actions">
+            <button type="submit" id="dosDontsNextBtn" style="background-color: var(--swz-accent); color: var(--swz-on-accent);" class="oh-btn" disabled>
+                {% trans "Next Step" %} <ion-icon class="ms-2" name="arrow-forward-outline"></ion-icon>
+            </button>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_script %}
+<script>
+    (function () {
+        var checkbox = document.getElementById("acceptDosDonts");
+        var button = document.getElementById("dosDontsNextBtn");
+        function sync() { button.disabled = !checkbox.checked; }
+        checkbox.addEventListener("change", sync);
+        sync();
+    })();
+</script>
+{% endblock %}

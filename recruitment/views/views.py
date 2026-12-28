@@ -2393,10 +2393,11 @@ def candidate_conversion(request, cand_id, **kwargs):
             new_employee.save()
 
             work_info = new_employee.employee_work_info
-            work_info.job_position_id = candidate_obj.job_position_id
-            work_info.department_id = candidate_obj.job_position_id.department_id
             work_info.company_id = candidate_obj.recruitment_id.company_id
             work_info.save()
+            from onboarding.job_details import copy_job_details
+
+            copy_job_details(candidate_obj, new_employee)
 
             Document.objects.bulk_create(
                 [

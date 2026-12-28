@@ -21,6 +21,7 @@ class YourForm(forms.Form):
         pass
 """
 
+import html
 import re
 import uuid
 from datetime import date
@@ -33,6 +34,7 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm as UserForm
 from django.forms import DateInput, ValidationError
 from django.template.loader import render_to_string
+from django.utils.html import strip_tags
 from django.utils.translation import gettext_lazy as _
 
 from base.forms import ModelForm
@@ -822,6 +824,34 @@ class RolesResponsibilityForm(HorillaModelForm):
 
     def clean_roles_responsibilities(self):
         return _sanitize_rich_text(self.cleaned_data.get("roles_responsibilities", ""))
+
+
+def _rich_text_or_blank(value):
+    """Sanitized rich text; an emptied editor still posts markup ("<p><br></p>"), which counts as blank."""
+    value = _sanitize_rich_text(value) or ""
+    text = html.unescape(strip_tags(value)).replace("\u200b", "").replace("\ufeff", "")
+    return value if text.strip() else ""
+
+
+class DosDontsForm(HorillaModelForm):
+    """
+    Do's & Don'ts step - optional. The candidate's onboarding portal shows (and asks them to
+    acknowledge) whichever of the two is filled in; with both empty it has no such step.
+    """
+
+    class Meta:
+        model = OnboardingCandidateDetail
+        fields = ["dos", "donts"]
+        widgets = {
+            "dos": forms.Textarea(attrs={"data-summernote": "", "rows": 8}),
+            "donts": forms.Textarea(attrs={"data-summernote": "", "rows": 8}),
+        }
+
+    def clean_dos(self):
+        return _rich_text_or_blank(self.cleaned_data.get("dos"))
+
+    def clean_donts(self):
+        return _rich_text_or_blank(self.cleaned_data.get("donts"))
 
 
 class BackgroundVerificationForm(HorillaModelForm):

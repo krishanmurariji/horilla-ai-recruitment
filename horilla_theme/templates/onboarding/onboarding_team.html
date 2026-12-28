@@ -1,0 +1,77 @@
+{% extends "onboarding/self_onboarding_base.html" %}
+{% load i18n %}
+
+{% block extra_style %}
+.oh-team { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.5rem; }
+.oh-team--one { grid-template-columns: minmax(0, 420px); justify-content: center; }
+.oh-team__card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    min-width: 0;
+    padding: 2.25rem 1.5rem;
+    background: #fff;
+    border: 1px solid #ececec;
+    border-radius: 14px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.05);
+}
+.oh-team__photo {
+    width: 148px;
+    height: 148px;
+    border-radius: 50%;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 1.25rem;
+    background: var(--swz-accent-soft);
+    color: var(--swz-accent);
+    border: 4px solid var(--swz-accent-soft);
+}
+.oh-team__photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.oh-team__photo ion-icon { font-size: 84px; }
+.oh-team__roles { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 0.7rem; }
+.oh-team__role {
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--swz-accent-soft);
+    color: var(--swz-accent-text);
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+.oh-team__name { margin: 0; font-size: 1.25rem; font-weight: 700; color: #1c1c1c; word-break: break-word; }
+.oh-team__designation { margin: 4px 0 0; font-size: 0.9rem; color: #6c757d; }
+{% endblock %}
+
+{% block content %}
+<h1 class="oh-swz__title">{{ current_step_label }}</h1>
+<p class="oh-swz__subtitle">{% trans "The people who will help you settle in." %}</p>
+
+<div class="oh-team{% if members|length == 1 %} oh-team--one{% endif %}">
+    {% for member in members %}
+    <section class="oh-team__card">
+        <div class="oh-team__photo">
+            {% if member.has_photo %}
+            <img src="{% url 'onboarding-team-photo' token member.employee.pk %}" alt="{{ member.employee.get_full_name }}">
+            {% else %}
+            <ion-icon name="person" aria-hidden="true"></ion-icon>
+            {% endif %}
+        </div>
+        <div class="oh-team__roles">
+            {% for role in member.roles %}<span class="oh-team__role">{{ role }}</span>{% endfor %}
+        </div>
+        <h2 class="oh-team__name">{{ member.employee.get_full_name }}</h2>
+        {% if member.designation %}<p class="oh-team__designation">{{ member.designation }}</p>{% endif %}
+    </section>
+    {% endfor %}
+</div>
+<form method="post">
+    {% csrf_token %}
+    <div class="oh-swz__actions">
+        <button type="submit" style="background-color: var(--swz-accent); color: var(--swz-on-accent);" class="oh-btn">
+            {% trans "Next Step" %} <ion-icon class="ms-2" name="arrow-forward-outline"></ion-icon>
+        </button>
+    </div>
+</form>
+{% endblock %}

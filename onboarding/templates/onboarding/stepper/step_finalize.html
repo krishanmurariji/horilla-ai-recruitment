@@ -49,6 +49,25 @@
           <p class="oh-text-light m-0">{% trans "No roles & responsibilities written yet." %}</p>
           {% endif %}
         </div>
+        {% if detail.dos or detail.donts %}
+        {% if detail.dos %}
+        <div class="oh-finalize-card{% if not detail.donts %} oh-finalize-card--wide{% endif %}">
+          <div class="oh-finalize-card__title"><ion-icon name="checkmark-circle-outline"></ion-icon> {% trans "Do's" %}</div>
+          <div class="oh-finalize-card__scroll">{{ detail.dos|sanitize_html }}</div>
+        </div>
+        {% endif %}
+        {% if detail.donts %}
+        <div class="oh-finalize-card{% if not detail.dos %} oh-finalize-card--wide{% endif %}">
+          <div class="oh-finalize-card__title"><ion-icon name="close-circle-outline"></ion-icon> {% trans "Don'ts" %}</div>
+          <div class="oh-finalize-card__scroll">{{ detail.donts|sanitize_html }}</div>
+        </div>
+        {% endif %}
+        {% else %}
+        <div class="oh-finalize-card oh-finalize-card--wide">
+          <div class="oh-finalize-card__title"><ion-icon name="checkmark-circle-outline"></ion-icon> {% trans "Do's & Don'ts" %}</div>
+          <p class="oh-text-light m-0">{% trans "Not filled in, so the candidate won't see this step." %}</p>
+        </div>
+        {% endif %}
       </div>
 
       {% if portal_sent %}

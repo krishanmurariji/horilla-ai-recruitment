@@ -224,8 +224,8 @@
                   <div class="oh-sticky-table__td dateformat_changer">{{candidate.candidate_id.joining_date}}</div>
                   <div class="oh-sticky-table__td">
                      <div class="oh-checkpoint-badge oh-checkpoint-badge--secondary" >
-                        {% if candidate.candidate_id.onboarding_portal.count %}
-                        {{candidate.candidate_id.onboarding_portal.count}} / 7
+                        {% if candidate.candidate_id.onboarding_portal %}
+                        {{candidate.candidate_id.onboarding_portal.progress_label}}
                         {% else %}
                         0 / 7
                         {% endif %}
