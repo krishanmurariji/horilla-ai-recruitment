@@ -10,13 +10,14 @@ from django.utils.translation import gettext_lazy as _
 
 from employee.models import Employee
 from horilla.methods import get_horilla_model_class
-from horilla_views.cbv_methods import login_required
+from horilla_views.cbv_methods import login_required, permission_required
 from horilla_views.generic.cbv.views import HorillaFormView
 from payroll.forms.component_forms import AssetFineForm, LoanAccountForm
 from payroll.models.models import LoanAccount
 
 
 @method_decorator(login_required, name="dispatch")
+@method_decorator(permission_required("payroll.add_loanaccount"), name="dispatch")
 class AssetFineFormView(HorillaFormView):
     """
     form view for create asset assign form

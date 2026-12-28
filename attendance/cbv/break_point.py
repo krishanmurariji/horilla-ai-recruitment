@@ -15,7 +15,7 @@ from attendance.filters import AttendanceBreakpointFilter
 from attendance.forms import AttendanceValidationConditionForm
 from attendance.models import AttendanceValidationCondition
 from horilla.decorators import permission_required
-from horilla_views.cbv_methods import login_required
+from horilla_views.cbv_methods import form_permission_required, login_required
 from horilla_views.generic.cbv.views import (
     HorillaFormView,
     HorillaListView,
@@ -82,7 +82,10 @@ class BreakPointNavView(HorillaNavView):
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(
-    permission_required("attendance.view_attendancevalidationcondition"),
+    form_permission_required(
+        add="attendance.add_attendancevalidationcondition",
+        change="attendance.change_attendancevalidationcondition",
+    ),
     name="dispatch",
 )
 class BreakPointCreateForm(HorillaFormView):

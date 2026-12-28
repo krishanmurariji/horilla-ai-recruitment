@@ -327,7 +327,7 @@ class LeaveTypeCardView(HorillaCardView):
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(permission_required(perm="leave.view_leavetype"), name="dispatch")
+@method_decorator(permission_required(perm="leave.add_availableleave"), name="dispatch")
 class LeaveTypeAssignForm(HorillaFormView):
     """
     form view

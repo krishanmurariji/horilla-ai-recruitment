@@ -201,6 +201,13 @@ def check_candidate_self_tracking(request, instance, user_perm):
     return setting.candidate_self_tracking if setting else False
 
 
+def add_recruitment(request, instance, user_perm):
+    """
+    Duplicate entry of the recruitment row menu.
+    """
+    return request.user.has_perm("recruitment.add_recruitment")
+
+
 def change_recruitment(request, instance, user_perm):
     """
     Edit and dynamic link entries of the recruitment row menu.

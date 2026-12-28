@@ -62,9 +62,11 @@
                     <input type="hidden" name="company_id" value="{{ company.id }}">
                 {% endfor %}
             {% endif %}
+            {% if perms.payroll.change_payrollsettings %}
             <button class="h-[36px] btn self-end" type="submit">
                 {% trans 'Save' %}
             </button>
+            {% endif %}
         </div>
     </form>
 </div>

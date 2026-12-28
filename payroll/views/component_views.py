@@ -1578,6 +1578,10 @@ def create_loan(request):
     """
     instance_id = eval_validate(str(request.GET.get("instance_id")))
     instance = LoanAccount.objects.filter(id=instance_id).first()
+    if not request.user.has_perm(
+        "payroll.change_loanaccount" if instance else "payroll.add_loanaccount"
+    ):
+        return handle_no_permission(request)
     form = forms.LoanAccountForm(instance=instance)
     if request.method == "POST":
         form = forms.LoanAccountForm(request.POST, instance=instance)
@@ -1656,7 +1660,7 @@ def delete_loan(request):
 
 
 @login_required
-@permission_required("payroll.view_loanaccount")
+@permission_required("payroll.change_loanaccount")
 def edit_installment_amount(request):
     loan_id = request.GET.get("loan_id")
     ded_id = request.GET.get("ded_id")

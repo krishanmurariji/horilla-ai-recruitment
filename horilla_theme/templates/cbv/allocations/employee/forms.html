@@ -3,6 +3,7 @@
 <div class="oh-inner-sidebar-content">
     <div class="oh-inner-sidebar-content__header">
         <ul class="flex justify-end gap-3">
+            {% if steps.personal %}
             <li
                 class="oh-general__tab-link inline-block text-sm font-semibold p-0 mb-2"
                 role="button"
@@ -14,6 +15,8 @@
             >
                 {% trans "Personal Info" %}
             </li>
+            {% endif %}
+            {% if steps.work %}
             <li
                 class="oh-general__tab-link inline-block text-sm font-semibold p-0 mb-2"
                 role="button"
@@ -25,6 +28,8 @@
             >
                 {% trans "Work Info" %}
             </li>
+            {% endif %}
+            {% if steps.bank %}
             <li
                 class="oh-general__tab-link inline-block text-sm font-semibold p-0 mb-2"
                 role="button"
@@ -36,6 +41,8 @@
             >
                 {% trans "Bank Info" %}
             </li>
+            {% endif %}
+            {% if steps.personal %}
             <li
                 class="oh-general__tab-link inline-block text-sm font-semibold p-0 mb-2"
                 role="button"
@@ -47,6 +54,8 @@
             >
                 {% trans "Education" %}
             </li>
+            {% endif %}
+            {% if steps.personal %}
             <li
                 class="oh-general__tab-link inline-block text-sm font-semibold p-0 mb-2"
                 role="button"
@@ -58,6 +67,8 @@
             >
                 {% trans "Experience" %}
             </li>
+            {% endif %}
+            {% if steps.personal %}
             <li
                 class="oh-general__tab-link inline-block text-sm font-semibold p-0 mb-2"
                 role="button"
@@ -69,6 +80,7 @@
             >
                 {% trans "Emergency Contact" %}
             </li>
+            {% endif %}
         </ul>
     </div>
 

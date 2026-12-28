@@ -14,7 +14,11 @@ from django.utils.translation import gettext_lazy as _
 from base.filters import CompanyLeaveFilter
 from base.forms import CompanyLeaveForm
 from base.models import CompanyLeaves
-from horilla_views.cbv_methods import login_required, permission_required
+from horilla_views.cbv_methods import (
+    form_permission_required,
+    login_required,
+    permission_required,
+)
 from horilla_views.generic.cbv.views import (
     HorillaDetailedView,
     HorillaFormView,
@@ -126,6 +130,13 @@ class CompanyLeaveDetailView(HorillaDetailedView):
 
 
 @method_decorator(login_required, name="dispatch")
+@method_decorator(
+    form_permission_required(
+        add="base.add_companyleaves",
+        change="base.change_companyleaves",
+    ),
+    name="dispatch",
+)
 class CompanyleaveFormView(HorillaFormView):
     """
     form view for create button

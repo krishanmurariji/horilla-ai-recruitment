@@ -37,6 +37,7 @@ from base.methods import (
 from base.models import Company
 from employee.models import Employee, EmployeeWorkInformation
 from horilla.decorators import (
+    handle_no_permission,
     hx_request_required,
     login_required,
     owner_can_enter,
@@ -462,6 +463,11 @@ def settings(request):
     """
     This method is used to render settings template
     """
+    if request.method == "POST" and not request.user.has_perm(
+        "payroll.change_payrollsettings"
+    ):
+        return handle_no_permission(request)
+
     instance = PayrollSettings.objects.first()
     currency_form = PayrollSettingsForm(instance=instance)
     selected_company_id = request.session.get("selected_company")

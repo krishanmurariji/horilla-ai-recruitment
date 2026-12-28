@@ -136,6 +136,7 @@ def asset_creation(request, asset_category_id):
 
 @login_required
 @hx_request_required
+@permission_required("asset.add_assetreport")
 def add_asset_report(request, asset_id=None):
     """
     Function for adding asset report to the asset

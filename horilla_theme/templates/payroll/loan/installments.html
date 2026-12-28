@@ -108,6 +108,7 @@
                                 {{ deduction.one_time_date|selected_format:request.user.employee_get.get_company }}
                             </td>
                             <td class="text-sm text-left p-3 text-[#666]">
+                                {% if perms.payroll.change_loanaccount %}
                                 <input
                                     name="amount"
                                     class="px-3 py-2 rounded border border-transparent bg-white focus:border-primary-600 focus:outline-none focus:bg-gray-100"
@@ -120,6 +121,9 @@
                                     align="center"
                                     value="{{ deduction.amount|floatformat:2 }}"
                                 >
+                                {% else %}
+                                {{ deduction.amount|floatformat:2 }}
+                                {% endif %}
                             </td>
                             <td class="text-sm text-left p-3 text-[#666]">
                                 {% if deduction.installment_payslip %}

@@ -1,6 +1,6 @@
 {% load i18n %}
 <div class="oh-btn-group" onclick="event.stopPropagation();">
-    {% if not instance.is_compensatory_leave %}
+    {% if perms.leave.add_availableleave and not instance.is_compensatory_leave %}
     <a data-toggle="oh-modal-toggle" data-target="#genericModal"
         hx-get="{% url 'assign-one' instance.id %}" hx-target="#genericModalBody" class="oh-btn oh-btn--light-bkg w-100 text-success" title="{% trans 'Assign' %}">
         <ion-icon class="me-1" name="checkmark-done-outline"></ion-icon>

@@ -16,6 +16,7 @@ from asset.filters import AssetFilter
 from asset.forms import AssetCategoryForm, AssetForm, AssetReportForm
 from asset.models import Asset, AssetCategory, AssetDocuments, AssetReport
 from horilla_views.cbv_methods import (
+    form_permission_required,
     hx_request_required,
     login_required,
     permission_required,
@@ -25,7 +26,12 @@ from horilla_views.views import HorillaDeleteConfirmationView
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(permission_required("asset.view_assetcategory"), name="dispatch")
+@method_decorator(
+    form_permission_required(
+        add="asset.add_assetcategory", change="asset.change_assetcategory"
+    ),
+    name="dispatch",
+)
 class AssetCategoryFormView(HorillaFormView):
     """
     form view for create asset category
@@ -94,7 +100,7 @@ class AssetFormView(HorillaFormView):
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(permission_required("asset.view_assetcategory"), name="dispatch")
+@method_decorator(permission_required("asset.add_assetcategory"), name="dispatch")
 class AssetCategoryDuplicateFormView(HorillaFormView):
     """
     form view for create duplicate asset category
@@ -132,7 +138,7 @@ class AssetCategoryDuplicateFormView(HorillaFormView):
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(permission_required("asset.view_asset"), name="dispatch")
+@method_decorator(permission_required("asset.add_asset"), name="dispatch")
 class AssetDuplicateFormView(HorillaFormView):
     """
     form view for create duplicate for asset
@@ -174,6 +180,7 @@ class AssetDuplicateFormView(HorillaFormView):
 
 
 @method_decorator(login_required, name="dispatch")
+@method_decorator(permission_required("asset.add_assetreport"), name="dispatch")
 class AssetReportFormView(HorillaFormView):
     """
     form view for create button

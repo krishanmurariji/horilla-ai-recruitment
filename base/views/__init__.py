@@ -187,6 +187,7 @@ from horilla.decorators import (
     employee_of,
     delete_permission,
     duplicate_permission,
+    handle_no_permission,
     hx_request_required,
     login_required,
     manager_can_enter,
@@ -7471,6 +7472,12 @@ class EnableIntegrationsView(View):
         if not app_label:
             messages.error(request, "Missing app_label")
             return HttpResponse("<script>window.location.reload()</script>")
+
+        # Google Meet shows its switch only to those who may change its credentials.
+        if app_label == "horilla_meet" and not request.user.has_perm(
+            "horilla_meet.change_googlecloudcredential"
+        ):
+            return handle_no_permission(request)
 
         selected_company = request.session.get("selected_company")
         if selected_company and selected_company != "all":

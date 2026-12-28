@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n generic_template_filters %}
 
 <div onclick="event.stopPropagation()" class="oh-btn-group">
 	{% if perms.recruitment.change_candidate %}
@@ -94,6 +94,7 @@
 		<ion-icon name="chatbubbles-outline"></ion-icon>
 	</button>
 
+	{% if "employee.cbv.allocations.allocations_accessibility"|accessibility:instance %}
 	<button
 		type="button"
 		class="oh-btn oh-btn--light-bkg w-100"
@@ -105,6 +106,7 @@
 	>
 		<ion-icon name="layers-outline"></ion-icon>
 	</button>
+	{% endif %}
 
 	{% if perms.recruitment.change_candidate %}
 		<span
