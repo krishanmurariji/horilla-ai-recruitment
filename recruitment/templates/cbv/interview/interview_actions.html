@@ -1,4 +1,4 @@
-{% load i18n horillafilters %}
+{% load i18n horillafilters recruitmentfilters %}
 {% comment %}
     Row actions of the interview list as the three-dot hover menu (styles and script come from
     generic/row_action_menu_assets.html, included once by inherit_script.html).
@@ -75,7 +75,8 @@
 			{% endif %}
 		{% endif %}
 	{% endif %}
-	{% if perms.recruitment.change_interviewschedule or request.user.employee_get in instance.employee_id.all %}
+	{# the same people the edit form lets in: an interviewer without that permission only joins the meeting #}
+	{% if perms.recruitment.change_interviewschedule or request.user|is_stagemanager %}
 		<a
 			role="menuitem"
 			href="#"

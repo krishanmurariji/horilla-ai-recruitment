@@ -8,14 +8,14 @@ lock itself an error.
 from unittest import mock
 
 from django.db.models.query import QuerySet
-from django.test import TestCase
 
 from base.models import Company, Department, JobPosition
+from horilla.isolated_testcase import IsolatedTestCase
 from recruitment.cbv.pipeline import _save_rejection
 from recruitment.models import Candidate, RejectedCandidate, RejectReason, Recruitment
 
 
-class SaveRejectionTests(TestCase):
+class SaveRejectionTests(IsolatedTestCase):
     def setUp(self):
         self.company = Company.objects.create(
             company="Test Co", address="x", country="x", state="x", city="x", zip="00000"

@@ -1,6 +1,7 @@
 {% load basefilters %}
-{% load i18n %}
-{% if perms.recruitment.change_interviewschedule or request.user.employee_get in instance.employee_id.all %}
+{% load i18n recruitmentfilters %}
+{# the same people the edit form lets in: an interviewer without that permission doesn't get a dead button #}
+{% if perms.recruitment.change_interviewschedule or request.user|is_stagemanager %}
     <a hx-get="{% url 'edit-interview' instance.id %}"
     hx-target='#genericModalBody'
     data-toggle="oh-modal-toggle"

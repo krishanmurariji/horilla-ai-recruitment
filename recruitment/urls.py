@@ -36,7 +36,7 @@ from recruitment.views import candidate_intake as candidate_intake_views
 from recruitment.views import candidate_notes
 from recruitment.views import dashboard as views_dashboard
 from recruitment.views import job_suggestion as job_suggestion_views
-from recruitment.views import linkedin, search, surveys, views
+from recruitment.views import linkedin, portal_photos, search, surveys, views
 from recruitment.views import resume_autofill as resume_autofill_views
 
 urlpatterns = [
@@ -866,6 +866,16 @@ urlpatterns = [
         "candidate-logout/",
         views.candidate_logout,
         name="candidate-logout",
+    ),
+    path(
+        "candidate-portal-photo/",
+        portal_photos.candidate_portal_photo,
+        name="candidate-portal-photo",
+    ),
+    path(
+        "candidate-portal-person-photo/<int:employee_id>/",
+        portal_photos.candidate_portal_person_photo,
+        name="candidate-portal-person-photo",
     ),
     path(
         "create-reject-reason/", views.create_reject_reason, name="create-reject-reason"

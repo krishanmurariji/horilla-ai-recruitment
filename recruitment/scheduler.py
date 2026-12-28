@@ -119,7 +119,7 @@ def recruitment_end_date_reminder():
                 verb_fr=f"Le recrutement {rec} se termine le {rec.end_date} "
                 f"({END_DATE_REMINDER_DAYS_BEFORE} jours restants).",
                 icon="time-outline",
-                redirect=reverse("pipeline"),
+                redirect=reverse("cbv-pipeline"),
             )
         if mail_template:
             _send_closing_reminder_mail(rec, mail_template.body, email_backend)

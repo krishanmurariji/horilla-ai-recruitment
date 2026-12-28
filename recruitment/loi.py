@@ -17,6 +17,8 @@ name + "Talent Acquisition Team") already signs every mail this app
 sends, so one here too would just be a duplicate.
 """
 
+import contextlib
+import datetime
 import secrets
 
 from django.contrib import messages
@@ -26,6 +28,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.utils.html import escape
 from django.utils.translation import gettext_lazy as _
 
@@ -33,11 +36,13 @@ from base.mail_letterhead import (
     attach_letterhead_images,
     get_gradient_bar_bytes,
     get_watermark_bytes,
+    logo_available,
     render_letterhead_content,
 )
 from base.models import Company
 from horilla.decorators import hx_request_required, login_required, manager_can_enter
 from horilla.http import HorillaRedirect
+from notifications.signals import notify
 from recruitment.models import Candidate, CandidateLOIResponse
 
 LOI_SUBJECT = "Letter of Intent"
@@ -74,12 +79,11 @@ def _get_or_create_pending_response(candidate):
     link keeps working rather than silently going stale the moment a
     follow-up LOI goes out.
     """
-    loi_response, _created = CandidateLOIResponse.objects.get_or_create(
+    return CandidateLOIResponse.objects.get_or_create(
         candidate_id=candidate,
         status="pending",
         defaults={"token": secrets.token_urlsafe(32)},
     )
-    return loi_response
 
 
 def _response_buttons_html_for(request, loi_response):
@@ -92,10 +96,25 @@ def _response_buttons_html_for(request, loi_response):
     return _response_buttons_markup(accept_url, decline_url)
 
 
-def _compose_body_html(candidate, message_html, buttons_html):
+def _joining_date_from(request):
+    """The optional joining date typed on the compose form, or None if blank or not a date."""
+    raw = (request.POST.get("joining_date") or "").strip()
+    try:
+        return datetime.date.fromisoformat(raw) if raw else None
+    except ValueError:
+        return None
+
+
+def _compose_body_html(candidate, message_html, buttons_html, joining_date=None):
+    joining_html = ""
+    if joining_date:
+        joining_html = (
+            f"<p><strong>{_('Joining date')}:</strong> {escape(date_format(joining_date, 'j F Y'))}</p>"
+        )
     return (
         f"<p>{_('Dear')} {escape(candidate.name)},</p>"
         f"<p>{message_html}</p>"
+        f"{joining_html}"
         f"{buttons_html}"
     )
 
@@ -109,7 +128,7 @@ def _prepare_preview_html(html, company):
     preview and the frozen sent-mail snapshot alike.
     """
     preview_html = html.replace("cid:letterhead_gradient", reverse("loi-preview-gradient"))
-    if company and company.icon:
+    if logo_available(company):
         preview_html = preview_html.replace("cid:letterhead_logo", company.icon.url)
         preview_html = preview_html.replace(
             "cid:letterhead_watermark",
@@ -157,10 +176,11 @@ def send_loi(request, cand_id):
 
     message = request.POST.get("message", "").strip()
     message_html = escape(message).replace("\n", "<br>")
-    loi_response_row = _get_or_create_pending_response(candidate)
+    loi_response_row, row_created = _get_or_create_pending_response(candidate)
     buttons_html = _response_buttons_html_for(request, loi_response_row)
 
-    render_bdy = _compose_body_html(candidate, message_html, buttons_html)
+    joining_date = _joining_date_from(request)
+    render_bdy = _compose_body_html(candidate, message_html, buttons_html, joining_date)
     letterhead_bdy, company, _has_logo = render_letterhead_content(
         render_bdy,
         tag_label=LOI_TAG_LABEL,
@@ -191,9 +211,15 @@ def send_loi(request, cand_id):
                 "sent_by",
             ]
         )
-        Candidate.objects.filter(pk=candidate.pk).update(offer_letter_status="sent")
+        sent_fields = {"offer_letter_status": "sent"}
+        if joining_date:
+            sent_fields["joining_date"] = joining_date
+        Candidate.objects.filter(pk=candidate.pk).update(**sent_fields)
         messages.success(request, _("Letter of Intent sent to candidate"))
     except Exception as e:
+        if row_created:
+            # nothing reached the candidate, so leave no link behind for this attempt
+            loi_response_row.delete()
         messages.error(request, _("Something went wrong: %(error)s") % {"error": e})
     return HorillaRedirect(request)
 
@@ -219,7 +245,7 @@ def loi_preview(request, cand_id):
         message_html = f'<span style="color:#aaaaaa;">{escape(placeholder)}</span>'
 
     buttons_html = _response_buttons_markup("javascript:void(0)", "javascript:void(0)")
-    render_bdy = _compose_body_html(candidate, message_html, buttons_html)
+    render_bdy = _compose_body_html(candidate, message_html, buttons_html, _joining_date_from(request))
     letterhead_bdy, company, _has_logo = render_letterhead_content(
         render_bdy,
         tag_label=LOI_TAG_LABEL,
@@ -256,6 +282,27 @@ def loi_sent_preview(request, response_id):
     return HttpResponse(_prepare_preview_html(loi_resp.rendered_body, loi_resp.company))
 
 
+def _bell_sender_of_response(loi_resp, sender):
+    """A bell notification for whoever sent the LOI, next to the email below."""
+    user = getattr(sender, "employee_user_id", None)
+    if not user:
+        return
+    candidate = loi_resp.candidate_id
+    accepted = loi_resp.status == "accepted"
+    verb = (
+        _("%(name)s accepted the Letter of Intent") if accepted else _("%(name)s declined the Letter of Intent")
+    ) % {"name": candidate.name}
+    # a savepoint, so a failure here can never break the candidate's response page
+    with contextlib.suppress(Exception), transaction.atomic():
+        notify.send(
+            sender,
+            recipient=user,
+            verb=str(verb),
+            icon="checkmark-circle-outline" if accepted else "close-circle-outline",
+            redirect=str(candidate.get_profile_url()),
+        )
+
+
 def _notify_sender_of_response(request, loi_resp):
     """
     Tells whoever clicked Send that the candidate has responded - best
@@ -266,6 +313,7 @@ def _notify_sender_of_response(request, loi_resp):
     sender = loi_resp.sent_by
     if not sender:
         return
+    _bell_sender_of_response(loi_resp, sender)
     to_email = sender.get_mail() if hasattr(sender, "get_mail") else None
     if not to_email:
         return

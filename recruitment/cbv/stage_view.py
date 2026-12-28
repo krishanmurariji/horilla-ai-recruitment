@@ -247,7 +247,7 @@ class StageFormView(HorillaFormView):
                         verb_fr=f"L'étape {stage_obj} a été mise à jour dans le recrutement\
                             {stage_obj.recruitment_id}. Vous avez été choisi(e) comme l'un des responsables",
                         icon="people-circle",
-                        redirect=reverse("pipeline"),
+                        redirect=reverse("cbv-pipeline"),
                     )
                 # Refresh pipeline tab content immediately after creating a stage.
                 targets_to_reload.append("#applyFilter")

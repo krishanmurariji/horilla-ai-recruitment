@@ -18,15 +18,11 @@
   </head>
   <body>
     <div id="main">
-      {% if messages %}
-    <div class="oh-alert-container">
-        {% for message in messages %}
-        <div class="oh-alert oh-alert--animated {{message.tags}}">
-              {{ message }}
-        </div>
-        {% endfor %}
-    </div>
-    {% endif %}
+      {% comment %}
+      The page itself says the application went through; the "Application saved." toast only covered the tick.
+      The loop still reads the messages, so they don't turn up on a later page.
+      {% endcomment %}
+      {% for message in messages %}{% endfor %}
       <main class="oh-onboarding">
         <div class="oh-onboarding-card oh-onboarding-card--top-bar">
           <div

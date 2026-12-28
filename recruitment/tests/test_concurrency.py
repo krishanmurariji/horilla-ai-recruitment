@@ -26,13 +26,14 @@ import threading
 
 from django.contrib.auth.models import Permission
 from django.db import close_old_connections
-from django.test import Client, TransactionTestCase
+from django.test import Client
 
+from horilla.isolated_testcase import IsolatedTransactionTestCase
 from recruitment.factories import CompanyFactory, EmployeeFactory, RecruitmentFactory
 from recruitment.models import Candidate, CandidateDocumentRequest
 
 
-class DocumentRequestRaceConditionTests(TransactionTestCase):
+class DocumentRequestRaceConditionTests(IsolatedTransactionTestCase):
     """
     onboarding/stepper.py:document_request_modal - two near-simultaneous
     submissions of the same title for the same candidate should produce

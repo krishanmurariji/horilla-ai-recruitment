@@ -881,7 +881,7 @@ class CandidateMovePipelineFormView(HorillaFormView):
             self.request,
             _("Candidate moved to %(job)s.") % {"job": target_recruitment},
         )
-        return self.HttpResponse()
+        return self.HttpResponse(targets_to_reload=[".reload-profile-view"])
 
 
 @method_decorator(login_required, name="dispatch")
@@ -1000,7 +1000,8 @@ class CandidateUpdateStatusFormView(HorillaFormView):
                 self.request,
                 _("Candidate moved to %(job)s.") % {"job": target_recruitment},
             )
-        return self.HttpResponse()
+        # on the candidate's profile page, redraw the header so its stage badge shows the new stage
+        return self.HttpResponse(targets_to_reload=[".reload-profile-view"])
 
 
 def _save_rejection(candidate, description, reasons):

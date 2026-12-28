@@ -17,8 +17,8 @@ from unittest.mock import patch
 import requests
 from django.core.cache import cache
 from django.core.files.base import ContentFile
-from django.test import Client, TestCase, TransactionTestCase, override_settings
-from horilla.isolated_testcase import IsolatedTestCase
+from django.test import Client, TestCase, override_settings
+from horilla.isolated_testcase import IsolatedTestCase, IsolatedTransactionTestCase
 
 from base.models import Company, Department, JobPosition
 from employee.models import Employee
@@ -459,7 +459,7 @@ class PlainErrorTests(TestCase):
         )
 
 
-class ConcurrentAutomaticScoringTests(TransactionTestCase):
+class ConcurrentAutomaticScoringTests(IsolatedTransactionTestCase):
     """
     Answers a real question: if multiple applicants submit at the same
     moment, does the automatic post_save -> transaction.on_commit ->
@@ -506,11 +506,6 @@ class ConcurrentAutomaticScoringTests(TransactionTestCase):
         # while a later test runs.
         for thread in set(threading.enumerate()) - self._threads_at_start:
             thread.join(timeout=15)
-        # Same cleanup ManualTriggerViewTests does - ThreadLocalMiddleware
-        # stashes the request in a ContextVar that outlives this test.
-        from horilla.horilla_middlewares import _thread_locals
-
-        _thread_locals.request = None
         super().tearDown()
 
     @staticmethod

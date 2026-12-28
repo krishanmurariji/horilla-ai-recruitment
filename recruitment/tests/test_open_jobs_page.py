@@ -1,11 +1,11 @@
-from django.test import TestCase
 from django.urls import reverse
 
 from base.models import Department, JobPosition
+from horilla.isolated_testcase import IsolatedTestCase
 from recruitment.models import Recruitment, Skill
 
 
-class OpenJobsPageTests(TestCase):
+class OpenJobsPageTests(IsolatedTestCase):
     def get(self):
         return self.client.get(reverse("open-recruitments"))
 

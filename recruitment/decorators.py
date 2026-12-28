@@ -15,7 +15,7 @@ from django.utils.translation import gettext as _
 from employee.models import Employee
 from horilla.config import logger
 from horilla.methods import handle_no_permission
-from recruitment.models import Candidate, Recruitment, Stage
+from recruitment.models import Candidate, InterviewSchedule, Recruitment, Stage
 
 
 def decorator_with_arguments(decorator):
@@ -184,6 +184,27 @@ def recruitment_manager_can_enter(function, perm):
     return _function
 
 
+@decorator_with_arguments
+def interviewer_can_enter(function, perm):
+    """
+    Like recruitment_manager_can_enter, and also lets in anyone who is an interviewer on at least one
+    interview. The interview views then show such a person only their own interviews.
+    """
+
+    def _function(request, *args, **kwargs):
+        user = request.user
+        employee = Employee.objects.filter(employee_user_id=user).first()
+        if (
+            user.has_perm(perm)
+            or Recruitment.objects.filter(recruitment_managers=employee).exists()
+            or (employee and InterviewSchedule.objects.filter(employee_id=employee).exists())
+        ):
+            return function(request, *args, **kwargs)
+        return handle_no_permission(request)
+
+    return _function
+
+
 def candidate_login_required(view_func):
     @wraps(view_func)
     def _wrapped_view(request, *args, **kwargs):
@@ -236,6 +257,6 @@ def candidate_login_required(view_func):
                     return render(request, "went_wrong.html", status=404)
                 raise e
             return func
-        return redirect("candidate-login/")
+        return redirect("candidate-login")
 
     return _wrapped_view

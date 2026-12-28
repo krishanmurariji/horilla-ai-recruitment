@@ -1,6 +1,8 @@
 {% load i18n %} {% load horillafilters %} {% load static %}
 <div class="d-flex justify-content-end">
 	<div class="oh-btn-group mb-4">
+		{# a verified document is not the candidate's to replace (staff, signed in, still can) #}
+		{% if request.user.is_authenticated or document.status != "approved" %}
 		<a
 			type="submit"
 			hx-get="{% url 'candidate-file-upload' document.id %}"
@@ -11,6 +13,7 @@
 		>
 			<ion-icon name="attach-outline"></ion-icon>
 		</a>
+		{% endif %}
 		{% if document.document %}
 		<a
 			href="data:{{ content_type }};base64,{{ file_content|base64_encode }}"
