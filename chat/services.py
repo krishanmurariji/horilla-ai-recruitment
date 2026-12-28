@@ -64,9 +64,20 @@ def _announce(conversation, event, keys=None):
     transaction.on_commit(lambda: realtime.notify(keys, event, conversation_id))
 
 
-def _system_message(conversation, text):
+def _system_message(conversation, text, actor=None):
+    """
+    A note in the conversation ("Asha created the group"). ``actor``, when given, is who did it: the note is
+    recorded as theirs (shown the same, as a note), so it is unread for everyone else but not for them.
+    """
     now = timezone.now()
-    message = Message.objects.create(conversation=conversation, body=text, is_system=True, created_at=now)
+    by = None
+    if actor is not None:
+        by = Participant.objects.filter(
+            actor.participant_filter(), conversation=conversation, left_at__isnull=True
+        ).first()
+    message = Message.objects.create(
+        conversation=conversation, body=text, is_system=True, sender=by, created_at=now
+    )
     Conversation.objects.filter(pk=conversation.pk).update(last_message_at=now)
     return message
 
@@ -191,6 +202,7 @@ def create_group(actor, title, employees=(), candidates=()):
     _system_message(
         conversation,
         _("%(name)s created the group \"%(title)s\"") % {"name": actor.employee.get_full_name(), "title": title},
+        actor=actor,
     )
     _announce(conversation, "conversation")
     return conversation
@@ -218,6 +230,7 @@ def add_members(actor, conversation, employees=(), candidates=()):
         _system_message(
             conversation,
             _("%(name)s added %(people)s") % {"name": actor.employee.get_full_name(), "people": names},
+            actor=actor,
         )
         _announce(conversation, "conversation")
     return added
@@ -239,6 +252,7 @@ def remove_member(actor, conversation, participant):
     _system_message(
         conversation,
         _("%(name)s removed %(person)s") % {"name": actor.employee.get_full_name(), "person": participant.display_name()},
+        actor=actor,
     )
     _ensure_admin(conversation)
     _announce(conversation, "conversation", keys)
@@ -296,6 +310,7 @@ def rename_group(actor, conversation, title):
     _system_message(
         conversation,
         _("%(name)s renamed the group to \"%(title)s\"") % {"name": actor.employee.get_full_name(), "title": title},
+        actor=actor,
     )
     _announce(conversation, "conversation")
 
@@ -451,7 +466,10 @@ def has_unread(actor):
 
 def conversation_rows(actor, query=""):
     """The actor's conversations, newest first, each with its title, avatar, last message and unread count."""
-    last_message = Message.objects.filter(conversation=OuterRef("conversation")).order_by("-created_at", "-id")
+    # the preview shows the newest message still there: a deleted one would only say "This message was deleted"
+    last_message = Message.objects.filter(conversation=OuterRef("conversation"), deleted_at__isnull=True).order_by(
+        "-created_at", "-id"
+    )
     rows = (
         memberships(actor)
         .select_related("conversation")

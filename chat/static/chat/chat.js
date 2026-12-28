@@ -88,6 +88,41 @@
     return div.innerHTML;
   }
 
+  function askConfirm(text, okLabel) {
+    // a small dialog inside the panel instead of the browser's confirm(), which looks out of place and which
+    // some embedded browsers close on their own
+    return new Promise(function (resolve) {
+      var old = drawer.querySelector(".ch-confirm");
+      if (old) old.remove();
+      var box = document.createElement("div");
+      box.className = "ch-confirm";
+      box.setAttribute("role", "alertdialog");
+      box.setAttribute("aria-modal", "true");
+      box.innerHTML =
+        '<div class="ch-confirm__card"><p>' + escapeHtml(text) + "</p>" +
+        '<div class="ch-confirm__actions"><button type="button" class="ch-btn ch-btn--ghost" data-answer="no">' +
+        escapeHtml(t.i18nCancel || "Cancel") + '</button><button type="button" class="ch-btn ch-btn--danger-solid" data-answer="yes">' +
+        escapeHtml(okLabel || "OK") + "</button></div></div>";
+      function finish(answer) {
+        box.remove();
+        document.removeEventListener("keydown", onKey, true);
+        resolve(answer);
+      }
+      function onKey(event) {
+        if (event.key === "Escape") { event.stopPropagation(); finish(false); }
+      }
+      box.addEventListener("click", function (event) {
+        event.stopPropagation();
+        var button = event.target.closest("[data-answer]");
+        if (button) finish(button.dataset.answer === "yes");
+        else if (event.target === box) finish(false);
+      });
+      document.addEventListener("keydown", onKey, true);
+      panel.appendChild(box);
+      box.querySelector('[data-answer="yes"]').focus();
+    });
+  }
+
   function setDot(on) {
     dot.hidden = !on;
     // other places that show the same dot (the candidate portal's bottom bar)
@@ -479,7 +514,7 @@
   });
 
   document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && state.open) closeDrawer();
+    if (event.key === "Escape" && state.open && !drawer.querySelector(".ch-confirm")) closeDrawer();
   });
 
   drawer.addEventListener("click", function (event) {
@@ -552,26 +587,33 @@
       });
     }
     if ("chDelete" in d) {
-      if (!confirm(t.i18nDelete)) return;
-      return post(base + "m/" + d.chDelete + "/delete/", {}).then(function () {
-        refreshMessages();
-        refreshList();
+      return askConfirm(t.i18nDelete, t.i18nDeleteOk).then(function (yes) {
+        if (!yes) return;
+        return post(base + "m/" + d.chDelete + "/delete/", {}).then(function () {
+          refreshMessages();
+          refreshList();
+        });
       }).catch(function (error) { alert(error.message); });
     }
     if ("chInfo" in d) return showGroupInfo(d.chInfo);
     if ("chLeave" in d) {
-      if (!confirm(t.i18nLeave)) return;
-      return post(base + "c/" + d.chLeave + "/leave/", {}).then(function () {
-        backToList();
-        showList();
+      return askConfirm(t.i18nLeave, t.i18nLeaveOk).then(function (yes) {
+        if (!yes) return;
+        return post(base + "c/" + d.chLeave + "/leave/", {}).then(function () {
+          backToList();
+          showList();
+        });
       }).catch(function (error) { alert(error.message); });
     }
     if ("chRemove" in d || "chAdmin" in d) {
       var id = state.conversation;
       var action = "chRemove" in d ? "remove" : "admin";
-      if (action === "remove" && !confirm(t.i18nRemove)) return;
-      return post(base + "c/" + id + "/members/" + (d.chRemove || d.chAdmin) + "/" + action + "/", {}).then(function () {
-        showGroupInfo(id);
+      var asked = action === "remove" ? askConfirm(t.i18nRemove, t.i18nRemoveOk) : Promise.resolve(true);
+      return asked.then(function (yes) {
+        if (!yes) return;
+        return post(base + "c/" + id + "/members/" + (d.chRemove || d.chAdmin) + "/" + action + "/", {}).then(function () {
+          showGroupInfo(id);
+        });
       }).catch(function (error) { alert(error.message); });
     }
   });
