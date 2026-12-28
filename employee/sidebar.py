@@ -115,8 +115,8 @@ def employee_accessibility(request, submenu, user_perms, *args, **kwargs):
     cache_key = request.session.session_key + "accessibility_filter"
     employee = getattr(request.user, "employee_get", None)
     return (
-        is_reportingmanager(request.user)
-        or request.user.has_perm("employee.view_employee")
+        request.user.has_perm("employee.view_employee")
+        or is_reportingmanager(request.user)
         or check_is_accessible("employee_view", cache_key, employee)
     )
 

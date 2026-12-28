@@ -7,14 +7,20 @@ link of the entry they get: an employee's Leave > Dashboard opens their own
 leave page. That must not reach the next person's menu.
 """
 
+import datetime
 from importlib import import_module
+from unittest.mock import patch
 
 from django.apps import apps
 from django.conf import settings
-from django.test import override_settings
+from django.test import RequestFactory, override_settings
 from django.urls import reverse
 
+from base.models import Department, JobPosition
+from base.templatetags.basefilters import is_reportingmanager
+from horilla.config import once_per_menu, sidebar
 from horilla.test_access_control import AccessTestCase
+from recruitment.models import Candidate, InterviewSchedule, Recruitment
 
 
 def shared_menu_lists():
@@ -73,3 +79,64 @@ class SideMenuTests(AccessTestCase):
         self.links(self.admin)
         link = self.links(self.admin)["leave", "Assigned Leave"]
         self.assertEqual(link, reverse("assign-view") + "?field=leave_type_id")
+
+    def test_only_an_interviewer_sees_the_interviews(self):
+        department = Department.objects.create(department="Menu")
+        job = JobPosition.objects.create(job_position="Menu", department_id=department)
+        recruitment = Recruitment.objects.create(title="Menu", job_position_id=job)
+        recruitment.open_positions.add(job)
+        candidate = Candidate.objects.create(
+            name="Menu",
+            email="menu@example.com",
+            recruitment_id=recruitment,
+            job_position_id=job,
+        )
+        interview = InterviewSchedule.objects.create(
+            candidate_id=candidate,
+            interview_date=datetime.date(2030, 1, 1),
+            interview_time=datetime.time(10, 0),
+        )
+        recruitment.recruitment_managers.add(self.mgr, self.stranger)
+        interview.employee_id.add(self.mgr)
+        self.assertIn(("recruitment", "Interview"), self.links(self.mgr_user))
+        self.assertNotIn(("recruitment", "Interview"), self.links(self.employee))
+
+
+class OncePerMenuTests(AccessTestCase):
+    """A question several entries ask is answered once, for one menu only."""
+
+    def request(self):
+        request = RequestFactory().get("/")
+        request.user = self.stranger_user
+        request.session = self.client.session
+        return request
+
+    def test_the_answer_is_kept_for_one_menu(self):
+        asked = []
+        check = once_per_menu(lambda user: asked.append(user) or False)
+
+        def build(request):
+            return [check(request.user), check(request.user)]
+
+        with patch("horilla.config._build_sidebar", build):
+            self.assertEqual(sidebar(self.request()), [False, False])
+            self.assertEqual(len(asked), 1)
+            sidebar(self.request())
+        self.assertEqual(len(asked), 2)
+        check(self.stranger_user)
+        check(self.stranger_user)
+        self.assertEqual(len(asked), 4)
+
+    def test_it_is_forgotten_when_the_menu_fails(self):
+        with patch("horilla.config._build_sidebar", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                sidebar(self.request())
+        self.assertFalse(hasattr(self.stranger_user, "_menu_answers"))
+
+    def test_a_new_manager_is_one_at_once(self):
+        sidebar(self.request())
+        self.assertFalse(is_reportingmanager(self.stranger_user))
+        work = self.owner.employee_work_info
+        work.reporting_manager_id = self.stranger
+        work.save()
+        self.assertTrue(is_reportingmanager(self.stranger_user))

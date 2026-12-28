@@ -6,6 +6,7 @@ Horilla app configurations
 
 import importlib
 import logging
+from functools import wraps
 
 from django.apps import apps
 from django.conf import settings
@@ -25,6 +26,26 @@ def import_method(accessibility):
     return accessibility_method
 
 
+def once_per_menu(check):
+    """
+    Decorate a ``check(user)`` that several menu entries ask.
+
+    While one side menu is built, its answer is kept on the user object. It is
+    forgotten when the menu is done, so everywhere else the check runs as usual.
+    """
+
+    @wraps(check)
+    def wrapper(user):
+        answers = getattr(user, "_menu_answers", None)
+        if not isinstance(answers, dict):
+            return check(user)
+        if check not in answers:
+            answers[check] = check(user)
+        return answers[check]
+
+    return wrapper
+
+
 def sidebar(request):
     """
     Build the sidebar menu list for the requesting user.
@@ -41,6 +62,14 @@ def sidebar(request):
     user's permission-scoped menu into another's response under
     concurrency. Returning the value directly avoids all of that.
     """
+    request.user._menu_answers = {}  # see once_per_menu
+    try:
+        return _build_sidebar(request)
+    finally:
+        del request.user._menu_answers
+
+
+def _build_sidebar(request):
     base_dir_apps = get_apps_in_base_dir()
     menus = []
 

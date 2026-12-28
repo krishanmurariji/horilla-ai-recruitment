@@ -15,6 +15,7 @@ from django.utils import timezone
 from django.utils.formats import date_format
 from django.utils.translation import gettext as _
 
+from horilla.config import once_per_menu
 from horilla_auth.models import HorillaUser
 
 # from django.forms.boundfield
@@ -23,6 +24,7 @@ register = template.Library()
 
 
 @register.filter(name="is_stagemanager")
+@once_per_menu
 def is_stagemanager(user):
     """
     This method is used to check the employee is stage or recruitment manager
