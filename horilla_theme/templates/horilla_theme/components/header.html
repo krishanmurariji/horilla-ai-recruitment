@@ -127,11 +127,25 @@
                 >
                     <i class="fas fa-bell transition duration-300 group-hover:text-white"></i>
                     <span
+                        id="bellCount"
                         class="absolute bg-[#d7391d] min-w-[1.125rem] h-[1.125rem] rounded-full text-[10px] leading-none text-[white] font-semibold flex items-center justify-center border-2 border-white px-1 [right:-6px] [top:-6px]"
                     >
                         {% live_notify_badge %}
                     </span>
                 </button>
+                <script>
+                    /* no red badge on an empty bell: hide it while the live count is 0 */
+                    (function () {
+                        var badge = document.getElementById("bellCount");
+                        if (!badge) return;
+                        function sync() {
+                            var text = badge.textContent.trim();
+                            badge.style.display = !text || text === "0" ? "none" : "";
+                        }
+                        sync();
+                        new MutationObserver(sync).observe(badge, { childList: true, subtree: true, characterData: true });
+                    })();
+                </script>
                 {% include "notification/notification.html" %}
             </div>
 

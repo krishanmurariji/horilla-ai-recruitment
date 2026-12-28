@@ -131,7 +131,8 @@
                 {% else %}
                 hx-get="{% url 'get-kanban-card-count' %}?model={{app_label}}.{{model_name}}&group_key={{view.group_key}}&group_id={{key}}"
                 {% endif %}
-                hx-target="#groupCount{{key}}"
+                {# the count right after this button: several boards on one page (one tab per candidate) share column ids #}
+                hx-target="next .kb-count"
                 hx-swap="innerHTML"
             >
             </button>

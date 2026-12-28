@@ -117,6 +117,16 @@ def _load_logo_bytes(company):
         return None
 
 
+def logo_available(company):
+    """True when the company has a logo whose file can actually be read (not only a name on record)."""
+    if not company or not company.icon:
+        return False
+    try:
+        return company.icon.storage.exists(company.icon.name)
+    except Exception:
+        return False
+
+
 def _load_watermark_bytes(company):
     """
     A faded (7% opacity) PNG of the company's logo, cached per company +
@@ -288,7 +298,7 @@ def render_letterhead_content(content_html, *, tag_label="", team_label=None,
     caller can pass the same company/has_logo along to that call.
     """
     resolved_company = resolve_letterhead_company(company=company, employee=employee, instance=instance)
-    has_logo = bool(resolved_company and resolved_company.icon)
+    has_logo = logo_available(resolved_company)
     context = letterhead_context(
         resolved_company, tag_label=tag_label, team_label=team_label,
         has_logo=has_logo, has_watermark=has_logo, content=content_html,
@@ -306,7 +316,7 @@ def build_letterhead_email(subject, content_html, to, *, tag_label="", team_labe
     building its own EmailMessage and header/footer markup from scratch.
     """
     resolved_company = resolve_letterhead_company(company=company, employee=employee)
-    assumed_has_logo = bool(resolved_company and resolved_company.icon)
+    assumed_has_logo = logo_available(resolved_company)
 
     context = letterhead_context(
         resolved_company, tag_label=tag_label, team_label=team_label,
@@ -331,6 +341,9 @@ def build_letterhead_email(subject, content_html, to, *, tag_label="", team_labe
         # with the real outcome rather than ship a broken image icon.
         context.update(has_logo=has_logo, has_watermark=has_watermark)
         html_body = render_to_string(LETTERHEAD_TEMPLATE, context)
-        message.alternatives = [(html_body, "text/html")]
+        # Django 5.2 only serialises EmailAlternative entries, so swap the
+        # HTML part through attach_alternative rather than a bare tuple.
+        message.alternatives = []
+        message.attach_alternative(html_body, "text/html")
 
     return message

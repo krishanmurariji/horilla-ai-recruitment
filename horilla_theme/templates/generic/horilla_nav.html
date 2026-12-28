@@ -221,7 +221,8 @@
 
         let debounceTimer;
 
-        $('#filterForm input[name="search"]').on('keyup', function () {
+        // "input" also catches pasting with the mouse and clearing the box, which no key press reports
+        $('#filterForm input[name="search"]').on('input', function () {
             clearTimeout(debounceTimer);
 
             debounceTimer = setTimeout(() => {

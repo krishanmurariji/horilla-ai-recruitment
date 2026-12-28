@@ -466,7 +466,8 @@ class Comment(HorillaModel):
     date = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return self.comment
+        # a comment may be only an attachment, with no text: __str__ must still give a string
+        return self.comment or ""
 
     def save(self, *args, **kwargs):
         self.comment = sanitize_html(self.comment)
