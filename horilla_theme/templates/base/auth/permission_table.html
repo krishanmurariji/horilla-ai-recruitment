@@ -78,74 +78,78 @@
 
                                     <!-- Can Create -->
                                     <td class="text-sm text-center p-3 text-[#666]">
-                                        <label class="toggle-label">
-                                            <input
-                                                type="checkbox"
-                                                class="toggle-input"
-                                                name="permissions"
-                                                value="add_{{model.model_name}}"
-                                                data-group-id="{{group.id}}"
-                                                data-group-name="{{group.name}}"
-                                                onchange="if (!$(this).is(':checked')) {
-                                                            $(this).closest('tr').find('.row-permission').prop('checked', false)
-                                                        }"
-                                            >
-                                            <div class="toggle-switch"></div>
-                                        </label>
+                                        {% if model.permissions.add %}
+                                            <label class="toggle-label">
+                                                <input
+                                                    type="checkbox"
+                                                    class="toggle-input"
+                                                    name="permissions"
+                                                    value="{{ model.permissions.add }}"
+                                                    {% if model.permissions.add in held_permissions %}checked{% endif %}
+                                                    onchange="if (!$(this).is(':checked')) {
+                                                                $(this).closest('tr').find('.row-permission').prop('checked', false)
+                                                            }"
+                                                >
+                                                <div class="toggle-switch"></div>
+                                            </label>
+                                        {% endif %}
                                     </td>
 
                                     <!-- Can View -->
                                     <td class="text-sm text-center p-3 text-[#666]">
-                                        <label class="toggle-label">
-                                            <input
-                                                type="checkbox"
-                                                class="toggle-input view-permission"
-                                                name="permissions"
-                                                value="view_{{model.model_name}}"
-                                                data-group-id="{{group.id}}"
-                                                data-group-name="{{group.name}}"
-                                                onchange="if (!$(this).is(':checked')) {
-                                                            $(this).closest('tr').find('.row-permission').prop('checked', false)
-                                                        }"
-                                            >
-                                            <div class="toggle-switch"></div>
-                                        </label>
+                                        {% if model.permissions.view %}
+                                            <label class="toggle-label">
+                                                <input
+                                                    type="checkbox"
+                                                    class="toggle-input view-permission"
+                                                    name="permissions"
+                                                    value="{{ model.permissions.view }}"
+                                                    {% if model.permissions.view in held_permissions %}checked{% endif %}
+                                                    onchange="if (!$(this).is(':checked')) {
+                                                                $(this).closest('tr').find('.row-permission').prop('checked', false)
+                                                            }"
+                                                >
+                                                <div class="toggle-switch"></div>
+                                            </label>
+                                        {% endif %}
                                     </td>
 
                                     <!-- Can Edit -->
                                     <td class="text-sm text-center p-3 text-[#666]">
-                                        <label class="toggle-label">
-                                            <input
-                                                type="checkbox"
-                                                class="toggle-input"
-                                                name="permissions"
-                                                value="change_{{model.model_name}}"
-                                                data-group-id="{{group.id}}"
-                                                data-group-name="{{group.name}}"
-                                                onchange="if (!$(this).is(':checked')) {
-                                                            $(this).closest('tr').find('.row-permission').prop('checked', false)
-                                                        }"
-                                            >
-                                            <div class="toggle-switch"></div>
-                                        </label>
+                                        {% if model.permissions.change %}
+                                            <label class="toggle-label">
+                                                <input
+                                                    type="checkbox"
+                                                    class="toggle-input"
+                                                    name="permissions"
+                                                    value="{{ model.permissions.change }}"
+                                                    {% if model.permissions.change in held_permissions %}checked{% endif %}
+                                                    onchange="if (!$(this).is(':checked')) {
+                                                                $(this).closest('tr').find('.row-permission').prop('checked', false)
+                                                            }"
+                                                >
+                                                <div class="toggle-switch"></div>
+                                            </label>
+                                        {% endif %}
                                     </td>
 
                                     <!-- Can Delete -->
                                     <td class="text-sm text-center p-3 text-[#666]">
-                                        <label class="toggle-label">
-                                            <input
-                                                type="checkbox"
-                                                class="toggle-input"
-                                                name="permissions"
-                                                value="delete_{{model.model_name}}"
-                                                data-group-id="{{group.id}}"
-                                                data-group-name="{{group.name}}"
-                                                onchange="if (!$(this).is(':checked')) {
-                                                            $(this).closest('tr').find('.row-permission').prop('checked', false)
-                                                        }"
-                                            >
-                                            <div class="toggle-switch"></div>
-                                        </label>
+                                        {% if model.permissions.delete %}
+                                            <label class="toggle-label">
+                                                <input
+                                                    type="checkbox"
+                                                    class="toggle-input"
+                                                    name="permissions"
+                                                    value="{{ model.permissions.delete }}"
+                                                    {% if model.permissions.delete in held_permissions %}checked{% endif %}
+                                                    onchange="if (!$(this).is(':checked')) {
+                                                                $(this).closest('tr').find('.row-permission').prop('checked', false)
+                                                            }"
+                                                >
+                                                <div class="toggle-switch"></div>
+                                            </label>
+                                        {% endif %}
                                     </td>
                                 </tr>
                             {% endif %}

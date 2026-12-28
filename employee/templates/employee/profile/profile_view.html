@@ -719,17 +719,6 @@ aria-hidden="true">
 		}, 100);
 	}
 
-	function checkSelected(names, target, initial = false) {
-		names = JSON.parse(`${names}`);
-		$.each(names, function (indexInArray, valueOfElement) {
-			if (!initial) {
-				$(target).find(`[value=${valueOfElement}]`).prop("checked", true).change();
-			} else {
-				$(target).find(`[value=${valueOfElement}]`).prop("checked", true);
-			}
-		});
-	}
-
 	function updateBadge(element = false) {
 		var panels = $(".panel");
 		$.each(panels, function (indexInArray, valueOfElement) {
@@ -741,7 +730,7 @@ aria-hidden="true">
 		var permissionLine = $(".oh-sticky-table__tr");
 		$.each(permissionLine, function (index, value) {
 			var check = $(value).find("[name=permissions]:checked").length;
-			if (check === 4) {
+			if (check === $(value).find("[name=permissions]").length) {
 				$(value).find(".row-permission").prop("checked", true);
 			}
 		});

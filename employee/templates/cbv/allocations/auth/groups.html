@@ -25,12 +25,8 @@
             </div>
             <div class="panel view-employees" id="panel{{ employee.id }}" data-user-id="{{ employee.id }}">
                 <div class="oh-general__tab-target oh-profile-section">
-                <script>
-                    $(document).ready(function () {
-                    checkSelected(`{{employee.employee_user_id.user_permissions.all|user_perms|safe}}`, '#panel{{employee.id}}', true)
-                    })
-                </script>
                 {% if perms.auth.add_permission or perms.auth.change_permission or perms.auth.delete_permission %}
+                    {% with held_permissions=employee.employee_user_id.user_permissions.all|user_perms %}
                     {% for perm in permissions %}
                     <span type="button" class="perm-accordion w-100 p-2 oh-user_permission-list_item app-permissions" onclick="$(this).next().toggle();$(this).toggleClass('perm-accordion-active');">
                         <div class="d-flex flex-row bd-highlight">
@@ -106,83 +102,87 @@
                                                 </div>
                                                 <!-- Can Create -->
                                                 <div class="oh-sticky-table__td" style="width: 80px;">
-                                                    <div class="d-flex justify-content-center">
-                                                        <div class="oh-switch">
-                                                            <input
-                                                                type="checkbox"
-                                                                name="permissions"
-                                                                value="add_{{model.model_name}}"
-                                                                class="oh-switch__checkbox"
-                                                                onchange="
-                                                                    if (!$(this).is(':checked')) {
-                                                                        $(this).closest('.oh-sticky-table__tr').find('.row-permission').prop('checked',false)
-                                                                    }
-                                                                "
-                                                                data-group-id="{{group.id}}"
-                                                                data-group-name="{{group.name}}"
-                                                            />
+                                                    {% if model.permissions.add %}
+                                                        <div class="d-flex justify-content-center">
+                                                            <div class="oh-switch">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    name="permissions"
+                                                                    value="{{ model.permissions.add }}"
+                                                                    {% if model.permissions.add in held_permissions %}checked{% endif %}
+                                                                    class="oh-switch__checkbox"
+                                                                    onchange="
+                                                                        if (!$(this).is(':checked')) {
+                                                                            $(this).closest('.oh-sticky-table__tr').find('.row-permission').prop('checked',false)
+                                                                        }
+                                                                    "
+                                                                />
+                                                            </div>
                                                         </div>
-                                                    </div>
+                                                    {% endif %}
                                                 </div>
                                                 <!-- Can View -->
                                                 <div class="oh-sticky-table__td" style="width: 80px;">
-                                                    <div class="d-flex justify-content-center">
-                                                        <div class="oh-switch">
-                                                            <input
-                                                                type="checkbox"
-                                                                name="permissions"
-                                                                value="view_{{model.model_name}}"
-                                                                class="oh-switch__checkbox view-permission"
-                                                                onchange="
-                                                                    if (!$(this).is(':checked')) {
-                                                                        $(this).closest('.oh-sticky-table__tr').find('.row-permission').prop('checked',false)
-                                                                    }
-                                                                "
-                                                                data-group-id="{{group.id}}"
-                                                                data-group-name="{{group.name}}"
-                                                            />
+                                                    {% if model.permissions.view %}
+                                                        <div class="d-flex justify-content-center">
+                                                            <div class="oh-switch">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    name="permissions"
+                                                                    value="{{ model.permissions.view }}"
+                                                                    {% if model.permissions.view in held_permissions %}checked{% endif %}
+                                                                    class="oh-switch__checkbox view-permission"
+                                                                    onchange="
+                                                                        if (!$(this).is(':checked')) {
+                                                                            $(this).closest('.oh-sticky-table__tr').find('.row-permission').prop('checked',false)
+                                                                        }
+                                                                    "
+                                                                />
+                                                            </div>
                                                         </div>
-                                                    </div>
+                                                    {% endif %}
                                                 </div>
                                                 <!-- Can Edit -->
                                                 <div class="oh-sticky-table__td" style="width: 80px;">
-                                                    <div class="d-flex justify-content-center">
-                                                        <div class="oh-switch">
-                                                            <input
-                                                                type="checkbox"
-                                                                name="permissions"
-                                                                value="change_{{model.model_name}}"
-                                                                class="oh-switch__checkbox"
-                                                                onchange="
-                                                                    if (!$(this).is(':checked')) {
-                                                                        $(this).closest('.oh-sticky-table__tr').find('.row-permission').prop('checked',false)
-                                                                    }
-                                                                "
-                                                                data-group-id="{{group.id}}"
-                                                                data-group-name="{{group.name}}"
-                                                            />
+                                                    {% if model.permissions.change %}
+                                                        <div class="d-flex justify-content-center">
+                                                            <div class="oh-switch">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    name="permissions"
+                                                                    value="{{ model.permissions.change }}"
+                                                                    {% if model.permissions.change in held_permissions %}checked{% endif %}
+                                                                    class="oh-switch__checkbox"
+                                                                    onchange="
+                                                                        if (!$(this).is(':checked')) {
+                                                                            $(this).closest('.oh-sticky-table__tr').find('.row-permission').prop('checked',false)
+                                                                        }
+                                                                    "
+                                                                />
+                                                            </div>
                                                         </div>
-                                                    </div>
+                                                    {% endif %}
                                                 </div>
                                                 <!-- Can Delete -->
                                                 <div class="oh-sticky-table__td" style="width: 80px;">
-                                                    <div class="d-flex justify-content-center">
-                                                        <div class="oh-switch">
-                                                            <input
-                                                                type="checkbox"
-                                                                name="permissions"
-                                                                value="delete_{{model.model_name}}"
-                                                                class="oh-switch__checkbox"
-                                                                onchange="
-                                                                    if (!$(this).is(':checked')) {
-                                                                        $(this).closest('.oh-sticky-table__tr').find('.row-permission').prop('checked',false)
-                                                                    }
-                                                                "
-                                                                data-group-id="{{group.id}}"
-                                                                data-group-name="{{group.name}}"
-                                                            />
+                                                    {% if model.permissions.delete %}
+                                                        <div class="d-flex justify-content-center">
+                                                            <div class="oh-switch">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    name="permissions"
+                                                                    value="{{ model.permissions.delete }}"
+                                                                    {% if model.permissions.delete in held_permissions %}checked{% endif %}
+                                                                    class="oh-switch__checkbox"
+                                                                    onchange="
+                                                                        if (!$(this).is(':checked')) {
+                                                                            $(this).closest('.oh-sticky-table__tr').find('.row-permission').prop('checked',false)
+                                                                        }
+                                                                    "
+                                                                />
+                                                            </div>
                                                         </div>
-                                                    </div>
+                                                    {% endif %}
                                                 </div>
                                             </div>
                                         {% endif %}
@@ -192,7 +192,7 @@
                         </div>
                     </div>
                     {% endfor %}
-
+                    {% endwith %}
                 {% endif %}
                 </div>
             </div>
@@ -233,6 +233,7 @@
             </div>
             {% endif %}
 
+            {% include "base/auth/permission_save_script.html" %}
             <script>
             function selectAllPermissions(elem) {
                 $(elem).closest('.oh-sticky-table__thead').siblings('.oh-sticky-table__tbody').find('.row-permission').prop('checked',$(elem).is(':checked')).change()
@@ -243,59 +244,10 @@
                         e.preventDefault();
                     });
                 });
-                var timeout
 
-                function updatePermissions(elem){
-                    var permissions = [];
-                    var panelId =
-                    "#" +
-                    $(elem).closest(".panel.view-employees").closest(".panel").attr("id");
-                    var userId = $(panelId).attr("data-user-id");
-
-                    $(panelId + " [name=permissions]").each(function () {
-                        if ($(this).is(":checked")) {
-                            var permissionValue = $(this).val();
-                            permissions.push(permissionValue);
-                        }
-                    });
-
-                    $.ajax({
-                        type: "post",
-                        url: '{% url "update-user-permission" %}',
-                        traditional: true,
-                        data: {
-                            csrfmiddlewaretoken: getCookie("csrftoken"),
-                            permissions: permissions,
-                            employee: userId,
-                        },
-                        success: function (response) {
-                            $("#messages").html(
-                                $(`
-                                    <div class="oh-alert oh-alert--animated oh-alert--${response.type}">
-                                        ${response.message}.
-                                    </div>
-                                `)
-                            );
-                        },
-                        error: function (response) {
-                            $("#messages").html(
-                                $(`
-                                    <div class="oh-alert oh-alert--animated oh-alert--danger">
-                                        Sever error.
-                                    </div>
-                                `)
-                            );
-                        },
-                    });
-                }
-
-                $(".view-employees [name=permissions]").on("change",function (e) {
-                    e.preventDefault();
-                    clearTimeout(timeout);
-                    timeout = setTimeout(function() {
-                updateBadge($(this));
-                        updatePermissions(e.target);
-                    }, 100);
+                $(".view-employees [name=permissions]").on("change", function () {
+                    const $panel = $(this).closest(".panel.view-employees");
+                    savePermissionTicks($panel, '{% url "update-user-permission" %}', { employee: $panel.data("user-id") });
                 });
 
             </script>
@@ -328,7 +280,7 @@
                 var permissionLine = $(".oh-sticky-table__tr");
                 $.each(permissionLine, function (index, value) {
                     var check = $(value).find("[name=permissions]:checked").length;
-                    if (check === 4) {
+                    if (check === $(value).find("[name=permissions]").length) {
                         $(value).find(".row-permission").prop("checked", true);
                     }
                 })

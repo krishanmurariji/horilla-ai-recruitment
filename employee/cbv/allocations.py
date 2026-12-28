@@ -27,7 +27,7 @@ from django.views.generic import View
 from base.forms import AddToUserGroupForm, ModelForm, forms
 from base.methods import paginator_qry
 from base.templatetags.horillafilters import app_installed
-from base.views import get_models_in_app
+from base.views import _permission_tree
 from employee.methods.methods import get_model_class
 from employee.models import Employee, EmployeeBankDetails, EmployeeWorkInformation
 from employee.models import models as django_models
@@ -1239,26 +1239,8 @@ class Groups(TemplateView):
         employees = Employee.objects.filter(id=request.GET.get("instance_id"))
         emoloyee = employees.first()
         context["employee"] = emoloyee
-        permissions = []
-        no_permission_models = settings.NO_PERMISSION_MODALS
-        for app_name in settings.APPS:
-            app_models = []
-            for model in get_models_in_app(app_name):
-                if model._meta.model_name not in no_permission_models:
-                    app_models.append(
-                        {
-                            "verbose_name": model._meta.verbose_name.capitalize(),
-                            "model_name": model._meta.model_name,
-                        }
-                    )
-            permissions.append(
-                {
-                    "app": app_name.capitalize().replace("_", " "),
-                    "app_models": app_models,
-                }
-            )
-        context["permissions"] = permissions
-        context["no_permission_models"] = no_permission_models
+        context["permissions"] = _permission_tree(tidy_names=True)
+        context["no_permission_models"] = settings.NO_PERMISSION_MODALS
         context["employees"] = paginator_qry(employees, request.GET.get("page"))
         return render(
             request,

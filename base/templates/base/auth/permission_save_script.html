@@ -1,0 +1,56 @@
+{% load i18n %}
+{% comment %}
+How every permission page saves the boxes of a group or an employee. Only the
+boxes that were changed are sent, so a tick gives or takes away that one
+permission and no other.
+{% endcomment %}
+<script>
+  // A box's defaultChecked is what is really held: the page is drawn with it
+  // and a save updates it.
+  function savePermissionTicks($panel, url, holder) {
+    clearTimeout($panel.data("saveTimer"));
+    // "Select all" changes its boxes one by one: wait for the last of them.
+    $panel.data("saveTimer", setTimeout(function () {
+      updateBadge();
+      const boxes = $panel.find("[name=permissions]").get()
+        .filter((box) => box.checked !== box.defaultChecked);
+      // One save at a time: a running one looks for further changes when it ends.
+      if (!boxes.length || $panel.data("saving")) return;
+
+      const sent = boxes.map((box) => box.checked);
+      const keys = (checked) => boxes.filter((box) => box.checked === checked).map((box) => box.value);
+      $panel.data("saving", true);
+      $.ajax({
+        type: "post",
+        url: url,
+        traditional: true,
+        dataType: "json",
+        data: {
+          csrfmiddlewaretoken: getCookie("csrftoken"),
+          ...holder,
+          ticked: keys(true),
+          unticked: keys(false),
+        },
+      })
+        .done(() => boxes.forEach((box, index) => { box.defaultChecked = sent[index]; }))
+        .fail((response) => {
+          boxes.forEach((box) => { box.checked = box.defaultChecked; });
+          // A refusal brings its own message; a lost session or connection does not.
+          if (!response.responseJSON) {
+            $("#reloadMessages").after(`
+              <div class="oh-alert-container">
+                <div class="oh-alert oh-alert--animated oh-alert--danger">
+                  {% trans "Nothing was saved. Reload the page and try again." %}
+                </div>
+              </div>
+            `);
+          }
+        })
+        .always(() => {
+          $panel.data("saving", false);
+          reloadMessage();
+          savePermissionTicks($panel, url, holder);
+        });
+    }, 100));
+  }
+</script>

@@ -14,13 +14,8 @@
   </div>
   <div class="panel view-employees" id="panel{{ employee.id }}" data-user-id="{{ employee.id }}">
     <div class="oh-general__tab-target oh-profile-section">
-      <script>
-        $(document).ready(function () {
-          checkSelected(`{{employee.employee_user_id.user_permissions.all|user_perms|safe}}`, '#panel{{employee.id}}', true)
-        })
-      </script>
       {% if perms.auth.add_permission or perms.auth.change_permission or perms.auth.delete_permission %}
-        {% include 'base/auth/permission_table.html' %}
+        {% include 'base/auth/permission_table.html' with held_permissions=employee.employee_user_id.user_permissions.all|user_perms %}
       {% endif %}
     </div>
   </div>
@@ -61,6 +56,7 @@
 </div>
 {% endif %}
 
+{% include "base/auth/permission_save_script.html" %}
 <script>
   function selectAllPermissions(elem) {
       $(elem).closest('.oh-sticky-table__thead').siblings('.oh-sticky-table__tbody').find('.row-permission').prop('checked',$(elem).is(':checked')).change()
@@ -71,47 +67,10 @@
 			e.preventDefault();
 		});
 	});
-	var timeout
 
-	function updatePermissions(elem){
-    var $panel = $(elem).closest(".panel").closest(".panel.view-employees");
-    var userId = $panel.data("user-id");
-    var permissions = [];
-
-    $panel.find("[name=permissions]").each(function () {
-      permissions.push({
-        codename: $(this).val(),
-        checked: $(this).is(":checked")
-      });
-    });
-
-    $.ajax({
-      type: "post",
-      url: '{% url "update-user-permission" %}',
-      contentType: "application/json",
-      data: JSON.stringify({
-        permissions: permissions,
-        employee: userId,
-      }),
-      headers: {
-        "X-CSRFToken": getCookie("csrftoken"),
-      },
-      success: function (response) {
-        reloadMessage()
-      },
-      error: function () {
-        reloadMessage()
-      }
-		});
-	}
-
-	$(".view-employees [name=permissions]").on("change",function (e) {
-		e.preventDefault();
-		clearTimeout(timeout);
-		timeout = setTimeout(function() {
-      updateBadge($(this));
-			updatePermissions(e.target);
-		}, 100);
+	$(".view-employees [name=permissions]").on("change", function () {
+		const $panel = $(this).closest(".panel.view-employees");
+		savePermissionTicks($panel, '{% url "update-user-permission" %}', { employee: $panel.data("user-id") });
 	});
 
 </script>

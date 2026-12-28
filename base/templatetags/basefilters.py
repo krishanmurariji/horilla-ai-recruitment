@@ -1,12 +1,10 @@
-import json
-
 from django import template
 from django.core.paginator import Page, Paginator
 from django.template.defaultfilters import register
 from django.utils.safestring import mark_safe
 
 from base.html_sanitizer import sanitize_html as _sanitize_html
-from base.methods import get_pagination
+from base.methods import get_pagination, with_permission_keys
 from base.models import MultipleApprovalManagers
 from employee.models import Employee, EmployeeWorkInformation
 from horilla.menu.settings_menu import get_settings_menu
@@ -110,9 +108,10 @@ def filter_field(value):
 @register.filter(name="user_perms")
 def user_perms(perms):
     """
-    permission names return method
+    The keys ("app_label.codename") of the held permissions: a box of the
+    permission tables is ticked when its own key is among them
     """
-    return json.dumps(list(perms.values_list("codename", flat="True")))
+    return set(with_permission_keys(perms).values_list("key", flat=True))
 
 
 @register.filter(name="abs_value")
