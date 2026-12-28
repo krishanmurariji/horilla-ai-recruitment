@@ -22,7 +22,7 @@
             </div>
             <div class="oh-switch p-3">
                 <input type="checkbox" class="oh-switch__checkbox" name="enable_block_account" id="enableBlockUnblock"
-                    {% if enabled_block_unblock %} checked {% endif %} />
+                    {% if enabled_block_unblock %} checked {% endif %} {% if not perms.horilla_audit.change_accountblockunblock %}disabled{% endif %} />
             </div>
         </form>
     </div>
@@ -43,7 +43,7 @@
             </div>
             <div class="oh-switch p-3">
                 <input type="checkbox" class="oh-switch__checkbox" name="enable_profile_edit"
-                    id="enableProfileEditUnblock" {% if enabled_profile_edit %} checked {% endif %} />
+                    id="enableProfileEditUnblock" {% if enabled_profile_edit %} checked {% endif %} {% if not perms.employee.change_employee %}disabled{% endif %} />
             </div>
         </form>
     </div>

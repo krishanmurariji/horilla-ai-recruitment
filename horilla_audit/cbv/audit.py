@@ -12,7 +12,7 @@ from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
 
 from base.forms import AuditTagForm
-from horilla.decorators import permission_required
+from horilla.decorators import add_or_change_permission_required, permission_required
 from horilla_audit.filters import AudiTagFilter
 from horilla_audit.models import AuditTag
 from horilla_views.cbv_methods import login_required
@@ -52,6 +52,7 @@ class AudiTagsList(HorillaListView):
     actions = [
         {
             "action": _("Edit"),
+            "accessibility": "horilla_audit.cbv.accessibility.tag_edit_accessibility",
             "icon": "create-outline",
             "attrs": """
                 class="oh-btn oh-btn--light-bkg w-100"
@@ -63,6 +64,7 @@ class AudiTagsList(HorillaListView):
         },
         {
             "action": _("Delete"),
+            "accessibility": "horilla_audit.cbv.accessibility.tag_delete_accessibility",
             "icon": "trash-outline",
             "attrs": f"""
                 class="oh-btn oh-btn--light-bkg w-100 text-danger"
@@ -85,13 +87,14 @@ class AuditTagsNavView(HorillaNavView):
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.search_url = reverse("audit-tag-list")
-        self.create_attrs = f"""
-            onclick = "event.stopPropagation();"
-            data-toggle="oh-modal-toggle"
-            data-target="#genericModal"
-            hx-target="#genericModalBody"
-            hx-get="{reverse('settings-audit-tag-create')}"
-        """
+        if self.request.user.has_perm("horilla_audit.add_audittag"):
+            self.create_attrs = f"""
+                onclick = "event.stopPropagation();"
+                data-toggle="oh-modal-toggle"
+                data-target="#genericModal"
+                hx-target="#genericModalBody"
+                hx-get="{reverse('settings-audit-tag-create')}"
+            """
 
     nav_title = _("History Tags")
     search_swap_target = "#listContainer"
@@ -100,7 +103,9 @@ class AuditTagsNavView(HorillaNavView):
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(permission_required("horilla_audit.add_audittag"), name="dispatch")
+@method_decorator(
+    add_or_change_permission_required("horilla_audit.audittag"), name="dispatch"
+)
 class AuditTagCreateForm(HorillaFormView):
     """
     form view for creating and update Audit Tag in settings

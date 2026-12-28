@@ -1904,7 +1904,7 @@ def delete_reimbursement_comment_file(request):
 
 @post_only
 @login_required
-@permission_required("payroll.add_payrollgeneralsetting")
+@permission_required("payroll.change_payrollgeneralsetting")
 def initial_notice_period(request):
     """
     This method is used to set initial value notice period

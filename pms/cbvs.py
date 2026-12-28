@@ -15,7 +15,12 @@ from base.methods import (
 )
 from employee.models import Employee
 from horilla import horilla_middlewares
-from horilla.decorators import login_required, owner_can_enter, permission_required
+from horilla.decorators import (
+    add_or_change_permission_required,
+    login_required,
+    owner_can_enter,
+    permission_required,
+)
 from horilla_views.generic.cbv import views
 from pms import models
 from pms.filters import BonusPointSettingFilter, EmployeeBonusPointFilter
@@ -73,7 +78,9 @@ class BonusPointSettingNavView(views.HorillaNavView):
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(permission_required("pms.add_bonuspointsetting"), name="dispatch")
+@method_decorator(
+    add_or_change_permission_required("pms.bonuspointsetting"), name="dispatch"
+)
 class BonusPointSettingFormView(views.HorillaFormView):
     """
     BonusPointSettingForm View

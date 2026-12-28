@@ -72,6 +72,7 @@ from horilla.decorators import (
     hx_request_required,
     logger,
     login_required,
+    menu_entry_required,
     permission_required,
 )
 from horilla.group_by import group_by_queryset
@@ -4783,6 +4784,7 @@ def check_vaccancy(request):
 
 
 @login_required
+@menu_entry_required("recruitment.sidebar.skills_accessibility")
 def skills_view(request):
     """
     This function is used to view skills page in settings
@@ -4792,6 +4794,7 @@ def skills_view(request):
 
 
 @login_required
+@menu_entry_required("recruitment.sidebar.platforms_accessibility")
 def platforms_view(request):
     """
     This function is used to view platforms page in settings
@@ -4804,6 +4807,9 @@ def platforms_view(request):
 
 @login_required
 @hx_request_required
+@any_permission_required(
+    ["recruitment.add_recruitment", "recruitment.change_recruitment"]
+)
 def create_skills(request):
     """
     This method is used to create the skills

@@ -143,11 +143,7 @@ def dashboard_accessibility(request, *args, **kwargs):
 
 
 def offboarding_rules_accessibility(request, submenu, user_perms, *args, **kwargs):
-    user = request.user
-    return user.has_perm("offboarding.change_offboardinggeneralsetting") or (
-        apps.is_installed("payroll")
-        and user.has_perm("payroll.change_payrollgeneralsetting")
-    )
+    return request.user.has_perm("offboarding.change_offboardinggeneralsetting")
 
 
 def exit_tasks_settings_accessibility(request, submenu, user_perms, *args, **kwargs):

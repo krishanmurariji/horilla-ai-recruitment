@@ -23,14 +23,18 @@
 
         $('.oh-payslip__header').append(`<div class="d-flex">
             {% if show %}
+            {% if perms.horilla_backup.change_googledrivebackup %}
             {% if active %}
             <a data-post-link class="oh-btn oh-btn--danger mr-2" href="{% url 'gdrive_start_stop' %}" title="Stop">Stop</a>
             {% else %}
             <a data-post-link class="oh-btn oh-btn--success mr-2" href="{% url 'gdrive_start_stop' %}" title="Start">Start</a>
             {% endif %}
+            {% endif %}
+            {% if perms.horilla_backup.delete_googledrivebackup %}
             <a data-post-link class="oh-btn oh-btn--danger-outline" href="{% url 'gdrive_delete' %}" title="Remove">
                 <ion-icon name="trash-outline" role="img" class="md hydrated" aria-label="trash outline"></ion-icon>
             </a>
+            {% endif %}
             {% endif %}
         </div>`)
         if (!$('#id_interval').is(':checked')) {

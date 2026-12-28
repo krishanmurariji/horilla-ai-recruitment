@@ -168,7 +168,7 @@ def get_company_location(request):
 
 
 @login_required
-@permission_required("geofencing.add_localbackup")
+@permission_required("geofencing.add_geofencing")
 def geo_location_config(request):
     try:
         form = GeoFencingSetupForm(instance=get_company_location(request))

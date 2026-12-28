@@ -7,7 +7,10 @@ from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import gettext_lazy as _trans
 
-from horilla.decorators import check_integration_enabled
+from horilla.decorators import (
+    add_or_change_permission_required,
+    check_integration_enabled,
+)
 from horilla.decorators import login_required as func_login_required
 from horilla.decorators import permission_required
 from horilla_views.cbv_methods import login_required
@@ -24,7 +27,7 @@ from whatsapp.utils import send_text_message
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(
-    permission_required("whatsapp.view_whatsappcredentials"), name="dispatch"
+    permission_required("whatsapp.view_whatsappcredientials"), name="dispatch"
 )
 @method_decorator(check_integration_enabled(app_name="whatsapp"), name="dispatch")
 class CredentialListView(HorillaListView):
@@ -55,6 +58,7 @@ class CredentialListView(HorillaListView):
         self.actions = [
             {
                 "action": _("Edit"),
+                "accessibility": "whatsapp.cbv.accessibility.edit_accessibility",
                 "icon": "create-outline",
                 "attrs": """
                     class="oh-btn oh-btn--light-bkg w-100"
@@ -77,6 +81,7 @@ class CredentialListView(HorillaListView):
             },
             {
                 "action": _("Delete"),
+                "accessibility": "whatsapp.cbv.accessibility.delete_accessibility",
                 "icon": "trash-outline",
                 "attrs": f"""
                     class="oh-btn oh-btn--danger-outline w-100"
@@ -96,7 +101,7 @@ class CredentialListView(HorillaListView):
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(
-    permission_required("whatsapp.view_whatsappcredentials"), name="dispatch"
+    permission_required("whatsapp.view_whatsappcredientials"), name="dispatch"
 )
 @method_decorator(check_integration_enabled(app_name="whatsapp"), name="dispatch")
 class CredentialNav(HorillaNavView):
@@ -107,12 +112,13 @@ class CredentialNav(HorillaNavView):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.search_url = reverse("whatsapp-credential-list")
-        self.create_attrs = f"""
-            data-toggle="oh-modal-toggle"
-            data-target = "#genericModal"
-            hx-target = "#genericModalBody"
-            hx-get = "{reverse('whatsapp-credential-create')}"
-        """
+        if self.request.user.has_perm("whatsapp.add_whatsappcredientials"):
+            self.create_attrs = f"""
+                data-toggle="oh-modal-toggle"
+                data-target = "#genericModal"
+                hx-target = "#genericModalBody"
+                hx-get = "{reverse('whatsapp-credential-create')}"
+            """
 
     nav_title = _("Whatsapp Credentials")
     search_swap_target = "#listContainer"
@@ -121,7 +127,8 @@ class CredentialNav(HorillaNavView):
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(
-    permission_required("whatsapp.add_whatsappcredentials"), name="dispatch"
+    add_or_change_permission_required("whatsapp.whatsappcredientials"),
+    name="dispatch",
 )
 @method_decorator(check_integration_enabled(app_name="whatsapp"), name="dispatch")
 class CredentialForm(HorillaFormView):
@@ -152,7 +159,7 @@ class CredentialForm(HorillaFormView):
 
 @post_only
 @func_login_required
-@permission_required("whatsapp.delete_whatsappcredentials")
+@permission_required("whatsapp.delete_whatsappcredientials")
 @check_integration_enabled(app_name="whatsapp")
 def delete_credentials(request):
     """
@@ -170,7 +177,7 @@ def delete_credentials(request):
 
 
 @func_login_required
-@permission_required("whatsapp.view_whatsappcredentials")
+@permission_required("whatsapp.view_whatsappcredientials")
 @check_integration_enabled(app_name="whatsapp")
 def send_test_message(request):
     """

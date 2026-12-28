@@ -15,7 +15,7 @@
 			<div class="oh-sticky-table__tr" draggable="true">
 				<div class="oh-sticky-table__td">{{forloop.counter}}</div>
 				<div class="oh-sticky-table__td" align="center">{{skill.title}}</div>
-				{% if perms.base.change_department or perms.base.delete_department %}
+				{% if perms.base.change_department or perms.recruitment.delete_rejectreason %}
 					<div class="oh-sticky-table__td">
 						<div class="oh-btn-group">
 							{% if perms.base.change_department %}
@@ -31,7 +31,7 @@
 								<ion-icon name="create-outline"></ion-icon
 							></a>
 							{% endif %}
-							{% if perms.base.delete_deaprtment %}
+							{% if perms.recruitment.delete_rejectreason %}
                             <a data-post-link onclick="return confirm('{% trans "Are you sure want to delete this skill?" %}')"
                                 href="{% url 'delete-skills' %}?ids={{skill.id}}"
                                 class="oh-btn oh-btn--danger-outline oh-btn--light-bkg w-50"

@@ -394,6 +394,27 @@ class RecruitmentNewSkillForm(HorillaFormView):
     new_display_title = _("Skills")
     is_dynamic_create_view = True
 
+    def dispatch(self, request, *args, **kwargs):
+        """
+        Opens for whoever may save the recruitment form it belongs to: to add or change
+        recruitments, or as the manager of one who may view them.
+        """
+        from horilla.methods import handle_no_permission
+
+        user = request.user
+        if (
+            user.has_perm("recruitment.add_recruitment")
+            or user.has_perm("recruitment.change_recruitment")
+            or (
+                user.has_perm("recruitment.view_recruitment")
+                and Recruitment.objects.filter(
+                    recruitment_managers__employee_user_id=user
+                ).exists()
+            )
+        ):
+            return super().dispatch(request, *args, **kwargs)
+        return handle_no_permission(request)
+
     def form_valid(self, form: SkillsForm) -> HttpResponse:
         if form.is_valid():
             message = _("New Skill Created Successfully")

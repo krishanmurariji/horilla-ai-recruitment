@@ -46,7 +46,7 @@ def ticket_type_accessibility(request, submenu, user_perms, *args, **kwargs):
 
 
 def helpdesk_tag_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("helpdesk.view_tag")
+    return request.user.has_perm("base.view_tags")
 
 
 @settings_menu.register

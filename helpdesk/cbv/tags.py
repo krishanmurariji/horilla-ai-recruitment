@@ -15,6 +15,7 @@ from base.forms import TagsForm
 from base.models import Tags
 from helpdesk.filter import TagsFilter
 from helpdesk.forms import TicketTypeForm
+from horilla.decorators import add_or_change_permission_required
 from horilla_views.cbv_methods import login_required, permission_required
 from horilla_views.generic.cbv.views import (
     HorillaFormView,
@@ -24,7 +25,7 @@ from horilla_views.generic.cbv.views import (
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(permission_required(perm="helpdesk.view_tag"), name="dispatch")
+@method_decorator(permission_required(perm="base.view_tags"), name="dispatch")
 class TagsListView(HorillaListView):
     """
     list view for tickets in settings
@@ -42,6 +43,7 @@ class TagsListView(HorillaListView):
         self.actions = [
             {
                 "action": _("Edit"),
+                "accessibility": "helpdesk.cbv.accessibility.tag_edit_accessibility",
                 "icon": "create-outline",
                 "attrs": """
                         class="oh-btn oh-btn--light-bkg w-100"
@@ -53,6 +55,7 @@ class TagsListView(HorillaListView):
             },
             {
                 "action": _("Delete"),
+                "accessibility": "helpdesk.cbv.accessibility.tag_delete_accessibility",
                 "icon": "trash-outline",
                 "attrs": f"""
                         class="oh-btn oh-btn--light-bkg w-100 text-danger"
@@ -80,7 +83,7 @@ class TagsListView(HorillaListView):
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(permission_required(perm="helpdesk.view_tag"), name="dispatch")
+@method_decorator(permission_required(perm="base.view_tags"), name="dispatch")
 class TagsNavView(HorillaNavView):
     """
     nav bar of the department view
@@ -89,7 +92,8 @@ class TagsNavView(HorillaNavView):
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.search_url = reverse("helpdesk-tag-list")
-        self.create_attrs = f"""
+        if self.request.user.has_perm("base.add_tags"):
+            self.create_attrs = f"""
                             onclick = "event.stopPropagation();"
                             data-toggle="oh-modal-toggle"
                             data-target="#genericModal"
@@ -103,7 +107,7 @@ class TagsNavView(HorillaNavView):
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(permission_required(perm="helpdesk.add_tag"), name="dispatch")
+@method_decorator(add_or_change_permission_required("base.tags"), name="dispatch")
 class TagsFormView(HorillaFormView):
     """
     Form view for creating and updating Helpdesk Tags.

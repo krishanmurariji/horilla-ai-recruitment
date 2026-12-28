@@ -86,7 +86,7 @@ def question_template_accessibility(request, submenu, user_perms, *args, **kwarg
 
 
 def bonus_point_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("pms.add_bonuspointsetting")
+    return request.user.has_perm("pms.view_bonuspointsetting")
 
 
 @settings_menu.register
