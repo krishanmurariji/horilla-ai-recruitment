@@ -10,7 +10,11 @@ from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
 
-from horilla_views.cbv_methods import login_required, permission_required
+from horilla_views.cbv_methods import (
+    form_permission_required,
+    login_required,
+    permission_required,
+)
 from horilla_views.generic.cbv.views import (
     HorillaDetailedView,
     HorillaFormView,
@@ -160,12 +164,13 @@ class LoanNavView(HorillaNavView):
         super().__init__(**kwargs)
         self.search_url = reverse("loan-generic-tab-view")
 
-        self.create_attrs = f"""
-             hx-get="{reverse_lazy("loan-create-form")}"
-             hx-target="#genericModalBody"
-             data-target="#genericModal"
-             data-toggle="oh-modal-toggle"
-         """
+        if self.request.user.has_perm("payroll.add_loanaccount"):
+            self.create_attrs = f"""
+                hx-get="{reverse_lazy("loan-create-form")}"
+                hx-target="#genericModalBody"
+                data-target="#genericModal"
+                data-toggle="oh-modal-toggle"
+            """
 
     nav_title = _("Loan / Advanced Salary")
     filter_body_template = "cbv/loan/loan_filter.html"
@@ -199,7 +204,12 @@ class LoanDetailView(HorillaDetailedView):
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(permission_required("payroll.view_loanaccount"), name="dispatch")
+@method_decorator(
+    form_permission_required(
+        add="payroll.add_loanaccount", change="payroll.change_loanaccount"
+    ),
+    name="dispatch",
+)
 class LoanFormView(HorillaFormView):
     """
     form view for create and edit loans

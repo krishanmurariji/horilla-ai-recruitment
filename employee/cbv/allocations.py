@@ -11,6 +11,7 @@ from datetime import datetime
 from django.apps import apps
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.db.models import Q
@@ -30,11 +31,15 @@ from base.views import get_models_in_app
 from employee.methods.methods import get_model_class
 from employee.models import Employee, EmployeeBankDetails, EmployeeWorkInformation
 from employee.models import models as django_models
+from horilla.decorators import login_required as function_login_required
+from horilla.decorators import permission_required as function_permission_required
 from horilla.horilla_middlewares import _thread_locals
 from horilla.http import HorillaRedirect
+from horilla.methods import handle_no_permission
 from horilla_views.cbv_methods import (
     hx_request_required,
     login_required,
+    permission_required,
     render_template,
 )
 from horilla_views.generic.cbv.views import (
@@ -58,7 +63,10 @@ if app_installed("asset"):
 
 from onboarding.cbv_decorators import (
     all_manager_can_enter,
-    recruitment_manager_can_enter,
+    may_convert_candidate,
+    may_do_onboarding_step,
+    may_open_allocations,
+    onboarding_step_permission,
 )
 
 if app_installed("leave"):
@@ -70,11 +78,66 @@ if app_installed("payroll"):
 
 logger = logging.getLogger(__name__)
 
+# What each step of the allocation page needs. The managers of a new hire (of the recruitment, an
+# onboarding stage or one of the hire's onboarding tasks) may do these for that hire without it.
+ONBOARDING_STEPS = {
+    "personal": "employee.change_employee",
+    "work": "employee.change_employeeworkinformation",
+    "bank": "employee.change_employeebankdetails",
+    "leave": "leave.add_availableleave",
+    "asset": "asset.add_assetrequest",
+    "asset_direct": "asset.add_assetassignment",
+    "allowance": "payroll.change_allowance",
+    "deduction": "payroll.change_deduction",
+}
+# These two are for holders of the permission only, never for somebody because they manage the hire.
+SIGN_IN_PERMISSION = "employee.change_employee"
+GROUPS_PERMISSION = "auth.add_group"
+
+
+def allowed_steps(user, employee_id):
+    """The steps of the allocation page this user may do for the employee, by name."""
+    return {
+        step: may_do_onboarding_step(user, perm, [employee_id])
+        for step, perm in ONBOARDING_STEPS.items()
+    }
+
+
+def allocations_accessibility(request, instance=None, *args, **kwargs):
+    """
+    The Allocations button of a candidate. It turns a candidate who is not an employee yet into one,
+    so then it is only for those who may do that.
+    """
+    candidate = getattr(instance, "candidate_id", instance)
+    return may_open_allocations(request.user, candidate) and (
+        candidate.converted_employee_id_id is not None
+        or may_convert_candidate(request.user, candidate)
+    )
+
+
+def assignable_groups(user, employee):
+    """
+    The groups ``user`` may leave ticked for ``employee``: those the employee is in already, and
+    those that hold nothing ``user`` does not hold.
+    """
+    groups = Group.objects.all()
+    if user.is_superuser:
+        return groups
+    held = user.get_all_permissions()
+    current = set(employee.employee_user_id.groups.values_list("pk", flat=True))
+    allowed = [
+        group.pk
+        for group in groups.prefetch_related("permissions__content_type")
+        if group.pk in current
+        or all(
+            f"{perm.content_type.app_label}.{perm.codename}" in held
+            for perm in group.permissions.all()
+        )
+    ]
+    return groups.filter(pk__in=allowed)
+
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(
-    all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
-)
 class AllocationView(HorillaDetailedView):
     """
     AllocationView
@@ -106,6 +169,12 @@ class AllocationView(HorillaDetailedView):
             # set candidate to request for accessing inside work info signal
             request.employee_candidate = candidate
             instance = candidate.converted_employee_id
+            if not may_open_allocations(request.user, candidate) or (
+                instance is None
+                and convert
+                and not may_convert_candidate(request.user, candidate)
+            ):
+                return handle_no_permission(request)
             if instance is None and not convert:
                 if candidate.hired or candidate.onboarding_stage:
                     messages.info(
@@ -125,6 +194,7 @@ class AllocationView(HorillaDetailedView):
                 # existing row exactly) crashes with a raw ValidationError.
                 # Reuse the existing employee by email first.
                 instance = Employee.objects.filter(email=candidate.email).first()
+                already_employed = instance is not None
                 if instance is None:
                     try:
                         instance = Employee.objects.create(
@@ -163,7 +233,11 @@ class AllocationView(HorillaDetailedView):
                     from chat.onboarding import carry_over_safely
 
                     carry_over_safely(candidate)
-                if instance.employee_user_id:
+                # A new hire cannot sign in until somebody switches it on. Switching off the
+                # sign-in of somebody who already works here needs the permission for that.
+                if instance.employee_user_id and (
+                    not already_employed or request.user.has_perm(SIGN_IN_PERMISSION)
+                ):
                     instance.employee_user_id.is_active = False
                     instance.employee_user_id.save()
 
@@ -174,13 +248,20 @@ class AllocationView(HorillaDetailedView):
                 return HorillaFormView.HttpResponse()
         else:
             instance = Employee.objects.get(pk=pk)
+            if not may_open_allocations(request.user, employee=instance):
+                return handle_no_permission(request)
 
         self.instance = instance
 
         super().get(request, *args, **kwargs)
         context = self.get_context_data(**kwargs)
         context["instance"] = instance
-        context["menues"] = self.menues
+        steps = allowed_steps(request.user, instance.pk)
+        context["menues"] = [
+            menu
+            for menu in self.menues
+            if not menu.get("steps") or any(steps[step] for step in menu["steps"])
+        ]
 
         return render(request, self.template_name, context)
 
@@ -195,6 +276,7 @@ AllocationView.menues += [
         "menu": _("Employee"),
         # you will get instance_id in url params
         "url": reverse_lazy("allocation-employee-forms"),
+        "steps": ("personal", "work", "bank"),
     },
 ]
 
@@ -334,7 +416,7 @@ class BankInfo(ModelForm):
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(
-    all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
+    onboarding_step_permission(ONBOARDING_STEPS["personal"]), name="dispatch"
 )
 class PersonalFormView(HorillaFormView):
     """
@@ -383,7 +465,7 @@ class PersonalFormView(HorillaFormView):
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(
-    all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
+    onboarding_step_permission(ONBOARDING_STEPS["work"]), name="dispatch"
 )
 class WorkFormView(HorillaFormView):
     """
@@ -452,7 +534,7 @@ def work_info_post_save(sender, instance, created, **kwargs):
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(
-    all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
+    onboarding_step_permission(ONBOARDING_STEPS["bank"]), name="dispatch"
 )
 class BankFormView(HorillaFormView):
     """
@@ -518,7 +600,7 @@ class BankFormView(HorillaFormView):
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(
-    all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
+    onboarding_step_permission(ONBOARDING_STEPS["personal"]), name="dispatch"
 )
 class EducationFormView(View):
     """
@@ -557,7 +639,7 @@ class EducationFormView(View):
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(
-    all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
+    onboarding_step_permission(ONBOARDING_STEPS["personal"]), name="dispatch"
 )
 class ExperienceFormView(View):
     """
@@ -592,7 +674,7 @@ class ExperienceFormView(View):
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(
-    all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
+    onboarding_step_permission(ONBOARDING_STEPS["personal"]), name="dispatch"
 )
 class EmergencyContactFormView(View):
     """
@@ -644,9 +726,6 @@ class EmergencyContactFormView(View):
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(hx_request_required, name="dispatch")
-@method_decorator(
-    all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
-)
 class EmployeeForms(TemplateView):
     """
     EmployeeForms
@@ -654,9 +733,11 @@ class EmployeeForms(TemplateView):
 
     template_name = "cbv/allocations/employee/forms.html"
 
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        return context
+    def get(self, request, *args, **kwargs):
+        steps = allowed_steps(request.user, request.GET.get("instance_id"))
+        if not (steps["personal"] or steps["work"] or steps["bank"]):
+            return handle_no_permission(request)
+        return super().get(request, *args, steps=steps, **kwargs)
 
 
 if app_installed("leave"):
@@ -665,13 +746,14 @@ if app_installed("leave"):
             "menu": _("Leave Policy"),
             # you will get instance_id in url params
             "url": reverse_lazy("allocation-leave-type"),
+            "steps": ("leave",),
         }
     )
 
     @method_decorator(login_required, name="dispatch")
     @method_decorator(hx_request_required, name="dispatch")
     @method_decorator(
-        all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
+        onboarding_step_permission(ONBOARDING_STEPS["leave"]), name="dispatch"
     )
     class LeaveTypeView(TemplateView):
         """
@@ -702,7 +784,7 @@ if app_installed("leave"):
 
     @method_decorator(login_required, name="dispatch")
     @method_decorator(
-        all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
+        onboarding_step_permission(ONBOARDING_STEPS["leave"]), name="dispatch"
     )
     class LeaveTypeAllocationList(LeaveTypeListView):
         """
@@ -800,12 +882,13 @@ if app_installed("asset"):
             "menu": _("Asset"),
             # you will get instance_id in url params
             "url": reverse_lazy("allocation-assets"),
+            "steps": ("asset",),
         }
     )
 
     @method_decorator(login_required, name="dispatch")
     @method_decorator(
-        all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
+        onboarding_step_permission(ONBOARDING_STEPS["asset"]), name="dispatch"
     )
     class Assets(TemplateView):
         """
@@ -841,7 +924,7 @@ if app_installed("asset"):
 
     @method_decorator(login_required, name="dispatch")
     @method_decorator(
-        all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
+        onboarding_step_permission(ONBOARDING_STEPS["asset_direct"]), name="dispatch"
     )
     class AssetAllocationList(HorillaListView):
         """
@@ -1001,7 +1084,7 @@ if app_installed("asset"):
 
     @method_decorator(login_required, name="dispatch")
     @method_decorator(
-        all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
+        onboarding_step_permission(ONBOARDING_STEPS["asset"]), name="dispatch"
     )
     class AssetCategoryAllocationList(HorillaListView):
         """
@@ -1103,7 +1186,9 @@ if app_installed("asset"):
     """
             )
 
+    @function_login_required
     @hx_request_required
+    @function_permission_required("asset.change_assetassignment")
     def return_allocation(request, *args, **kwargs):
         """
         Return allocation method
@@ -1130,9 +1215,7 @@ if app_installed("asset"):
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(hx_request_required, name="dispatch")
-@method_decorator(
-    all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
-)
+@method_decorator(permission_required(GROUPS_PERMISSION), name="dispatch")
 class GroupsView(TemplateView):
     """
     GroupsView
@@ -1143,9 +1226,7 @@ class GroupsView(TemplateView):
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(hx_request_required, name="dispatch")
-@method_decorator(
-    all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
-)
+@method_decorator(permission_required(GROUPS_PERMISSION), name="dispatch")
 class Groups(TemplateView):
     """
     Groups
@@ -1187,9 +1268,7 @@ class Groups(TemplateView):
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(
-    recruitment_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
-)
+@method_decorator(permission_required(GROUPS_PERMISSION), name="dispatch")
 class GroupAssignView(TemplateView):
     """
     View to assign multiple groups to a single employee
@@ -1212,6 +1291,7 @@ class GroupAssignView(TemplateView):
                 "employee": request.GET.get("employee"),
             }
         )
+        form.fields["group"].queryset = assignable_groups(request.user, employee)
         return render(
             request,
             self.template_name,
@@ -1223,6 +1303,10 @@ class GroupAssignView(TemplateView):
         Post
         """
         form = AddToUserGroupForm(request.POST)
+        employee = Employee.objects.filter(id=request.POST.get("employee")).first()
+        if not employee:
+            return HorillaRedirect(request, message=_("Employee not found"))
+        form.fields["group"].queryset = assignable_groups(request.user, employee)
         if form.is_valid():
             form.save()
             messages.success(request, _("Employee assigned to group"))
@@ -1248,6 +1332,7 @@ if app_installed("payroll"):
             "menu": _("Allowance"),
             # you will get instance_id in url params
             "url": reverse_lazy("allocation-allowance"),
+            "steps": ("allowance",),
         }
     )
     AllocationView.menues.append(
@@ -1255,6 +1340,7 @@ if app_installed("payroll"):
             "menu": _("Deduction"),
             # you will get instance_id in url params
             "url": reverse_lazy("allocation-deduction"),
+            "steps": ("deduction",),
         }
     )
 
@@ -1280,7 +1366,7 @@ if app_installed("payroll"):
     @method_decorator(login_required, name="dispatch")
     @method_decorator(hx_request_required, name="dispatch")
     @method_decorator(
-        all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
+        onboarding_step_permission(ONBOARDING_STEPS["allowance"]), name="dispatch"
     )
     class AllowanceView(TemplateView):
         """
@@ -1290,6 +1376,9 @@ if app_installed("payroll"):
         template_name = "cbv/allocations/payroll/allowance/allowance_view.html"
 
     @method_decorator(login_required, name="dispatch")
+    @method_decorator(
+        onboarding_step_permission(ONBOARDING_STEPS["allowance"]), name="dispatch"
+    )
     class AllowanceList(AllowanceListView):
         """
         AllowanceList
@@ -1395,7 +1484,7 @@ if app_installed("payroll"):
     @method_decorator(login_required, name="dispatch")
     @method_decorator(hx_request_required, name="dispatch")
     @method_decorator(
-        all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
+        onboarding_step_permission(ONBOARDING_STEPS["deduction"]), name="dispatch"
     )
     class DeductionView(TemplateView):
         """
@@ -1406,7 +1495,7 @@ if app_installed("payroll"):
 
     @method_decorator(login_required, name="dispatch")
     @method_decorator(
-        all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
+        onboarding_step_permission(ONBOARDING_STEPS["deduction"]), name="dispatch"
     )
     class DeductionList(DeductionListView):
         """
@@ -1512,9 +1601,6 @@ def completion_percentage(self):
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(
-    all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
-)
 class Summary(TemplateView):
     """
     Summary
@@ -1529,11 +1615,13 @@ class Summary(TemplateView):
             return HorillaRedirect(request, message=_("Employee ID missing."))
 
         try:
-            Employee.objects.get(pk=instance_id)
+            employee = Employee.objects.get(pk=instance_id)
         except Employee.DoesNotExist:
             return HorillaRedirect(
                 request, message=_("No Employee found matching the query.")
             )
+        if not may_open_allocations(request.user, employee=employee):
+            return handle_no_permission(request)
 
         return super().get(request, *args, **kwargs)
 
@@ -1541,6 +1629,7 @@ class Summary(TemplateView):
         context = super().get_context_data(**kwargs)
         instance = Employee.objects.get(pk=self.request.GET["instance_id"])
         context["instance"] = instance
+        context["may_switch_sign_in"] = self.request.user.has_perm(SIGN_IN_PERMISSION)
 
         personal_info_fields = [
             "badge_id",
@@ -1626,9 +1715,7 @@ class Summary(TemplateView):
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(
-    all_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
-)
+@method_decorator(permission_required(SIGN_IN_PERMISSION), name="dispatch")
 class ToggleDashboardAccess(View):
     """
     ToggleDashboardAccess

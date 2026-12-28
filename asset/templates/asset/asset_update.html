@@ -248,6 +248,7 @@
                     <button type="submit" class="oh-btn oh-btn--secondary oh-btn--shadow">
                         {% trans "Save" %}
                     </button>
+                    {% if perms.asset.add_assetreport %}
                     <button
                         class="oh-btn oh-btn--info oh-btn--shadow mr-2"
                         data-toggle="oh-modal-toggle"
@@ -262,6 +263,7 @@
                     >
                         {% trans "Add Report" %}
                     </button>
+                    {% endif %}
                 </div>
             </div>
         </form>

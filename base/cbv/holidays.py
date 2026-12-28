@@ -15,6 +15,7 @@ from base.filters import HolidayFilter
 from base.forms import HolidayForm, HolidaysColumnExportForm
 from base.models import Holidays
 from horilla_views.cbv_methods import (
+    form_permission_required,
     hx_request_required,
     login_required,
     permission_required,
@@ -190,6 +191,13 @@ class HolidayExport(TemplateView):
 
 
 @method_decorator(login_required, name="dispatch")
+@method_decorator(
+    form_permission_required(
+        add="base.add_holidays",
+        change="base.change_holidays",
+    ),
+    name="dispatch",
+)
 class HolidayFormView(HorillaFormView):
     """
     form view for create button

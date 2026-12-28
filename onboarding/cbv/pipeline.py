@@ -470,6 +470,7 @@ class CandidateList(HorillaListView):
     actions = [
         {
             "action": _("Allocations"),
+            "accessibility": "employee.cbv.allocations.allocations_accessibility",
             "icon": "clipboard-outline",
             "attrs": """
                     class="oh-btn oh-btn--danger-outline oh-btn--light-bkg w-100"
@@ -732,6 +733,7 @@ class CandidateKanbanView(HorillaKanbanView):
     actions = [
         {
             "action": _("Allocations"),
+            "accessibility": "employee.cbv.allocations.allocations_accessibility",
             "attrs": """
                 hx-post = "{onboarding_stage__allocation_path}"
                 data-toggle="oh-modal-toggle"

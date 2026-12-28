@@ -43,6 +43,7 @@
                 {{ asset_return_form.return_images }}
             </div>
             <div class="oh-btn-group mt-4">
+                {% if perms.asset.add_assetreport %}
                 <button
                     class="oh-btn oh-btn--info oh-btn--shadow w-100"
                     type="button"
@@ -53,6 +54,7 @@
                 >
                     {% trans "Add Report" %}
                 </button>
+                {% endif %}
                 {% if "payroll"|app_installed %}
                     {% if perms.payroll.add_loanaccount %}
                         <button

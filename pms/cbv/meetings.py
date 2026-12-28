@@ -13,7 +13,7 @@ from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
 
-from horilla_views.cbv_methods import login_required
+from horilla_views.cbv_methods import form_permission_required, login_required
 from horilla_views.generic.cbv.views import (
     HorillaDetailedView,
     HorillaFormView,
@@ -153,7 +153,22 @@ class MeetingsDetailedView(HorillaDetailedView):
     }
 
 
+def manages_meeting(request, pk=None, **kwargs):
+    """The managers of a meeting may edit it without holding the permission to change every meeting."""
+    return bool(pk) and Meetings.objects.filter(
+        pk=pk, manager=request.user.employee_get
+    ).exists()
+
+
 @method_decorator(login_required, name="dispatch")
+@method_decorator(
+    form_permission_required(
+        add="pms.add_meetings",
+        change="pms.change_meetings",
+        allow=manages_meeting,
+    ),
+    name="dispatch",
+)
 class MeetingsFormView(HorillaFormView):
     """
     Form View

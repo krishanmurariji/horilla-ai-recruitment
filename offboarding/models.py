@@ -383,9 +383,9 @@ class OffboardingEmployee(HorillaModel):
 
     def get_archive_url(self):
         """
-        This method is used to get the mail send url
+        This method is used to get the url that archives the employee who is leaving
         """
-        return f'{reverse_lazy("employee-archive", kwargs={"obj_id": self.pk})}'
+        return f'{reverse_lazy("employee-archive", kwargs={"obj_id": self.employee_id_id})}'
 
     def get_edit_url(self):
         """

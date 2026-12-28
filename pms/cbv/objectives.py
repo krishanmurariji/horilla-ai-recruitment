@@ -10,8 +10,9 @@ from django.utils.translation import gettext_lazy as _
 
 from employee.cbv.employee_profile import EmployeeProfileView
 from employee.models import Employee
+from horilla.access import can_access_employee
 from horilla.http.response import HorillaRedirect
-from horilla_views.cbv_methods import login_required
+from horilla_views.cbv_methods import form_permission_required, login_required
 from horilla_views.generic.cbv.views import (
     HorillaDetailedView,
     HorillaFormView,
@@ -331,7 +332,39 @@ class DynamicKeyResultCreateForm(KeyResultFormView):
     is_dynamic_create_view = True
 
 
+def may_save_employee_objective(request, pk=None, **kwargs):
+    """
+    Anyone may add an objective for themselves (the form offers nobody else to someone without the
+    permission). An existing one may be edited by the employee it belongs to, that employee's
+    reporting managers and the objective's managers, as for its status and values.
+    """
+    if not pk:
+        return True
+    employee_objective = EmployeeObjective.objects.filter(pk=pk).first()
+    return employee_objective is not None and (
+        can_access_employee(
+            request.user,
+            employee_objective.employee_id,
+            "pms.change_employeeobjective",
+        )
+        or manages_objective(request, employee_objective.objective_id_id)
+    )
+
+
+def manages_objective(request, pk=None, **kwargs):
+    """Whether the user is one of the managers of the objective."""
+    return Objective.objects.filter(pk=pk, managers=request.user.employee_get).exists()
+
+
 @method_decorator(login_required, name="dispatch")
+@method_decorator(
+    form_permission_required(
+        add="pms.add_employeeobjective",
+        change="pms.change_employeeobjective",
+        allow=may_save_employee_objective,
+    ),
+    name="dispatch",
+)
 class CreateEmployeeObjectiveForm(HorillaFormView):
     """
     form view for create employee objective
@@ -386,6 +419,13 @@ class CreateEmployeeObjectiveForm(HorillaFormView):
 
 
 @method_decorator(login_required, name="dispatch")
+@method_decorator(
+    form_permission_required(
+        add="pms.add_objective",
+        change="pms.change_objective",
+    ),
+    name="dispatch",
+)
 class CreateObjectiveFormView(HorillaFormView):
     """
     form view for create objectives
@@ -539,6 +579,14 @@ class CreateTemplateObjectiveFormView(CreateObjectiveFormView):
 
 
 @method_decorator(login_required, name="dispatch")
+@method_decorator(
+    form_permission_required(
+        add="pms.add_employeeobjective",
+        change="pms.add_employeeobjective",
+        allow=manages_objective,
+    ),
+    name="dispatch",
+)
 class AddAssigneesFormView(HorillaFormView):
     """
     form view for add assignees

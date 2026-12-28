@@ -14,9 +14,13 @@ from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 from django.views import View
 
-from base.methods import closest_numbers
+from base.methods import closest_numbers, is_reportingmanager
 from horilla.decorators import manager_can_enter
-from horilla_views.cbv_methods import login_required, permission_required
+from horilla_views.cbv_methods import (
+    form_permission_required,
+    login_required,
+    permission_required,
+)
 from horilla_views.generic.cbv.history import HorillaHistoryView
 from horilla_views.generic.cbv.views import (
     HorillaCardView,
@@ -29,6 +33,13 @@ from horilla_views.generic.cbv.views import (
 from pms.filters import ActualKeyResultFilter
 from pms.forms import KRForm
 from pms.models import EmployeeKeyResult, KeyResult
+
+
+def any_manager(request, **kwargs):
+    """
+    Key results are shared templates, so anyone who manages somebody may write them.
+    """
+    return is_reportingmanager(request)
 
 
 @method_decorator(login_required, name="dispatch")
@@ -52,7 +63,8 @@ class KeyResultNavView(HorillaNavView):
         super().__init__(**kwargs)
         self.search_url = reverse("filter-key-result")
 
-        self.create_attrs = f"""
+        if self.request.user.has_perm("pms.add_keyresult") or any_manager(self.request):
+            self.create_attrs = f"""
                         data-toggle="oh-modal-toggle"
                         data-target="#genericModal"
                         hx-get="{reverse('create-key-result')}"
@@ -234,7 +246,12 @@ class KeyResultsDetailedView(HorillaDetailedView):
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(manager_can_enter(perm="pms.view_keyresult"), name="dispatch")
+@method_decorator(
+    form_permission_required(
+        add="pms.add_keyresult", change="pms.change_keyresult", allow=any_manager
+    ),
+    name="dispatch",
+)
 class KeyResultFormView(HorillaFormView):
     """
     form view for create and update key results

@@ -138,6 +138,7 @@
                                                         class="oh-btn oh-btn--light-bkg w-100" title="{% trans 'Update' %}">
                                                         <ion-icon name="create-outline"></ion-icon>
                                                     </a>
+                                                    {% if perms.base.add_rotatingshiftassign or request.user|check_manager:rshift %}
                                                     <a class="oh-btn oh-btn--light-bkg w-100" data-toggle="oh-modal-toggle"
                                                         data-target="#objectCreateModal"
                                                         hx-get="{% url 'rotating-shift-assign-duplicate' rshift.id %}?{{pg}}"
@@ -145,6 +146,7 @@
                                                         style="cursor: pointer;">
                                                         <ion-icon name="copy-outline"></ion-icon>
                                                     </a>
+                                                    {% endif %}
                                                 {% endif %}
                                                 {% if perms.base.change_rotatingshiftassign or request.user|is_reportingmanager %}
                                                     {% if rshift.is_active %}

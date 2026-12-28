@@ -126,6 +126,7 @@ href="{% url 'employee-view-individual' loan.employee_id.id %}"
             >
                 {{ deduction.one_time_date }}
             </div>
+            {% if perms.payroll.change_loanaccount %}
             <input
                 name="amount"
                 class="oh-card__title oh-card__title--sm ms-3 w-100 editable-input border-0"
@@ -139,6 +140,9 @@ href="{% url 'employee-view-individual' loan.employee_id.id %}"
                 value="{{ deduction.amount|floatformat:2 }}"
                 readonly
             />
+            {% else %}
+            <div class="oh-sticky-table__td" align="center">{{ deduction.amount|floatformat:2 }}</div>
+            {% endif %}
             <div class="oh-sticky-table__td" align="center">
                 {% if deduction.installment_payslip %}
                 <span title="{% trans 'Installment paid, Click to view' %}">
@@ -191,7 +195,7 @@ href="{% url 'employee-view-individual' loan.employee_id.id %}"
 
 
 <div class="oh-btn-group" style="padding:20px;">
-    {% if perms.payroll.change_loanaccount or request.user %}
+    {% if perms.payroll.change_loanaccount %}
     <button data-toggle="oh-modal-toggle" data-target="#genericModal" hx-target="#genericModalBody" hx-get="{% url 'loan-edit-form' instance.id %}" type="submit" class="oh-btn oh-btn-group oh-btn--info w-100" title="{% trans 'Edit' %}">
         <ion-icon name="create-outline" role="img" class="md hydrated" aria-label="information circle outline"></ion-icon>
     </button>

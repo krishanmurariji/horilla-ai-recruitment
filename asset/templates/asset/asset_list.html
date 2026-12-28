@@ -129,6 +129,7 @@
                                         <ion-icon name="copy-outline"></ion-icon>
                                     </a>
                                 {% endif %}
+                                {% if perms.asset.add_assetreport %}
                                 {% if asset.assetassignment_set.all %}
                                     <a
                                         class="oh-btn oh-btn--light-bkg w-100"
@@ -151,6 +152,7 @@
                                     >
                                         <ion-icon name="document-attach-outline"></ion-icon>
                                     </a>
+                                {% endif %}
                                 {% endif %}
                                 {% if perms.asset.delete_asset %}
                                     {% if asset_under == 'asset_filter' %}

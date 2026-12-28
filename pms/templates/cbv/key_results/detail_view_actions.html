@@ -1,5 +1,6 @@
-{% load i18n %}
+{% load basefilters i18n %}
 <div class="oh-btn-group w-100">
+    {% if perms.pms.change_keyresult or request.user|is_reportingmanager %}
     <a
         onclick="event.stopPropagation()"
         class="oh-btn oh-btn--info w-50"
@@ -17,6 +18,7 @@
         ></ion-icon>
         {% trans "Edit" %}
     </a>
+    {% endif %}
     <a
         class="oh-btn oh-btn--secondary w-50"
         onclick="event.preventDefault();event.stopPropagation()"

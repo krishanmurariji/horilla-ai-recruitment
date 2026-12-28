@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n generic_template_filters %}
 <div id="{{ view_id }}">
 <div class="bg-white rounded-md shadow-card p-5">
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" id="candidateCardGrid">
@@ -39,6 +39,7 @@
                 {% trans "Send Onboarding Portal" %}
               </a>
             </li>
+            {% if "employee.cbv.allocations.allocations_accessibility"|accessibility:candidate %}
             <li>
               <a
                 class="block w-full text-left px-3 py-1.5 hover:text-primary-600 transition duration-300"
@@ -50,6 +51,7 @@
                 {% trans "Allocations" %}
               </a>
             </li>
+            {% endif %}
             {% if perms.recruitment.change_candidate %}
             <li>
               <a

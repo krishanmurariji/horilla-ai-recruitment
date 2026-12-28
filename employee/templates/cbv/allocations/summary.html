@@ -23,6 +23,7 @@
         </div>
       </div>
     </div>
+    {% if may_switch_sign_in %}
     <p class="oh-profile__info-designation mt-2">{% trans "Dashboard Access" %} :
       <form hx-post="{% url "toggle-user-dashboard-access" %}?instance_id={{instance.pk}}"
       hx-target="#responseContainer"
@@ -40,6 +41,7 @@
         </form>
         <div id="responseContainer"></div>
     </p>
+    {% endif %}
   </div>
   <div class="row">
     <div class="col-sm-12 col-md-12 col lg-12">

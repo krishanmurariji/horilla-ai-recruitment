@@ -24,6 +24,7 @@
             <ion-icon name="newspaper-outline"></ion-icon>
         </button>
         {% if stage.type == "archived" %}
+        {% if perms.employee.delete_employee %}
         <a
             type="button"
             hx-post="{% url 'employee-archive' employee.employee_id.id %}"
@@ -34,6 +35,7 @@
             class="oh-btn oh-btn--light w-100"
             ><ion-icon name="archive"></ion-icon
         ></a>
+        {% endif %}
         {% else %}
         <a
             type="button"
@@ -46,7 +48,7 @@
             ><ion-icon name="create-outline"></ion-icon
         ></a>
         {% endif %}
-        {% if employee.employee_id and employee.employee_id.get_archive_condition %}
+        {% if employee.employee_id and perms.employee.view_employee and employee.employee_id.get_archive_condition %}
         <a
             type="button"
             title="{% trans 'Show managing records' %}"

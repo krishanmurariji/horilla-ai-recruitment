@@ -11,6 +11,7 @@ from typing import Any
 from django import forms
 from django.core.exceptions import ValidationError
 from django.core.files.base import File
+from django.db.models import Q
 from django.db.models.base import Model
 from django.forms import ModelForm
 from django.forms.utils import ErrorList
@@ -370,8 +371,9 @@ class EmployeeObjectiveCreateForm(BaseForm):
                 queryset=Employee.objects.filter(is_active=True),
                 perm="pms.add_employeeobjective",
             )
-            self.fields["employee_id"].queryset = employees | Employee.objects.filter(
-                employee_user_id=request.user
+            # by id: a reporting manager's list is "distinct", which cannot be joined with "|"
+            self.fields["employee_id"].queryset = Employee.objects.filter(
+                Q(pk__in=employees.values("pk")) | Q(employee_user_id=request.user)
             )
         else:
             self.fields["employee_id"].queryset = Employee.objects.filter(
