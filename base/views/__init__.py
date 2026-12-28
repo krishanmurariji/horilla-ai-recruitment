@@ -33,6 +33,7 @@ from django.core.mail import EmailMessage, EmailMultiAlternatives
 from django.core.cache import cache as CACHE
 from django.core.management import call_command
 from django.core.validators import validate_ipv46_address
+from django.db import transaction
 from django.db.models import ProtectedError, Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from horilla.access import check_employee_access, is_manager_in_chain
@@ -137,6 +138,7 @@ from base.methods import (
     is_reportingmanager,
     paginator_qry,
     sortby,
+    with_permission_keys,
 )
 from base.models import (
     WEEK_DAYS,
@@ -1258,12 +1260,22 @@ def _permission_tree_for(language, tidy_names):
     for app_name in settings.APPS:
         app_models = []
         for model in get_models_in_app(app_name):
-            app_models.append(
-                {
-                    "verbose_name": model._meta.verbose_name.capitalize(),
-                    "model_name": model._meta.model_name,
-                }
-            )
+            opts = model._meta
+            # Only boxes whose permission exists: a model can have fewer than
+            # the four (Meta.default_permissions). Keys: see with_permission_keys()
+            boxes = {
+                action: f"{opts.app_label}.{action}_{opts.model_name}"
+                for action in ("add", "view", "change", "delete")
+                if action in opts.default_permissions
+            }
+            if boxes:
+                app_models.append(
+                    {
+                        "verbose_name": opts.verbose_name.capitalize(),
+                        "model_name": opts.model_name,
+                        "permissions": boxes,
+                    }
+                )
         label = app_name.capitalize()
         permissions.append(
             {
@@ -1280,6 +1292,31 @@ def _permission_tree(tidy_names=False):
     changes with a deploy, so it is built once per language and reused.
     """
     return _permission_tree_for(get_language(), tidy_names)
+
+
+def _save_permission_ticks(request, held):
+    """
+    Grant the permissions that were ticked on a permission page and take away
+    the ones that were unticked. Nothing else that is held changes, whether the
+    page shows it or not.
+
+    held: the permissions of the group or the user, as in group.permissions
+    """
+    ticked = set(request.POST.getlist("ticked"))
+    unticked = set(request.POST.getlist("unticked"))
+    changed = ticked | unticked
+    permissions = list(with_permission_keys(Permission.objects).filter(key__in=changed))
+    if not changed or changed != {perm.key for perm in permissions}:
+        # Unknown names: the page was opened before the app was updated
+        message = _("Nothing was saved. Reload the page and try again.")
+        messages.error(request, message)
+        return JsonResponse({"message": message, "type": "danger"}, status=400)
+    with transaction.atomic():
+        held.add(*[perm for perm in permissions if perm.key in ticked])
+        held.remove(*[perm for perm in permissions if perm.key in unticked])
+    message = _("Permissions updated successfully")
+    messages.success(request, message)
+    return JsonResponse({"message": message, "type": "success"})
 
 
 @login_required
@@ -1336,34 +1373,31 @@ def update_group_permission(
     request,
 ):
     """
-    This method is used to remove user permission.
+    This method is used to rename a group, or to save the boxes that were
+    ticked or unticked for it. A rename leaves the permissions as they are.
     """
     group_id = request.POST.get("id")
     instance = Group.objects.filter(id=group_id).first()
     if not instance:
         messages.error(request, _("Group not found"))
-        return JsonResponse({"message": "Group not found", "type": "danger"})
-    form = UserGroupForm(request.POST, instance=instance)
-    if form.is_valid():
-        form.save()
-        messages.success(request, _("Updated the permissions"))
-        return JsonResponse({})
+        return JsonResponse(
+            {"message": "Group not found", "type": "danger"}, status=404
+        )
     if request.POST.get("name_update"):
-        name = request.POST["name"]
+        name = request.POST["name"].strip()
         if len(name) > 3:
             instance.name = name
+            try:
+                instance.full_clean()
+            except ValidationError as error:  # taken by another group, or too long
+                messages.error(request, " ".join(error.messages))
+                return JsonResponse({}, status=400)
             instance.save()
             messages.success(request, _("Name updated"))
             return JsonResponse({"message": "Name updated", "type": "success"})
         messages.info(request, _("At least 4 characters required"))
-        return JsonResponse({})
-    perms = form.cleaned_data.get("permissions")
-    if not perms:
-        instance.permissions.clear()
-        messages.info(request, _("All permission cleared"))
-        return JsonResponse({})
-    messages.error(request, _("Something went wrong"))
-    return JsonResponse({"message": "Something went wrong", "type": "danger"})
+        return JsonResponse({}, status=400)
+    return _save_permission_ticks(request, instance.permissions)
 
 
 @login_required
@@ -1485,23 +1519,7 @@ def user_group_view(request):
 
 
 @login_required
-@permission_required("change_group")
-@require_http_methods(["POST"])
-def user_group_permission_remove(request, pid, gid):
-    """
-    This method is used to remove permission from group.
-    args:
-        pid: permission id
-        gid: group id
-    """
-    group = Group.objects.get(id=1)
-    permission = Permission.objects.get(id=2)
-    group.permissions.remove(permission)
-    return HorillaRedirect(request)
-
-
-@login_required
-@permission_required("change_group")
+@permission_required("auth.change_group")
 @require_http_methods(["POST"])
 def group_remove_user(request, uid, gid):
     """
@@ -3765,21 +3783,7 @@ def employee_permission_assign(request, pk=None):
             employee_user_id__user_permissions__isnull=False
         ).distinct()
         context["show_assign"] = True
-    permissions = [
-        {
-            "app": app_name.capitalize().replace("_", " "),
-            "app_models": [
-                {
-                    "verbose_name": model._meta.verbose_name.capitalize(),
-                    "model_name": model._meta.model_name,
-                }
-                for model in get_models_in_app(app_name)
-                if model._meta.model_name not in settings.NO_PERMISSION_MODALS
-            ],
-        }
-        for app_name in settings.APPS
-    ]
-    context["permissions"] = permissions
+    context["permissions"] = _permission_tree(tidy_names=True)
     context["no_permission_models"] = settings.NO_PERMISSION_MODALS
     context["employees"] = paginator_qry(employees, request.GET.get("page"))
     return render(
@@ -3791,7 +3795,7 @@ def employee_permission_assign(request, pk=None):
 
 @login_required
 @hx_request_required
-@permission_required("view_permissions")
+@permission_required("auth.view_permission")
 def employee_permission_search(request, codename=None, uid=None):
     """
     This method renders template to view all instances of user permissions
@@ -3807,21 +3811,7 @@ def employee_permission_search(request, codename=None, uid=None):
             employee_user_id__user_permissions__isnull=False
         ).distinct()
         context["show_assign"] = True
-    permissions = [
-        {
-            "app": app_name.capitalize().replace("_", " "),
-            "app_models": [
-                {
-                    "verbose_name": model._meta.verbose_name.capitalize(),
-                    "model_name": model._meta.model_name,
-                }
-                for model in get_models_in_app(app_name)
-                if model._meta.model_name not in settings.NO_PERMISSION_MODALS
-            ],
-        }
-        for app_name in settings.APPS
-    ]
-    context["permissions"] = permissions
+    context["permissions"] = _permission_tree(tidy_names=True)
     context["no_permission_models"] = settings.NO_PERMISSION_MODALS
     context["employees"] = paginator_qry(employees, request.GET.get("page"))
     return render(
@@ -3838,13 +3828,11 @@ def update_permission(
     request,
 ):
     """
-    This method is used to remove user permission.
+    This method is used to save the boxes that were ticked or unticked for one
+    employee.
     """
     try:
-        data = json.loads(request.body)
-
-        employee_id = data.get("employee")
-        permissions_data = data.get("permissions", [])
+        employee_id = request.POST.get("employee")
 
         if not employee_id:
             messages.error(request, _("Employee not provided"))
@@ -3856,22 +3844,7 @@ def update_permission(
             id=employee_id
         )
         user = employee.employee_user_id
-
-        all_codenames = [p["codename"] for p in permissions_data]
-        checked_codenames = [p["codename"] for p in permissions_data if p["checked"]]
-
-        existing_managed = user.user_permissions.filter(codename__in=all_codenames)
-        managed_permissions = Permission.objects.filter(codename__in=all_codenames)
-        checked_permissions = managed_permissions.filter(codename__in=checked_codenames)
-
-        user.user_permissions.remove(*existing_managed)
-        user.user_permissions.add(*checked_permissions)
-
-        messages.success(request, _("Permissions updated successfully"))
-
-        return JsonResponse(
-            {"message": "Permissions updated successfully", "type": "success"}
-        )
+        return _save_permission_ticks(request, user.user_permissions)
 
     except Employee.DoesNotExist:
         messages.error(request, _("Employee not found"))
@@ -3893,25 +3866,11 @@ def permission_table(request):
     """
     This method is used to render the permission table
     """
-    permissions = []
-    apps = settings.APPS
+    permissions = _permission_tree(tidy_names=True)
     form = AssignPermission()
 
     no_permission_models = settings.NO_PERMISSION_MODALS
 
-    for app_name in apps:
-        app_models = []
-        for model in get_models_in_app(app_name):
-            if model not in no_permission_models:
-                app_models.append(
-                    {
-                        "verbose_name": model._meta.verbose_name.capitalize(),
-                        "model_name": model._meta.model_name,
-                    }
-                )
-        permissions.append(
-            {"app": app_name.capitalize().replace("_", " "), "app_models": app_models}
-        )
     if request.method == "POST":
         form = AssignPermission(request.POST)
         if form.is_valid():

@@ -350,11 +350,6 @@ urlpatterns = [
         kwargs={"model": Group, "redirect": "user-group-view"},
     ),
     path(
-        "group-permission-remove/<int:pid>/<int:gid>/",
-        views.user_group_permission_remove,
-        name="group-permission-remove",
-    ),
-    path(
         "user-group-assign-view/",
         views.group_assign_view,
         name="user-group-assign-view",

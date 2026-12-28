@@ -16,8 +16,8 @@ from django.contrib.auth.models import Group
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.paginator import Paginator
 from django.db import models
-from django.db.models import ForeignKey, ManyToManyField, OneToOneField, Q
-from django.db.models.functions import Lower
+from django.db.models import ForeignKey, ManyToManyField, OneToOneField, Q, Value
+from django.db.models.functions import Concat, Lower
 from django.forms.models import ModelChoiceField
 from django.http import HttpResponse
 from django.template.loader import render_to_string
@@ -1432,3 +1432,16 @@ def get_client_ip(request):
     if real_ip:
         return real_ip.strip()
     return request.META.get("REMOTE_ADDR", "unknown")
+
+
+def with_permission_keys(permissions):
+    """
+    The permissions, each with a ``key``: its full name "app_label.codename",
+    the way has_perm() takes it.
+
+    A page or a request must name a permission by this key. The codename alone
+    does not identify one: project and vertex both have view_project, for example.
+    """
+    return permissions.annotate(
+        key=Concat("content_type__app_label", Value("."), "codename")
+    )

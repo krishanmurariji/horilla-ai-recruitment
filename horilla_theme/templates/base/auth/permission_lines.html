@@ -30,13 +30,8 @@
                 data-user-id="{{ employee.id }}"
             >
                 <div class="py-3">
-                    <script>
-                        $(document).ready(function () {
-                            checkSelected(`{{employee.employee_user_id.user_permissions.all|user_perms|safe}}`, '#panel{{employee.id}}', true)
-                        })
-                    </script>
                     {% if perms.auth.add_permission or perms.auth.change_permission or perms.auth.delete_permission %}
-                        {% include 'base/auth/permission_table.html' %}
+                        {% include 'base/auth/permission_table.html' with held_permissions=employee.employee_user_id.user_permissions.all|user_perms %}
                     {% endif %}
                 </div>
             </div>
@@ -94,62 +89,23 @@
         </div>
     {% endif %}
 </div>
+{% include "base/auth/permission_save_script.html" %}
 <script>
     document.body.addEventListener("htmx:afterSwap", function () {
       updateBadge();
     });
 
-    var timeout;
     function selectAllPermissions(source) {
       const isChecked = $(source).is(':checked');
       const table = $(source).closest('table'); // or your specific container
       table.find('tbody input.row-permission').prop('checked', isChecked).trigger('change');
     }
 
-    function updatePermissions(panelElem) {
-      var userId = panelElem.data("user-id");
-      var permissions = [];
-
-      panelElem.find("[name=permissions]").each(function () {
-        permissions.push({
-          codename: $(this).val(),
-          checked: $(this).is(":checked")
-        });
-      });
-
-      $.ajax({
-        type: "post",
-        url: '{% url "update-user-permission" %}',
-        contentType: "application/json",
-        data: JSON.stringify({
-          permissions: permissions,
-          employee: userId,
-        }),
-        headers: {
-          "X-CSRFToken": getCookie("csrftoken"),
-        },
-        success: function (response) {
-          reloadMessage()
-        },
-        error: function () {
-          reloadMessage()
-        }
-      });
-    }
-
     $(document).ready(function () {
       updateBadge();
-      var timeout;
-      $(".view-employees [name=permissions]").on("change", function (e) {
-        e.preventDefault();
-        clearTimeout(timeout);
-
-        const panel = $(this).closest(".panel.view-employees");
-
-        timeout = setTimeout(() => {
-          updateBadge();
-          updatePermissions(panel);  // ✅ pass correct panel
-        }, 100);
+      $(".view-employees [name=permissions]").on("change", function () {
+        const $panel = $(this).closest(".panel.view-employees");
+        savePermissionTicks($panel, '{% url "update-user-permission" %}', { employee: $panel.data("user-id") });
       });
     });
 
@@ -169,13 +125,13 @@
           badge.attr("title", checkedCount + " Permissions");
         });
 
-        // Update row-permission checkboxes (4 perms = checked)
+        // Update row-permission checkboxes (checked when all of the row's boxes are)
         wrapper.find("tbody tr").each(function () {
           const row = $(this);
           const rowPermissionCheckbox = row.find(".row-permission");
           const checkedCount = row.find("[name=permissions]:checked").length;
 
-          rowPermissionCheckbox.prop("checked", checkedCount === 4);
+          rowPermissionCheckbox.prop("checked", checkedCount === row.find("[name=permissions]").length);
         });
 
         // Update "Select All" checkboxes

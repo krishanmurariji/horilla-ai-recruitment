@@ -40,7 +40,7 @@ from base.mail_letterhead import (
     letterhead_context,
     resolve_letterhead_company,
 )
-from base.methods import reload_queryset
+from base.methods import reload_queryset, with_permission_keys
 from base.models import (
     Announcement,
     AnnouncementComment,
@@ -409,9 +409,9 @@ class UserGroupForm(ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         try:
-            self.fields["permissions"].choices = [
-                (perm.codename, perm.name) for perm in Permission.objects.all()
-            ]
+            self.fields["permissions"].choices = list(
+                with_permission_keys(Permission.objects).values_list("key", "name")
+            )
         except Exception:
             # Safe fallback when DB is not ready
             self.fields["permissions"].choices = []
@@ -425,9 +425,10 @@ class UserGroupForm(ModelForm):
             group = self.instance
         group.save()
 
-        # Convert the selected codenames back to Permission instances
-        permissions_codenames = self.cleaned_data["permissions"]
-        permissions = Permission.objects.filter(codename__in=permissions_codenames)
+        # Convert the selected keys back to Permission instances
+        permissions = with_permission_keys(Permission.objects).filter(
+            key__in=self.cleaned_data["permissions"]
+        )
 
         # Set the associated permissions
         group.permissions.set(permissions)
@@ -542,9 +543,9 @@ class AssignPermission(Form):
 
         # Dynamically load permission choices only when DB is ready
         try:
-            self.fields["permissions"].choices = [
-                (perm.codename, perm.name) for perm in Permission.objects.all()
-            ]
+            self.fields["permissions"].choices = list(
+                with_permission_keys(Permission.objects).values_list("key", "name")
+            )
         except Exception:
             # Fallback in case the DB isn't ready yet
             self.fields["permissions"].choices = []
@@ -563,8 +564,9 @@ class AssignPermission(Form):
         user_ids = Employee.objects.filter(
             id__in=self.data.getlist("employee")
         ).values_list("employee_user_id", flat=True)
-        permissions = self.cleaned_data["permissions"]
-        permissions = Permission.objects.filter(codename__in=permissions)
+        permissions = with_permission_keys(Permission.objects).filter(
+            key__in=self.cleaned_data["permissions"]
+        )
         users = HorillaUser.objects.filter(id__in=user_ids)
         for user in users:
             user.user_permissions.add(*permissions)

@@ -38,7 +38,9 @@
                         hx-vals='{"name_update": true, "id": {{ group.id }}}'
                         hx-swap="none"
                         hx-trigger="change"
-                        hx-on-htmx-after-request="reloadMessage()"
+                        hx-on-htmx-after-request="if (event.detail.successful) this.defaultValue = this.value;
+                            else this.value = this.defaultValue;
+                            reloadMessage()"
                     >
                     <span class="text-xs mt-1 text-dark-300">{% trans "Total" %} {{ group.user_set.all|length }}
                         {% trans "users in this group" %}</span>
@@ -81,7 +83,6 @@
                 class="panel accordion-panel-gp max-h-0 overflow-hidden transition-all duration-300 bg-white px-4 text-sm text-gray-700"
                 id="panel{{group.id}}"
                 data-group-id="{{group.id}}"
-                data-group-name="{{group.name}}"
             >
                 <div class="py-3">
                     <div
