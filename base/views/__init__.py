@@ -33,6 +33,7 @@ from django.core.mail import EmailMessage, EmailMultiAlternatives
 from django.core.cache import cache as CACHE
 from django.core.management import call_command
 from django.core.validators import validate_ipv46_address
+from django.db import transaction
 from django.db.models import ProtectedError, Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from horilla.access import check_employee_access, is_manager_in_chain
@@ -1880,6 +1881,7 @@ def mail_server_delete(request):
             "base/mail_server/replace_mail.html",
             {
                 "mails": mails,
+                "primary_mail": emailconfig,
                 "title": _("Can't Delete"),
             },
         )
@@ -1896,18 +1898,63 @@ def replace_primary_mail(request):
     """
     This method is used to replace primary mail server. It is the last step of
     deleting the primary one (see mail_server_delete) and needs the same permission.
+    The picked server becomes primary and the old primary is deleted, or nothing changes.
     """
-    emailconfig_id = request.POST.get("replace_mail")
-    email_config = DynamicEmailConfiguration.find(emailconfig_id)
-    if not email_config:
-        messages.error(request, _("Mail server configuration not found"))
-        return redirect("mail-server-conf")
-
-    email_config.is_primary = True
-    email_config.save()
-    DynamicEmailConfiguration.objects.filter(is_primary=True).first().delete()
-    messages.success(request, _("Primary Mail server configuration replaced"))
+    error = _replace_primary_mail(
+        request.POST.get("replace_mail"), request.POST.get("primary_mail")
+    )
+    if error:
+        messages.error(request, error)
+    else:
+        messages.success(request, _("Primary Mail server configuration replaced"))
     return redirect("mail-server-conf")
+
+
+@transaction.atomic
+def _replace_primary_mail(picked_id, primary_id=None):
+    """
+    Hand the primary mark to the server ``picked_id`` and delete the old primary.
+    Returns why it was refused, before anything has changed, or None when it is done.
+
+    ``primary_id`` is the server the window was opened for. If another one has become
+    primary since, that one must not be deleted in its place.
+    """
+    if not picked_id:
+        return _("Select the mail server that will replace the primary one")
+
+    servers = {
+        str(server.pk): server
+        for server in DynamicEmailConfiguration.objects.select_for_update().order_by(
+            "pk"
+        )
+    }
+    picked = servers.get(picked_id)
+    if not picked:
+        return _("Mail server configuration not found")
+    if picked.is_primary:
+        return _("This mail server is already the primary one. Select another one")
+
+    if primary_id:
+        primary = servers.get(primary_id)
+    else:
+        primary = next((s for s in servers.values() if s.is_primary), None)
+    if not primary or not primary.is_primary:
+        return _("The primary mail server has changed in the meantime. Try again")
+
+    # save() refuses a server when another one has the same company (or none, like it)
+    if any(
+        server.company_id_id == picked.company_id_id
+        for server in servers.values()
+        if server not in (picked, primary)
+    ):
+        return _("Another mail server belongs to the same company as the selected one")
+
+    # The old primary is deleted by its own row, and first: save() takes the primary
+    # mark away from it, after which looking for "the primary" finds the picked server
+    primary.delete()
+    picked.is_primary = True
+    picked.save()
+    return None
 
 
 @login_required

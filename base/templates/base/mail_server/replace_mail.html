@@ -24,6 +24,7 @@
       data-id="{{employee.id}}"
       >
       {% csrf_token %}
+      <input type="hidden" name="primary_mail" value="{{ primary_mail.id }}">
       <div
         class="swal2-html-container"
         id="swal2-html-container"

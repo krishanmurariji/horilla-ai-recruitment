@@ -234,4 +234,4 @@ class ReplacePrimaryMailTests(SettingsTestCase):
         self.assertRedirects(
             response, reverse("mail-server-conf"), fetch_redirect_response=False
         )
-        self.assertEqual(len(self.servers()), 1)
+        self.assertEqual(self.servers(), {"other@example.com": True})
