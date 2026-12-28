@@ -380,6 +380,12 @@ class DashboardParityTests(VertexTestBase):
         self.assertEqual((stats["My projects"], stats["My updates"]), (2, 2))
         self.assertEqual(stats["Latest score"], "-")
 
+    def test_the_latest_score_is_out_of_five_like_my_summary(self):
+        from vertex.models import PerformanceReport
+
+        PerformanceReport.objects.create(subject=self.dev, period="2026-Q4", overall_score=Decimal("78.2"), is_published=True)
+        self.assertEqual(self.stats(self.dev)["Latest score"], "3.9 / 5")
+
     def test_project_health_lists_red_first_with_the_missing_updates_of_each_project(self):
         self.quiet.health = "red"
         self.quiet.save()

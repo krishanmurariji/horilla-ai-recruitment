@@ -176,7 +176,7 @@ class FeedbackForm(QuestionFields, ModelForm):
         )
         self.fields["project"].required = False
         if not self.instance.pk:
-            self.fields["period"].initial = performance.current_quarter()
+            self.fields["period"].initial = performance.suggested_quarter()
         self.cols = dict(self.cols)  # per form: the class level dict is shared
         self.vm_sections = {
             "constructive_summary": _("Feedback"),
@@ -262,7 +262,7 @@ def self_feedback_periods(employee, today=None):
         return []
     today = today or timezone.localdate()
     periods = [performance.current_quarter(today), performance.previous_quarter(today)]
-    if today.month % 3 == 1:
+    if periods[0] != performance.suggested_quarter(today):
         periods.reverse()
     done = set(employee.vertex_self_feedback.values_list("period", flat=True))
     return [p for p in periods if p not in done]
@@ -368,7 +368,7 @@ class GenerateReportForm(forms.Form):
         self.instance = instance  # the framework passes one; a report form has none
         self.fields["subject"].queryset = _people()
         self.fields["period_type"].initial = PerformancePeriodType.QUARTERLY
-        self.fields["period"].initial = performance.current_quarter()
+        self.fields["period"].initial = performance.suggested_quarter()
         for field in self.fields.values():
             css = "oh-select oh-select-2" if isinstance(field.widget, forms.Select) else "oh-input w-100"
             field.widget.attrs.setdefault("class", css)

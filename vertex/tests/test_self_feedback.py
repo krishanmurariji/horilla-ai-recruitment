@@ -226,6 +226,22 @@ class WritingTests(SelfFeedbackBase):
         SelfFeedback.objects.create(employee=self.dev, period="2026-Q4")
         self.assertEqual(self_feedback_periods(self.dev, date(2027, 1, 1)), ["2027-Q1"])
 
+    def test_the_manager_and_report_forms_first_suggest_the_quarter_that_just_ended(self):
+        from unittest import mock
+
+        grant(self.hr, "add_performancereport", "view_performancereport")
+        for today, expected in (
+            (date(2026, 12, 31), "2026-Q4"), (date(2027, 1, 1), "2026-Q4"), (date(2027, 1, 31), "2026-Q4"),
+            (date(2027, 2, 1), "2027-Q1"), (date(2027, 4, 1), "2027-Q1"),
+        ):
+            with mock.patch("vertex.performance.timezone.localdate", return_value=today):
+                for employee, url in ((self.manager, "vertex-feedback-new"), (self.hr, "vertex-performance-generate")):
+                    page = self.login(employee).get(reverse(url), **HX)
+                    self.assertEqual(page.context["form"]["period"].value(), expected, (url, today))
+                # opened from a self feedback, the quarter of that one wins
+                page = self.login(self.manager).get(reverse("vertex-feedback-new") + "?period=2026-Q2", **HX)
+                self.assertEqual(page.context["form"]["period"].value(), "2026-Q2")
+
     def test_the_quarter_shows_its_months_and_can_be_corrected_until_it_is_submitted(self):
         self.write()
         item, client = SelfFeedback.objects.get(), self.login(self.dev)
