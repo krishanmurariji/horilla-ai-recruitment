@@ -229,3 +229,15 @@ class BackfillTests(OnboardingBase):
         services.send_message(self.candidate_actor(), rm, "one")
         with self.assertRaises(services.ChatError):
             services.send_message(self.candidate_actor(), rm, "two")
+
+
+class AssignmentBellTests(OnboardingBase):
+    def test_finalize_rings_the_rm_and_buddy_bells(self):
+        from notifications.models import Notification
+
+        self.finalize()
+        verbs = {
+            n.recipient_id: n.verb for n in Notification.objects.filter(recipient__in=[self.amy_user, self.ben_user])
+        }
+        self.assertIn("Reporting Manager", verbs[self.amy_user.pk])
+        self.assertIn("Onboarding Buddy", verbs[self.ben_user.pk])

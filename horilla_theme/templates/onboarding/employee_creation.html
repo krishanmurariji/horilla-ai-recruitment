@@ -20,6 +20,9 @@
     font-size: 1.1rem;
     cursor: pointer;
 }
+/* the page script stars every field with a "required" attribute; Country, State (filled by script) and
+   Children (shown only when it is needed) have none, so they get the same star here */
+.oh-label--req::after { content: " *"; color: #dc3545; }
 .oh-swz__section-title {
     font-size: 1rem;
     font-weight: 700;
@@ -74,8 +77,8 @@
                 {{ form.marital_status.errors }}
             </div>
 
-            <div class="oh-input-group">
-                <label class="oh-label" for="{{ form.children.id_for_label }}">{% trans "Children" %}</label>
+            <div class="oh-input-group" id="childrenField">
+                <label class="oh-label oh-label--req" for="{{ form.children.id_for_label }}">{% trans "Children" %}</label>
                 {{ form.children }}
                 {{ form.children.errors }}
             </div>
@@ -92,13 +95,13 @@
             </div>
 
             <div class="oh-input-group">
-                <label class="oh-label">{% trans "Country" %}</label>
+                <label class="oh-label oh-label--req" for="id_country">{% trans "Country" %}</label>
                 <input type="hidden" name="country" value="{{ request.user.employee_get.country }}">
                 <select name="country" id="id_country" class="oh-select oh-select-2" data-selected="{{ form.country.value|default:'' }}"></select>
                 {{ form.country.errors }}
             </div>
             <div class="oh-input-group">
-                <label class="oh-label">{% trans "State" %}</label>
+                <label class="oh-label oh-label--req" for="id_state">{% trans "State" %}</label>
                 <input type="hidden" name="state" value="{{ request.user.employee_get.state }}">
                 <select name="state" id="id_state" class="oh-select oh-select-2" data-selected="{{ form.state.value|default:'' }}"></select>
                 {{ form.state.errors }}
@@ -210,6 +213,36 @@
             container.querySelectorAll(".formset-row").forEach(wireRemove);
         }
         wireFormsetSection("emergencyContactRows", "addEmergencyContactRow", "emergencyContactRowTemplate", "emergency-TOTAL_FORMS");
+
+        // Children is asked only of someone who has been married
+        var marital = document.getElementById("{{ form.marital_status.id_for_label }}");
+        var children = document.getElementById("childrenField");
+        function syncChildren() {
+            if (!marital || !children) { return; }
+            var single = !marital.value || marital.value === "single";
+            var hasError = children.querySelector(".errorlist, .oh-swz__error");
+            children.hidden = single && !hasError;
+        }
+        // select2 reports a pick through the jQuery inside web.frontend.min.js, and the CDN jQuery loaded after it
+        // is the "$" here: neither $(...).on nor addEventListener hears that, the onchange property does
+        // (index/country.js hears the Country box the same way)
+        if (marital) {
+            var earlierOnchange = marital.onchange;
+            marital.onchange = function (event) {
+                if (typeof earlierOnchange === "function") { earlierOnchange.call(this, event); }
+                syncChildren();
+            };
+        }
+        syncChildren();
+
+        // after a rejected submit, bring the first message into view instead of leaving it off screen
+        var firstError = document.querySelector("form .errorlist, form .oh-swz__error, form .oh-alert--danger");
+        if (firstError) {
+            var group = firstError.closest(".oh-input-group") || firstError;
+            group.scrollIntoView({ behavior: "smooth", block: "center" });
+            var input = group.querySelector("input:not([type=hidden]), select, textarea");
+            if (input) { setTimeout(function () { input.focus({ preventScroll: true }); }, 400); }
+        }
     });
 </script>
 {% endblock %}

@@ -138,8 +138,15 @@ class InterviewPageTests(IsolatedTestCase):
         self.assertIn("<span>Delete</span>", html)
 
     def test_interviewer_without_delete_permission_gets_edit_only(self):
+        # Edit shows to whoever the edit form lets in: an interviewer needs the permission to edit
+        grant(self.interviewer_user, "recruitment", "change_interviewschedule")
         html = self.list_html(self.interviewer_user)
         self.assertIn("<span>Edit</span>", html)
+        self.assertNotIn("<span>Delete</span>", html)
+
+    def test_interviewer_without_permissions_gets_neither_edit_nor_delete(self):
+        html = self.list_html(self.interviewer_user)
+        self.assertNotIn("<span>Edit</span>", html)
         self.assertNotIn("<span>Delete</span>", html)
 
     def ids_for(self, **params):

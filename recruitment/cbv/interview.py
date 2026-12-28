@@ -22,16 +22,14 @@ from horilla_views.generic.cbv.views import (
     TemplateView,
 )
 from notifications.signals import notify
-from recruitment.decorators import manager_can_enter, recruitment_manager_can_enter
+from recruitment.decorators import interviewer_can_enter, manager_can_enter
 from recruitment.filters import InterviewFilter
 from recruitment.forms import ScheduleInterviewForm
-from recruitment.models import Candidate, InterviewSchedule
+from recruitment.models import Candidate, InterviewSchedule, Recruitment
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(
-    recruitment_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
-)
+@method_decorator(interviewer_can_enter(perm="recruitment.view_recruitment"), name="dispatch")
 class InterviewViewPage(TemplateView):
     """
     for interview page
@@ -41,9 +39,7 @@ class InterviewViewPage(TemplateView):
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(
-    recruitment_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
-)
+@method_decorator(interviewer_can_enter(perm="recruitment.view_recruitment"), name="dispatch")
 class InterviewWeekView(TemplateView):
     """
     "This week" strip above the interview list: Monday to Sunday with the
@@ -92,9 +88,7 @@ class InterviewWeekView(TemplateView):
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(
-    recruitment_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
-)
+@method_decorator(interviewer_can_enter(perm="recruitment.view_recruitment"), name="dispatch")
 class InterviewNavView(HorillaNavView):
     """
     nav bar of the page
@@ -125,9 +119,7 @@ class InterviewNavView(HorillaNavView):
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(
-    recruitment_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
-)
+@method_decorator(interviewer_can_enter(perm="recruitment.view_recruitment"), name="dispatch")
 class InterviewLIstView(HorillaListView):
     """
     list view of the page
@@ -246,9 +238,7 @@ class InterviewLIstView(HorillaListView):
 
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(
-    recruitment_manager_can_enter(perm="recruitment.view_recruitment"), name="dispatch"
-)
+@method_decorator(interviewer_can_enter(perm="recruitment.view_recruitment"), name="dispatch")
 class InterviewDetailView(HorillaDetailedView):
     """
     detailed view
@@ -272,19 +262,39 @@ class InterviewDetailView(HorillaDetailedView):
     ]
     action_method = "detail_view_actions"
 
+    def get_queryset(self):
+        # Who could open any interview before (the permission, or a recruitment manager) still can; someone let
+        # in only for being an interviewer sees just the interviews they are on.
+        queryset = super().get_queryset()
+        user = self.request.user
+        employee = getattr(user, "employee_get", None)
+        if user.has_perm("recruitment.view_interviewschedule") or (
+            employee and Recruitment.objects.filter(recruitment_managers=employee).exists()
+        ):
+            return queryset
+        return queryset.filter(employee_id=employee).distinct()
+
 
 @method_decorator(login_required, name="dispatch")
-@method_decorator(
-    manager_can_enter(perm="recruitment.add_interviewschedule"), name="dispatch"
-)
 class InterviewForm(HorillaFormView):
     """
-    form view
+    Schedules an interview (create-interview-schedule, interview-schedule/<cand_id>) and edits one
+    (edit-interview/<pk>).
     """
 
     form_class = ScheduleInterviewForm
     model = InterviewSchedule
     new_display_title = _("Schedule Interview")
+
+    def dispatch(self, request, *args, **kwargs):
+        # each action has its own permission: scheduling needs add, editing an interview needs change.
+        # Stage and recruitment managers may do both, as before.
+        perm = (
+            "recruitment.change_interviewschedule"
+            if kwargs.get("pk")
+            else "recruitment.add_interviewschedule"
+        )
+        return manager_can_enter(perm=perm)(super().dispatch)(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
         """

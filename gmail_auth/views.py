@@ -2,6 +2,7 @@
 gmail_auth/views.py
 """
 
+import logging
 import os
 from datetime import datetime
 
@@ -9,6 +10,7 @@ from django.contrib import messages
 from django.http import HttpResponseRedirect
 from django.shortcuts import redirect, render
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow
@@ -16,6 +18,8 @@ from googleapiclient.discovery import build
 
 from horilla.decorators import login_required, permission_required
 from gmail_auth import models
+
+logger = logging.getLogger(__name__)
 
 GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
 
@@ -39,6 +43,10 @@ def _client_config(api: models.GoogleApi) -> dict:
 
 
 def _get_api_for_request(request):
+    """The mailbox a Sign in / Reconnect button names (?account=<pk>), else the selected company's, else the primary."""
+    account = request.GET.get("account", "")
+    if account.isdigit():
+        return models.GoogleApi.objects.filter(pk=int(account)).first()
     selected_company = request.session.get("selected_company")
     if not selected_company or selected_company == "all":
         return models.GoogleApi.objects.filter(is_primary=True).first()
@@ -53,7 +61,7 @@ def gmail_login(request):
     """
     api = _get_api_for_request(request)
     if not api:
-        messages.info(request, "Not configured Gmail")
+        messages.info(request, _("Gmail is not configured."))
         return HttpResponseRedirect(request.META.get("HTTP_REFERER", "/"))
 
     flow = Flow.from_client_config(
@@ -94,12 +102,18 @@ def _credentials_to_token_dict(creds: Credentials) -> dict:
 @permission_required("gmail_auth.change_googleapi")
 def gmail_callback(request):
     """
-    gmail callback
+    Google sends the browser back here after the sign-in. The mailbox is the one the sign-in was started for:
+    each sign-in stores its random state on that mailbox, and Google returns the same state here.
     """
-    api = _get_api_for_request(request)
+    state = request.GET.get("state", "")
+    api = models.GoogleApi.objects.filter(oauth_state=state).first() if state else None
     if not api:
-        messages.error(request, "Not configured Gmail")
-        return redirect("/")
+        messages.error(request, _("This sign-in could not be matched to a mailbox. Click Sign in and try again."))
+        return redirect("gmail_view_records")
+    if request.GET.get("error"):
+        # the person cancelled, or Google refused before any token was issued
+        messages.error(request, _("Gmail sign-in was not completed: ") + request.GET["error"])
+        return redirect("gmail_view_records")
 
     flow = Flow.from_client_config(
         _client_config(api),
@@ -124,13 +138,20 @@ def gmail_callback(request):
         # response unless explicitly told it's OK - this is the standard,
         # documented escape hatch for local OAuth testing without TLS.
         os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"
-    flow.fetch_token(authorization_response=authorization_response_uri)
+    try:
+        flow.fetch_token(authorization_response=authorization_response_uri)
+    except Exception as error:  # noqa: BLE001 - shown to the admin, logged below
+        logger.exception("Gmail sign-in could not be completed")
+        messages.error(request, _("Gmail sign-in failed: ") + str(error))
+        return redirect("gmail_view_records")
 
     api.token = _credentials_to_token_dict(flow.credentials)
     api.last_refreshed = timezone.now()
+    api.oauth_state = None
     api.save()
+    messages.success(request, _("%(mailbox)s is connected.") % {"mailbox": api.google_email})
 
-    return redirect("/")
+    return redirect("gmail_view_records")
 
 
 def refresh_google_token(api: models.GoogleApi) -> models.GoogleApi:
@@ -252,7 +273,7 @@ def view_gmail_records(request):
             user=request.user,
             perm_prefix="gmail_auth",
             model_label="gmail_auth.GoogleApi",
-            login_url=reverse("gmail_login"),
+            login_url=f"{reverse('gmail_login')}?account={api.pk}",
             refresh_url=reverse("refresh_google_token", args=[api.pk]),
             edit_url=reverse("gmail_server_change", args=[api.pk]),
         )

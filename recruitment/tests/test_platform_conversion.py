@@ -10,16 +10,17 @@ recruitment/views/views.py:platform_conversion_widget_setting).
 
 import json
 
-from django.test import Client, TestCase
+from django.test import Client
 
 from base.models import Company, Department, JobPosition
 from employee.models import Employee
+from horilla.isolated_testcase import IsolatedTestCase
 from horilla_auth.models import HorillaUser
 from recruitment import dashboard as rec_dashboard
 from recruitment.models import Candidate, Platform, Recruitment, RecruitmentGeneralSetting
 
 
-class PlatformConversionTestCase(TestCase):
+class PlatformConversionTestCase(IsolatedTestCase):
     def setUp(self):
         self.company = Company.objects.create(
             company="Test Co", address="x", country="x", state="x", city="x", zip="00000"
@@ -48,14 +49,6 @@ class PlatformConversionTestCase(TestCase):
         )
         self.client = Client()
         self.client.login(username="pcuser", password="Pass123!")
-
-    def tearDown(self):
-        # See recruitment/tests/test_ai_scoring.py for why this is needed:
-        # _thread_locals leaks the logged-in user across TestCase instances.
-        from horilla.horilla_middlewares import _thread_locals
-
-        _thread_locals.request = None
-        super().tearDown()
 
     def make_candidate(self, platform=None, hired=False, name="Cand", email=None):
         return Candidate.objects.create(

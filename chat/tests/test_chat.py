@@ -408,3 +408,37 @@ class CandidatesOnlyTests(ChatBase):
     def test_the_switch_does_not_skip_the_permission(self):
         response = self.client_for(self.amy_user).get(reverse("chat-people") + "?mode=start&only=candidates")
         self.assertEqual(response.status_code, 403)
+
+
+class ListPreviewAndUnreadTests(ChatBase):
+    """Findings from the end-to-end run: own group notes as unread, and the "deleted" preview."""
+
+    def test_creating_a_group_is_not_unread_for_its_creator(self):
+        group = services.create_group(self.emp(self.hr), "Hiring", employees=[self.amy])
+        rows = {r["conversation"].pk: r for r in services.conversation_rows(self.emp(self.hr))}
+        self.assertEqual(rows[group.pk]["unread"], 0)
+        # the people added do see it as new
+        rows = {r["conversation"].pk: r for r in services.conversation_rows(self.emp(self.amy))}
+        self.assertEqual(rows[group.pk]["unread"], 1)
+
+    def test_adding_or_renaming_is_not_unread_for_who_did_it(self):
+        group = services.create_group(self.emp(self.hr), "Hiring", employees=[self.amy])
+        services.add_members(self.emp(self.hr), group, employees=[self.ben])
+        services.rename_group(self.emp(self.hr), group, "Hiring team")
+        self.assertFalse(services.has_unread(self.emp(self.hr)))
+
+    def test_own_note_does_not_hide_other_unread_messages(self):
+        group = services.create_group(self.emp(self.hr), "Hiring", employees=[self.amy])
+        services.send_message(self.emp(self.amy), group, "Are we hiring Riya?")
+        services.rename_group(self.emp(self.hr), group, "Hiring team")
+        rows = {r["conversation"].pk: r for r in services.conversation_rows(self.emp(self.hr))}
+        # Amy's question is still unread (the rename note is HR's own and doesn't count)
+        self.assertEqual(rows[group.pk]["unread"], 1)
+
+    def test_preview_skips_a_deleted_last_message(self):
+        conversation = services.start_direct(self.emp(self.hr), employee=self.amy)
+        services.send_message(self.emp(self.hr), conversation, "first words")
+        last = services.send_message(self.emp(self.hr), conversation, "oops")
+        services.delete_message(self.emp(self.hr), last)
+        row = next(r for r in services.conversation_rows(self.emp(self.hr)) if r["conversation"].pk == conversation.pk)
+        self.assertEqual(str(row["preview"]), "You: first words")

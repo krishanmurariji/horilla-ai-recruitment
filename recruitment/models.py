@@ -1107,7 +1107,10 @@ class Candidate(HorillaModel):
         send) so a resend that reuses a still-pending row still sorts as
         the latest.
         """
-        return self.loi_responses.order_by("-last_sent_at", "-sent_at").first()
+        # a row whose send failed has no last_sent_at; it was never sent, so it must not show as "LOI Sent"
+        return (
+            self.loi_responses.filter(last_sent_at__isnull=False).order_by("-last_sent_at", "-sent_at").first()
+        )
 
     def loi_status_badge(self):
         """

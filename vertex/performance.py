@@ -194,6 +194,12 @@ def previous_quarter(today=None):
     return current_quarter(date(today.year, (today.month - 1) // 3 * 3 + 1, 1) - timedelta(days=1))
 
 
+def suggested_quarter(today=None):
+    """The quarter people are most likely writing about: in the first month of a quarter, the one that just ended."""
+    today = today or timezone.localdate()
+    return previous_quarter(today) if today.month % 3 == 1 else current_quarter(today)
+
+
 def quarter_of(period):
     """The quarter a period belongs to: "2026-10" is in "2026-Q4", a quarter is itself. None if it is neither."""
     text = (period or "").strip().upper()

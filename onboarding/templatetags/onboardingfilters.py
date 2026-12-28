@@ -30,6 +30,9 @@ def is_taskmanager(user):
         return (
             employee.onboardingstage_set.all().exists()
             or employee.onboarding_task.all().exists()
+            # someone given an onboarding checklist task (an interviewer, a Reporting Manager) needs the
+            # Onboarding menu to reach My Tasks
+            or employee.checklist_tasks.exists()
         )
     except Exception:
         return False

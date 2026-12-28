@@ -1,0 +1,10 @@
+{% load i18n %}{# The connection card's result line; the status card swaps it in again after every sync (oob). #}
+<div id="ez-conn-alert"{% if oob %} hx-swap-oob="outerHTML"{% endif %}>
+  {% if config.connection_ok %}
+    <div class="ez-alert ez-alert--ok"><ion-icon name="checkmark-circle-outline"></ion-icon><span><b>{% trans "Connected." %}</b> {{ config.connection_message|default:_("HRMS can read your directory.") }}</span></div>
+  {% elif config.connection_ok is False %}
+    <div class="ez-alert ez-alert--bad"><ion-icon name="alert-circle-outline"></ion-icon><span><b>{% trans "Could not connect." %}</b> {{ config.connection_message }}</span></div>
+  {% else %}
+    <div class="ez-alert ez-alert--warn"><ion-icon name="help-circle-outline"></ion-icon><span>{% trans "Not tested yet. Click Test connection." %}</span></div>
+  {% endif %}
+</div>

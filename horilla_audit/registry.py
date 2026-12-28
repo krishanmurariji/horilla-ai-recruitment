@@ -7,6 +7,7 @@ default set of Employee-related models is tracked.
 """
 
 import logging
+import sys
 
 from auditlog.registry import auditlog
 from django.apps import apps
@@ -59,19 +60,22 @@ def _unregister(model):
     _managed_registrations.discard(model)
 
 
-def _load_targets():
+def _load_targets(from_database=True):
     """
     Return a list of ``(model_class, fields)`` tuples to register.
     Falls back to ``DEFAULT_TRACKED_MODELS`` when the config table is
-    empty or unavailable (e.g. before migrations run).
+    empty or unavailable (e.g. before migrations run), or when
+    ``from_database`` is False.
     """
     targets = []
-    try:
-        from horilla_audit.models import AuditModelConfig
+    configs = []
+    if from_database:
+        try:
+            from horilla_audit.models import AuditModelConfig
 
-        configs = list(AuditModelConfig.objects.filter(is_enabled=True))
-    except (OperationalError, ProgrammingError, Exception):
-        configs = []
+            configs = list(AuditModelConfig.objects.filter(is_enabled=True))
+        except (OperationalError, ProgrammingError, Exception):
+            configs = []
 
     if configs:
         for cfg in configs:
@@ -87,12 +91,13 @@ def _load_targets():
     return targets
 
 
-def apply_audit_configuration():
+def apply_audit_configuration(from_database=True):
     """
     Synchronise the auditlog registry with the desired configuration.
-    Safe to call multiple times.
+    Safe to call multiple times. With ``from_database`` False the
+    configuration table is not read and the defaults are registered.
     """
-    desired = _load_targets()
+    desired = _load_targets(from_database)
     desired_models = {m for m, _ in desired}
 
     # Unregister anything we previously managed but no longer want.
@@ -102,6 +107,19 @@ def apply_audit_configuration():
 
     for model, fields in desired:
         _register(model, fields)
+
+
+def apply_at_startup(argv=None):
+    """
+    What the app registers as it starts: the configured models, read from the
+    database. A test run (``manage.py test``) starts from the defaults without
+    reading it: its own database is made by migrate, whose post_migrate signal
+    re-applies from that database, but the --parallel workers start up
+    against the real database before they move to their test copies, and
+    kept its audit settings, so tests passed alone and failed in parallel.
+    """
+    argv = sys.argv if argv is None else argv
+    apply_audit_configuration(from_database="test" not in argv)
 
 
 def on_config_change(sender, instance=None, **kwargs):

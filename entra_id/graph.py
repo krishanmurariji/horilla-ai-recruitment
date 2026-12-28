@@ -6,7 +6,9 @@ Microsoft Graph. Every call has a timeout; "too many requests" / "busy" answers 
 waiting as long as Microsoft asks; Microsoft's error codes become a sentence an admin can act on.
 """
 
+import base64
 import hashlib
+import json
 import logging
 import time
 
@@ -24,6 +26,9 @@ MAX_RETRIES = 3
 MAX_WAIT = 30  # never sleep longer than this for one retry
 MAX_PAGES = 500  # 999 users a page: far beyond any company, only a guard against an endless nextLink loop
 USER_FIELDS = "id,displayName,mail,userPrincipalName,otherMails,accountEnabled"
+USERS_URL = f"{GRAPH}/users?$select={USER_FIELDS}&$top=999"
+# application permissions that let the app read every user's Other emails
+READ_ROLES = {"User.Read.All", "User.ReadWrite.All", "Directory.Read.All", "Directory.ReadWrite.All"}
 
 # Microsoft sign-in error codes (AADSTS...) an admin is likely to meet, and what to do about each
 AADSTS_HINTS = {
@@ -37,6 +42,9 @@ AADSTS_HINTS = {
     "50126": "The Microsoft user name or password is wrong.",
     "65001": "Admin consent has not been given for this application.",
     "70011": "The requested permission (scope) is not valid for this application.",
+    "7000218": "The client secret is missing. Paste the secret's Value and save.",
+    "7000112": "This application is disabled in Azure. Enable it, or use another app registration.",
+    "700025": "The Azure application is set up as a public client, which cannot use a secret. In Azure > Authentication, set Allow public client flows to No.",
     "50011": "The redirect URI is not registered on the Azure application. Add the one shown in Settings > Microsoft Entra ID.",
     "500113": "No redirect URI is registered on the Azure application. Add the one shown in Settings > Microsoft Entra ID.",
 }
@@ -127,10 +135,48 @@ def forget_token(config):
     cache.delete(_token_cache_key(config))
 
 
-def _graph_error(response):
+def token_roles(token):
+    """
+    The application permissions Microsoft put in an app-only token ("roles"), or None when the token can't be
+    read. Only used to explain a refusal: Microsoft checks the token, HRMS does not rely on this.
+    """
+    try:
+        payload = token.split(".")[1]
+        payload += "=" * (-len(payload) % 4)
+        return sorted(json.loads(base64.urlsafe_b64decode(payload)).get("roles") or [])
+    except (IndexError, ValueError, AttributeError, TypeError):
+        return None
+
+
+def missing_permission(token):
+    """A sentence when the token shows the app may not read users' Other emails; None when it may (or can't tell)."""
+    roles = token_roles(token)
+    if roles is None or READ_ROLES.intersection(roles):
+        return None
+    if not roles:
+        return _(
+            "Microsoft has not given this Azure application any application permission yet. In Azure > App "
+            "registrations > your app > API permissions, add Microsoft Graph > Application permissions > "
+            "User.Read.All, then click Grant admin consent. A new consent can take a few minutes to apply."
+        )
+    return _(
+        "The Azure application has %(roles)s but not User.Read.All, which is needed to read Other emails. Add the "
+        "Microsoft Graph application permission User.Read.All and click Grant admin consent."
+    ) % {"roles": ", ".join(roles)}
+
+
+def _graph_error(response, token=None):
     error = _json(response).get("error") or {}
     code = error.get("code") or ""
     if response.status_code == 403 or code == "Authorization_RequestDenied":
+        missing = missing_permission(token) if token else None
+        if missing:
+            return missing
+        if token and token_roles(token):
+            return _(
+                "Microsoft refused to list users although User.Read.All is granted. A permission or consent that "
+                "was just changed can take up to 10 minutes to apply: try again shortly."
+            )
         return _(
             "The Azure application may not read users. In Azure, add the Microsoft Graph application "
             "permission User.Read.All and click Grant admin consent."
@@ -141,38 +187,57 @@ def _graph_error(response):
     return _("Microsoft Graph answered %(status)s: %(message)s") % {"status": response.status_code, "message": message}
 
 
+def _first_page(config, session):
+    """
+    The first page of users. A 401 or 403 on a cached token is tried once more with a fresh token: a token taken
+    before admin consent was granted keeps lacking the permission for an hour otherwise.
+    """
+    token = app_token(config, session)
+    response = request(session, "GET", USERS_URL, headers={"Authorization": f"Bearer {token}"})
+    if response.status_code in (401, 403):
+        forget_token(config)
+        token = app_token(config, session)
+        response = request(session, "GET", USERS_URL, headers={"Authorization": f"Bearer {token}"})
+    if response.status_code != 200:
+        if response.status_code == 401:
+            forget_token(config)
+        raise EntraError(_graph_error(response, token))
+    return token, _json(response)
+
+
 def iter_users(config, session=None):
     """Every user of the directory, page by page (999 a page), with only the fields the sync needs."""
     session = session or requests.Session()
-    token = app_token(config, session)
-    url = f"{GRAPH}/users?$select={USER_FIELDS}&$top=999"
+    token, payload = _first_page(config, session)
     for _page in range(MAX_PAGES):
-        response = request(session, "GET", url, headers={"Authorization": f"Bearer {token}"})
-        if response.status_code == 401:
-            forget_token(config)  # a cached token Microsoft no longer takes: the next run fetches a new one
-        if response.status_code != 200:
-            raise EntraError(_graph_error(response))
-        payload = _json(response)
         yield from payload.get("value") or []
         url = payload.get("@odata.nextLink")
         if not url:
             return
+        response = request(session, "GET", url, headers={"Authorization": f"Bearer {token}"})
+        if response.status_code == 401:
+            forget_token(config)  # a cached token Microsoft no longer takes: the next run fetches a new one
+        if response.status_code != 200:
+            raise EntraError(_graph_error(response, token))
+        payload = _json(response)
     raise EntraError(_("Microsoft kept sending more pages of users; the sync was stopped to be safe."))
 
 
 def test_connection(config):
-    """Get a token and read one user; returns how many users the directory has (None if Microsoft won't say)."""
+    """
+    The same read as the sync (so the test and the sync can't disagree), on a fresh token.
+    Returns {"users": users on the first page, "more": True when there are more pages,
+    "with_other_emails": how many of them have Other emails, which the sync matches on}.
+    """
     session = requests.Session()
     forget_token(config)
-    token = app_token(config, session)
-    headers = {"Authorization": f"Bearer {token}"}
-    response = request(session, "GET", f"{GRAPH}/users?$select=id&$top=1", headers=headers)
-    if response.status_code != 200:
-        raise EntraError(_graph_error(response))
-    count = request(session, "GET", f"{GRAPH}/users/$count", headers={**headers, "ConsistencyLevel": "eventual"})
-    if count.status_code == 200:
-        try:
-            return int(count.text.strip().lstrip("\ufeff"))
-        except ValueError:
-            return None
-    return None
+    token, payload = _first_page(config, session)
+    missing = missing_permission(token)
+    if missing:  # Graph may still list a few basic fields; the sync needs Other emails
+        raise EntraError(missing)
+    users = payload.get("value") or []
+    return {
+        "users": len(users),
+        "more": bool(payload.get("@odata.nextLink")),
+        "with_other_emails": sum(1 for user in users if user.get("otherMails")),
+    }

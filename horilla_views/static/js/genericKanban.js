@@ -85,6 +85,9 @@ function handleValidDrop(groupId, objectId, row) {
 			},
 			success: function (response) {
 				row.find(`[name="group_id"]`).val(groupId);
+				// the card left one column and joined another: both column counts on this board change
+				var board = row.closest(".groupContainer");
+				(board.length ? board.find(".reload-badge") : $(".reload-badge")).click();
 
 				Toast.fire({
 					icon: "success",

@@ -421,7 +421,8 @@ class EmployeeCreationForm(ModelForm):
     country = forms.CharField(required=True, label=_("Country"))
     state = forms.CharField(required=True, label=_("State"))
     zip = forms.CharField(required=True, label=_("Zip"))
-    children = forms.IntegerField(required=True, label=_("Children"))
+    # asked only of someone who has been married; a single person can leave it empty (saved as 0)
+    children = forms.IntegerField(required=False, min_value=0, label=_("Children"))
 
     class Meta:
         """
@@ -508,6 +509,11 @@ class EmployeeCreationForm(ModelForm):
             raise ValidationError(
                 {"children": _("No of children should be a postive integier")}
             )
+        if cleaned_data.get("children") is None:
+            if cleaned_data.get("marital_status") in (None, "", "single"):
+                cleaned_data["children"] = 0
+            else:
+                raise ValidationError({"children": _("Enter the number of children (0 if none).")})
 
         return super().clean()
 

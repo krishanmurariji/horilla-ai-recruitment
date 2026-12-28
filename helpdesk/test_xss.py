@@ -105,6 +105,27 @@ class TicketModelTests(IsolatedTestCase):
         comment.refresh_from_db()
         self.assertIsNone(comment.comment)
 
+    def test_a_comment_with_no_text_reads_as_an_empty_string(self):
+        employee, ticket = _make_ticket("<p>fine</p>")
+        comment = Comment.objects.create(
+            comment=None, ticket=ticket, employee_id=employee
+        )
+        self.assertEqual(str(comment), "")
+
+    def test_a_comment_with_no_text_saves_while_the_audit_log_follows_comments(self):
+        # the audit log writes each row it follows as text (str); which models it follows is set in Settings
+        from auditlog.registry import auditlog
+
+        if not auditlog.contains(Comment):
+            auditlog.register(Comment)
+            self.addCleanup(auditlog.unregister, Comment)
+        employee, ticket = _make_ticket("<p>fine</p>")
+        comment = Comment.objects.create(
+            comment=None, ticket=ticket, employee_id=employee
+        )
+        comment.refresh_from_db()
+        self.assertIsNone(comment.comment)
+
 
 class DisplayTests(IsolatedTestCase):
     def _render(self, value):

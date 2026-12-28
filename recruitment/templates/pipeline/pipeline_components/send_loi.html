@@ -33,6 +33,12 @@
                     <div style="background:#f8f9fb;border-radius:8px;padding:16px 18px;height:480px;display:flex;flex-direction:column;">
                         <p style="margin:0 0 10px;color:#333;flex:none;">{% trans "Dear" %} {{ candidate.name }},</p>
 
+                        <label for="loiJoiningDate-{{ candidate.id }}" style="flex:none;font-size:12.5px;color:#555;margin:0 0 4px;">
+                            {% trans "Joining date (optional, shown in the letter and saved on the candidate)" %}
+                        </label>
+                        <input type="date" id="loiJoiningDate-{{ candidate.id }}" name="joining_date"
+                            value="{{ candidate.joining_date|date:'Y-m-d' }}" class="oh-input w-100"
+                            style="flex:none;margin-bottom:10px;">
                         <textarea id="loiMessageInput-{{ candidate.id }}" name="message" required
                             placeholder="{% trans 'Write your message to the candidate here...' %}"
                             class="oh-input oh-input--textarea w-100" style="resize:vertical;flex:1 1 auto;min-height:0;"></textarea>
@@ -51,7 +57,9 @@
         </div>
 
         <div class="oh-modal__dialog-footer mt-3">
-            <button type="button" class="oh-btn oh-btn--secondary oh-modal__close">{% trans "Cancel" %}</button>
+            {# not .oh-modal__close: the theme pins that class to the corner of the page #}
+            <button type="button" class="oh-btn oh-btn--light"
+                onclick="$(this).closest('.oh-modal--show').removeClass('oh-modal--show')">{% trans "Cancel" %}</button>
             <button type="submit" class="oh-btn oh-btn--secondary oh-btn--shadow">{% trans "Send" %}</button>
         </div>
     </form>
@@ -61,6 +69,7 @@
     (function () {
         var input = document.getElementById("loiMessageInput-{{ candidate.id }}");
         var frame = document.getElementById("loiPreviewFrame-{{ candidate.id }}");
+        var dateInput = document.getElementById("loiJoiningDate-{{ candidate.id }}");
         var previewUrl = "{% url 'loi-preview' candidate.id %}";
         var csrfToken = document.querySelector(
             '#sendLoiForm-{{ candidate.id }} [name="csrfmiddlewaretoken"]'
@@ -74,7 +83,8 @@
                     "X-CSRFToken": csrfToken,
                     "Content-Type": "application/x-www-form-urlencoded",
                 },
-                body: "message=" + encodeURIComponent(input.value),
+                body: "message=" + encodeURIComponent(input.value) +
+                    "&joining_date=" + encodeURIComponent(dateInput.value),
             })
                 .then(function (resp) { return resp.text(); })
                 .then(function (html) { frame.srcdoc = html; });
@@ -84,6 +94,7 @@
             clearTimeout(timer);
             timer = setTimeout(loadPreview, 400);
         });
+        dateInput.addEventListener("change", loadPreview);
 
         loadPreview();
     })();

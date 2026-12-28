@@ -660,6 +660,10 @@ class ApplicationForm(RegistrationForm):
         # zip, portfolio) is optional.
         self.fields["mobile"].required = True
         self.fields["gender"].required = False
+        # optional, so it starts unanswered: the model's "male" default would otherwise come preselected
+        self.fields["gender"].choices = [("", _("Select"))] + list(Candidate.choices)
+        if not self.is_bound and not self.instance.pk and not kwargs.get("initial", {}).get("gender"):
+            self.initial["gender"] = ""
 
     def clean_name(self):
         name = (self.cleaned_data.get("name") or "").strip()

@@ -545,6 +545,10 @@ def recruitment_pipeline(request):
     """
     This method is used to filter out candidate through pipeline structure
     """
+    if request.headers.get("HX-Request") != "true":
+        # the old, unstyled pipeline page: the menu's Recruitment Pipeline (cbv-pipeline) replaced it, and old
+        # links and bell notifications that still point here land there instead
+        return redirect("cbv-pipeline")
     filter_obj = RecruitmentFilter(
         request.GET,
     )
@@ -4274,25 +4278,109 @@ def candidate_logout(request):
     return redirect("candidate-login")
 
 
-def _candidate_status(candidate):
-    """The short status pill beside the candidate's name in the portal: Applied, Onboarding or Joined."""
+def _candidate_status(candidate, offer=None):
+    """
+    The short status pill beside the candidate's name in the portal. It follows the candidate along:
+    Applied, In review, Interviewing, Offer, Offer accepted, Onboarding, and Joined once the joining date
+    has come (an employee account is made before that, so being converted alone is not "Joined").
+    A rejected candidate keeps "Applied": the portal is not where they hear about it.
+    """
+    today = date.today()
+    # step: where they are on the portal's progress line (see PORTAL_STEPS)
     if candidate.converted or candidate.converted_employee_id_id:
-        return {"label": _("Joined"), "tone": "green"}
+        if not candidate.joining_date or candidate.joining_date <= today:
+            return {"label": _("Joined"), "tone": "green", "step": 5}
+        return {"label": _("Onboarding"), "tone": "blue", "step": 3}
     detail = getattr(candidate, "onboarding_detail", None)
-    if candidate.start_onboard or candidate.hired or (detail and detail.configuration_finalized_at):
-        return {"label": _("Onboarding"), "tone": "blue"}
-    return {"label": _("Applied"), "tone": "gray"}
+    if candidate.start_onboard or (detail and detail.configuration_finalized_at):
+        return {"label": _("Onboarding"), "tone": "blue", "step": 3}
+    if offer is not None and offer.status == "accepted":
+        return {"label": _("Offer accepted"), "tone": "green", "step": 3}
+    stage_type = getattr(candidate.stage_id, "stage_type", None)
+    if candidate.hired or stage_type == "hired":
+        return {"label": _("Hired"), "tone": "green", "step": 3}
+    if (offer is not None and offer.status == "pending") or stage_type == "offered":
+        return {"label": _("Offer"), "tone": "amber", "step": 2}
+    if stage_type == "interview":
+        return {"label": _("Interviewing"), "tone": "blue", "step": 1}
+    if stage_type == "screening":
+        return {"label": _("In review"), "tone": "blue", "step": 0}
+    return {"label": _("Applied"), "tone": "gray", "step": 0}
+
+
+# the progress line on the candidate portal's profile card
+PORTAL_STEPS = (_("Applied"), _("Interviews"), _("Offer"), _("Onboarding"), _("Joined"))
+
+
+def _candidate_journey(status):
+    """The portal's progress line: each step done, current or still to come (all done once joined)."""
+    return [
+        {
+            "label": label,
+            "state": "done" if index < status["step"] else "current" if index == status["step"] else "todo",
+        }
+        for index, label in enumerate(PORTAL_STEPS)
+    ]
+
+
+def _candidate_offer(candidate):
+    """
+    The Letter of Intent the portal shows: the latest one that was really sent, unless it was declined.
+    A pending one carries its Accept / Decline links (the same ones as in the email).
+    """
+    offer = candidate.get_latest_loi_response()
+    if offer is None or offer.status == "declined":
+        return None
+    if offer.status == "pending":
+        offer.accept_url = reverse("loi-response", kwargs={"token": offer.token, "action": "accept"})
+        offer.decline_url = reverse("loi-response", kwargs={"token": offer.token, "action": "decline"})
+    return offer
+
+
+def _interview_is_over(interview, now):
+    """True once the interview's end (or, with no end time, its start) has passed today."""
+    if interview.interview_date != now.date():
+        return interview.interview_date < now.date()
+    finish = interview.interview_end_time or interview.interview_time
+    return bool(finish) and finish <= now.time()
+
+
+# empty paragraphs a rich-text editor leaves at the start or end of a job description ("<p><br></p>")
+_EMPTY_PARAGRAPHS = r"(?:\s*<p>(?:\s|&nbsp;|<br\s*/?>)*</p>)+"
+_EDGE_EMPTY_PARAGRAPHS = re.compile(rf"^{_EMPTY_PARAGRAPHS}\s*|\s*{_EMPTY_PARAGRAPHS}\s*$", re.IGNORECASE)
+
+
+def _candidate_job(candidate):
+    """
+    The job card on the candidate portal: the job opening they applied to, its designation and department,
+    when they applied, their joining date once set, and the job's skills and description.
+    """
+    recruitment = candidate.recruitment_id
+    position = candidate.job_position_id
+    designation = position.job_position if position else ""
+    description = (recruitment.description or "").strip() if recruitment else ""
+    return {
+        "title": (recruitment.title if recruitment and recruitment.title else designation),
+        "designation": designation,
+        "department": str(position.department_id) if position and position.department_id else "",
+        "applied_on": candidate.created_at,
+        "joining_date": candidate.joining_date,
+        "skills": list(recruitment.skills.values_list("title", flat=True)) if recruitment else [],
+        "description": _EDGE_EMPTY_PARAGRAPHS.sub("", description),
+    }
 
 
 def _candidate_portal_context(request, candidate):
     """
-    Everything the candidate portal page shows besides the tab the candidate is on: interviews, documents,
-    tasks, which of those sections have anything to show, the next interview, the chat button and the "Your
-    onboarding team" cards.
-    Every view that renders the page uses it, so a partial re-render (after a task update) never comes back
-    with an empty list.
+    Everything the candidate portal page shows: the profile and job cards, interviews, documents and tasks
+    (each section only once it has a record), the offer, the "Your onboarding team" card and the chat button.
+    Every view that renders the page uses it, so a partial re-render (after a task update or a new photo)
+    never comes back with an empty list.
     """
     from django.apps import apps
+
+    from base.mail_letterhead import logo_available
+    from recruitment import portal_photos
 
     interviews = list(
         candidate.candidate_interview.annotate(
@@ -4306,16 +4394,36 @@ def _candidate_portal_context(request, candidate):
         .order_by("is_today", "-interview_date", "interview_time")
     )
     today = date.today()
+    now = timezone.localtime()
+    # once they are past the interview stage (offered, hired, rejected), no interview is "next" any more
+    past_interviews = getattr(candidate.stage_id, "stage_type", None) in ("offered", "hired", "cancelled")
     upcoming = sorted(
-        (i for i in interviews if not i.completed and i.interview_date >= today),
+        (
+            i
+            for i in interviews
+            if not past_interviews and not i.completed and not _interview_is_over(i, now)
+        ),
         key=lambda i: (i.interview_date, i.interview_time),
     )
+    # interviewers' photos come through the portal (the candidate is not signed in to open staff photos)
+    for interview in interviews:
+        interview.people = [
+            {"name": person.get_full_name(), "photo_url": portal_photos.employee_photo_url(person)}
+            for person in interview.employee_id.all()
+        ]
+    offer = _candidate_offer(candidate)
     documents = list(candidate.candidatedocument_set.select_related("document_request_id"))
     all_tasks = list(_candidate_all_tasks(candidate))
     task_done = sum(1 for task in all_tasks if task.status == "done")
     doc_sent = sum(1 for document in documents if document.document)
+    company = candidate.recruitment_id.company_id if candidate.recruitment_id else None
+    status = _candidate_status(candidate, offer)
 
     context = {
+        "company": company,
+        "company_logo_url": company.icon.url if logo_available(company) else None,
+        "profile_photo_url": portal_photos.candidate_photo_url(candidate),
+        "job": _candidate_job(candidate),
         "interviews": interviews,
         "next_interview": upcoming[0] if upcoming else None,
         "documents": documents,
@@ -4337,10 +4445,16 @@ def _candidate_portal_context(request, candidate):
         # a section (and its tab, card and bottom-bar button) shows only once it has a record
         "portal_sections": [
             key
-            for key, records in (("schedule-interview", interviews), ("documents", documents), ("my-task", all_tasks))
+            for key, records in (
+                ("schedule-interview", interviews),
+                ("documents", documents),
+                ("my-task", all_tasks),
+            )
             if records
         ],
-        "candidate_status": _candidate_status(candidate),
+        "offer": offer,
+        "candidate_status": status,
+        "journey": _candidate_journey(status),
         "today": today,
         "chat_enabled": False,
         "onboarding_team": [],
@@ -4351,7 +4465,18 @@ def _candidate_portal_context(request, candidate):
 
         context["chat_enabled"] = portal.chat_enabled(request, candidate)
         context["onboarding_team"] = portal.onboarding_team(candidate)
+    # an upcoming interview is what matters now; once they are all behind, the list moves below the rest
+    context["interviews_first"] = context["next_interview"] is not None
     return context
+
+
+def render_candidate_portal(request, candidate, **extra):
+    """The candidate portal page. ``extra`` adds to the context (the section to open, a photo error)."""
+    return render(
+        request,
+        "candidate/candidate_self_tracking.html",
+        {"candidate": candidate, **_candidate_portal_context(request, candidate), **extra},
+    )
 
 
 def _candidate_all_tasks(candidate):
@@ -4398,7 +4523,7 @@ def candidate_self_status_tracking(request):
     candidate_id = request.session.get("candidate_id")
 
     if not candidate_id:
-        return redirect("candidate-login/")
+        return redirect("candidate-login")
 
     candidate = Candidate.objects.get(pk=candidate_id)
 
@@ -4418,32 +4543,8 @@ def candidate_self_status_tracking(request):
     self_tracking_feature = setting.candidate_self_tracking if setting else False
 
     if self_tracking_feature:
-        interviews = candidate.candidate_interview.annotate(
-            is_today=Case(
-                When(interview_date=date.today(), then=0),
-                default=1,
-                output_field=IntegerField(),
-            )
-        ).order_by("is_today", "-interview_date", "interview_time")
-        all_tasks = _candidate_all_tasks(candidate)
-        return render(
-            request,
-            "candidate/candidate_self_tracking.html",
-            {
-                "candidate": candidate,
-                **_candidate_portal_context(request, candidate),
-                "interviews": interviews,
-                "all_tasks": all_tasks,
-                "my_task_groups": _group_tasks_by_template(all_tasks),
-                "status_choices": CandidateChecklistTask.STATUS_CHOICES,
-                # The page pushes ?tab=<tab> into the address bar whenever
-                # the candidate switches tabs (see activateMainTab() in the
-                # template), purely so a real browser refresh lands back on
-                # the tab they were on instead of always defaulting to
-                # Scheduled Interviews.
-                "default_task_tab": request.GET.get("tab", ""),
-            },
-        )
+        # ?tab=<section> (documents, my-task, schedule-interview) scrolls to that card, e.g. from an email
+        return render_candidate_portal(request, candidate, default_task_tab=request.GET.get("tab", ""))
     return render(request, "404.html")
 
 
@@ -4460,7 +4561,7 @@ def candidate_task_self_update(request, task_id):
 
     candidate_id = request.session.get("candidate_id")
     if not candidate_id:
-        return redirect("candidate-login/")
+        return redirect("candidate-login")
     candidate = Candidate.objects.get(pk=candidate_id)
 
     task = CandidateChecklistTask.objects.filter(
@@ -4480,19 +4581,7 @@ def candidate_task_self_update(request, task_id):
             if new_status == "done":
                 _maybe_mark_onboarding_complete(candidate)
 
-    all_tasks = _candidate_all_tasks(candidate)
-    return render(
-        request,
-        "candidate/candidate_self_tracking.html",
-        {
-            "candidate": candidate,
-            **_candidate_portal_context(request, candidate),
-            "all_tasks": all_tasks,
-            "my_task_groups": _group_tasks_by_template(all_tasks),
-            "status_choices": CandidateChecklistTask.STATUS_CHOICES,
-            "default_task_tab": "my-task",
-        },
-    )
+    return render_candidate_portal(request, candidate, default_task_tab="my-task")
 
 
 @login_required
@@ -4517,36 +4606,10 @@ def candidate_self_status_tracking_managers_view(request, cand_id):
             candidate_id = cand_id
 
         if not candidate_id:
-            return redirect("candidate-login/")
+            return redirect("candidate-login")
 
         candidate = Candidate.objects.get(pk=candidate_id)
-        interviews = candidate.candidate_interview.annotate(
-            is_today=Case(
-                When(interview_date=date.today(), then=0),
-                default=1,
-                output_field=IntegerField(),
-            )
-        ).order_by("is_today", "-interview_date", "interview_time")
-
-        all_tasks = _candidate_all_tasks(candidate)
-        return render(
-            request,
-            "candidate/candidate_self_tracking.html",
-            {
-                "candidate": candidate,
-                **_candidate_portal_context(request, candidate),
-                "interviews": interviews,
-                "all_tasks": all_tasks,
-                "my_task_groups": _group_tasks_by_template(all_tasks),
-                "status_choices": CandidateChecklistTask.STATUS_CHOICES,
-                # The page pushes ?tab=<tab> into the address bar whenever
-                # the candidate switches tabs (see activateMainTab() in the
-                # template), purely so a real browser refresh lands back on
-                # the tab they were on instead of always defaulting to
-                # Scheduled Interviews.
-                "default_task_tab": request.GET.get("tab", ""),
-            },
-        )
+        return render_candidate_portal(request, candidate, default_task_tab=request.GET.get("tab", ""))
     return render(request, "404.html")
 
 
@@ -5249,13 +5312,25 @@ def file_upload(request, id):
     session_candidate_id = request.session.get("candidate_id")
     if session_candidate_id and document_item.candidate_id_id != session_candidate_id:
         raise Http404
+    # the candidate themself, signed in to the portal: staff looking at the portal are signed in as employees
+    by_candidate = bool(session_candidate_id) and not request.user.is_authenticated
+    if by_candidate and document_item.status == "approved":
+        # HR has verified it, so the candidate cannot swap it afterwards (the onboarding upload page refuses too)
+        messages.info(request, _("This document has already been verified, so it cannot be replaced."))
+        return HorillaRedirect(request)
     form = CandidateDocumentUpdateForm(instance=document_item)
     if request.method == "POST":
         form = CandidateDocumentUpdateForm(
             request.POST, request.FILES, instance=document_item
         )
         if form.is_valid():
-            form.save()
+            document = form.save(commit=False)
+            if by_candidate:
+                # the form leaves the status to HR, so the candidate's upload is marked here, as onboarding does
+                document.status = "submitted"
+            document.save()
+            if by_candidate:
+                _tell_requester_of_submission(request, document)
             messages.success(request, _("Document uploaded successfully"))
             return HorillaRedirect(request)
 
@@ -5264,6 +5339,17 @@ def file_upload(request, id):
         "document": document_item,
     }
     return render(request, "candidate/document_form.html", context=context)
+
+
+def _tell_requester_of_submission(request, document):
+    """Mails whoever asked for the document that the candidate has sent it, as the onboarding upload does."""
+    from base.mail_helpers import run_in_background
+    from onboarding.document_mails import notify_document_submitted
+
+    open_link = request.build_absolute_uri(
+        reverse("candidate-view-individual", args=[document.candidate_id_id])
+    )
+    run_in_background(notify_document_submitted, document, open_link, _("Open Candidate"))
 
 
 @candidate_login_required

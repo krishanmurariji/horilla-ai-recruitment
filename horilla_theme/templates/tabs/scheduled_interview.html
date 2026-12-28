@@ -70,6 +70,7 @@
         <ol class="oh-activity-sidebar__qa-list" role="list">
             {% for interview in interviews %}
                 <li class="oh-activity-sidebar__qa-item" style="cursor: default">
+                    {% if perms.recruitment.delete_interviewschedule or request.user|is_stagemanager %}
                     <span
                         class="float-end cursor-pointer"
                         title="{% trans 'delete' %}"
@@ -87,7 +88,8 @@
                             aria-label="close outline"
                         ></ion-icon>
                     </span>
-                    {% if perms.recruitment.add_interview or request.user|is_stagemanager %}
+                    {% endif %}
+                    {% if perms.recruitment.change_interviewschedule or request.user|is_stagemanager %}
                         <span
                             class="float-end cursor-pointer"
                             title="{% trans 'edit' %}"

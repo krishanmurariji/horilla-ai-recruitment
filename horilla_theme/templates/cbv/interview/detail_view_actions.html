@@ -1,5 +1,6 @@
-{% load basefilters i18n static %}
-{% if perms.recruitment.change_interviewschedule or request.user.employee_get in instance.employee_id.all %}
+{% load basefilters i18n static recruitmentfilters %}
+{# the same people the edit form lets in: an interviewer without that permission doesn't get a dead button #}
+{% if perms.recruitment.change_interviewschedule or request.user|is_stagemanager %}
     <a
         class="oh-btn oh-btn--info w-100"
         data-toggle="oh-modal-toggle"

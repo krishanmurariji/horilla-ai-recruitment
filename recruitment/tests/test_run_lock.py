@@ -14,9 +14,10 @@ from unittest import skipUnless
 from unittest.mock import patch
 
 from django.db import connection, connections
-from django.test import TestCase, TransactionTestCase
+from django.test import TestCase
 from django.utils import timezone
 
+from horilla.isolated_testcase import IsolatedTransactionTestCase
 from recruitment import run_lock
 from recruitment.models import AIRunLock
 
@@ -98,7 +99,7 @@ class RunLockTests(TestCase):
 
 
 @skipUnless(connection.vendor == "postgresql", "needs concurrent connections")
-class SimultaneousClaimTests(TransactionTestCase):
+class SimultaneousClaimTests(IsolatedTransactionTestCase):
     """Real threads, each on its own DB connection, claiming at the same instant."""
 
     def claim_at_once(self, name, count=20):

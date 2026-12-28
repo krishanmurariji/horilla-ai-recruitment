@@ -1,6 +1,7 @@
 import threading
 
 from django.db import transaction
+from django.db.models import Q
 from django.db.models.signals import m2m_changed, post_save
 from django.dispatch import receiver
 
@@ -164,10 +165,14 @@ def document_request_m2m_changed(sender, instance, action, **kwargs):
 def candidate_document_create(instance):
     candidates = instance.candidate_id.all()
     for candidate in candidates:
-        document, created = CandidateDocument.objects.get_or_create(
-            candidate_id=candidate,
-            document_request_id=instance,
-            defaults={"title": f"Upload {instance.title}"},
+        documents = CandidateDocument.objects.filter(candidate_id=candidate, document_request_id=instance)
+        if not documents.exists():
+            CandidateDocument.objects.create(
+                candidate_id=candidate, document_request_id=instance, title=f"Upload {instance.title}"
+            )
+            continue
+        # keep the "Upload ..." title in step with a renamed request, but leave rows the candidate
+        # already filled alone
+        documents.filter(Q(document="") | Q(document__isnull=True)).exclude(title=f"Upload {instance.title}").update(
+            title=f"Upload {instance.title}"
         )
-        document.title = f"Upload {instance.title}"
-        document.save()

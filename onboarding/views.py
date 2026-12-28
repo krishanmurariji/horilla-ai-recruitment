@@ -1600,11 +1600,13 @@ def document_upload(request, token):
     # row (status="requested") the moment it's created - that row existing is
     # not the same as the candidate having actually uploaded something, so
     # only count rows that carry a real uploaded file.
-    submitted_docs_by_request = {
-        doc.document_request_id_id: doc
-        for doc in CandidateDocument.objects.filter(candidate_id=candidate)
-        if doc.document_request_id_id and doc.document
-    }
+    submitted_docs_by_request = {}
+    placeholder_by_request = {}
+    for doc in CandidateDocument.objects.filter(candidate_id=candidate, document_request_id__isnull=False):
+        if doc.document:
+            submitted_docs_by_request[doc.document_request_id_id] = doc
+        else:
+            placeholder_by_request.setdefault(doc.document_request_id_id, doc)
     if request.method == "POST":
         upload_errors = []
         for doc_request in document_requests:
@@ -1618,7 +1620,11 @@ def document_upload(request, token):
                 # direct POST, since an approved document shouldn't be
                 # swappable by the candidate after the fact.
                 continue
+            # Fill the placeholder row the request made rather than adding a second row next to
+            # it, or HR's request (and the portal) would still show the document as missing.
+            existing_doc = existing_doc or placeholder_by_request.get(doc_request.pk)
             if existing_doc:
+                existing_doc.title = doc_request.title
                 existing_doc.document = uploaded
                 existing_doc.status = "submitted"
                 candidate_document = existing_doc
@@ -1698,8 +1704,11 @@ def employee_creation(request, token):
     if onboarding_portal is None or onboarding_portal.used:
         return render(request, "404.html")
     candidate = onboarding_portal.candidate_id
+    # "Riya Kapoor" -> first name "Riya", last name "Kapoor"
+    first_name, _space, last_name = (candidate.name or "").strip().partition(" ")
     initial = {
-        "employee_first_name": candidate.name,
+        "employee_first_name": first_name,
+        "employee_last_name": last_name.strip(),
         "phone": candidate.mobile,
         "address": candidate.address,
         "dob": candidate.dob,

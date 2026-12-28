@@ -16,14 +16,15 @@ PROJECTS_MANAGE = ["add_project", "change_project", "add_projectmember", "delete
 PROJECTS_ALL = ["view_allprojects", "change_allprojects"]
 
 ROLES = {
+    # HR (use case study, permission matrix): sees every project but does not edit them or their team; requests
+    # reviews but does not schedule them; manages hiring requests (status, comments) but does not raise them
     "Vertex - HR Manager": [
-        *PROJECTS_VIEW, *PROJECTS_MANAGE, *PROJECTS_ALL,
+        *PROJECTS_VIEW, "view_allprojects",
         "view_statusupdate", "view_allstatusupdates",
         "view_statusformtemplate", "add_statusformtemplate", "change_statusformtemplate", "delete_statusformtemplate",
-        "view_resourcerequest", "add_resourcerequest", "change_resourcerequest",
+        "view_resourcerequest", "change_resourcerequest",
         "view_allresourcerequests", "view_resourcevisibility",
-        "view_reviewrequest", "add_reviewrequest", "change_reviewrequest", "view_allreviewrequests",
-        "add_projectreview", "add_codereview",
+        "view_reviewrequest", "add_reviewrequest", "view_allreviewrequests",
         "view_meetingminute", "add_meetingminute", "change_meetingminute", "delete_meetingminute",
         "view_feedback", "add_feedback", "change_feedback", "view_allfeedback", "change_feedbackapproval",
         "view_selffeedback", "add_selffeedback", "view_allselffeedback", "change_feedbacksetting",
@@ -46,12 +47,13 @@ ROLES = {
         "view_bill", "view_allbills",
         "view_talentanalytics", "view_payrollexport", "view_managementreport",
     ],
+    # creates projects (the use case study, UC-01: Super Admin / PM) and becomes their project manager
     "Vertex - Project Manager": [
-        *PROJECTS_VIEW, "change_project", "add_projectmember", "delete_projectmember",
+        *PROJECTS_VIEW, "add_project", "change_project", "add_projectmember", "delete_projectmember",
         "add_projectdocument", "delete_projectdocument", "add_projectcall",
         "view_statusupdate", "add_statusupdate",
         "view_resourcerequest", "add_resourcerequest", "view_resourcevisibility",
-        "view_reviewrequest", "change_reviewrequest", "add_projectreview",
+        "view_reviewrequest", "add_reviewrequest", "change_reviewrequest", "add_projectreview",
         "view_meetingminute", "add_meetingminute", "change_meetingminute", "delete_meetingminute",
         "view_feedback", "add_feedback", "change_feedback",
         "view_myperformance", "view_selffeedback", "add_selffeedback",
@@ -82,14 +84,18 @@ ROLES = {
     ],
     "Vertex - Leadership (read only)": [
         *PROJECTS_VIEW, "view_allprojects", "view_statusupdate", "view_resourcevisibility",
+        "view_resourcerequest", "view_allresourcerequests",
         "view_allreviewrequests", "view_reviewrequest",
         "view_appraisalcycle", "view_appraisal", "view_allappraisals", "view_goal", "view_allgoals",
         "view_promotion", "view_allpromotions", "view_trainingrecommendation", "view_alltraining",
         "view_expense", "view_allexpenses", "view_bill", "view_allbills",
         "view_talentanalytics", "view_managementreport",
     ],
+    # CEO / management (use case study): also requests reviews, gives feedback and sees hiring requests
     "Vertex - Leadership Approver": [
         *PROJECTS_VIEW, "view_allprojects", "view_statusupdate", "view_resourcevisibility",
+        "view_resourcerequest", "view_allresourcerequests",
+        "view_reviewrequest", "add_reviewrequest", "view_feedback", "add_feedback", "change_feedback",
         "view_appraisal", "view_allappraisals", "view_goal", "view_allgoals",
         "view_promotion", "view_allpromotions", "change_promotionapproval",
         "view_trainingrecommendation", "view_alltraining",
