@@ -79,6 +79,29 @@ def _send(subject, content_html, to_email, company):
         logger.error("Onboarding notification mail not sent to %s: %s", to_email, e)
 
 
+def _bell(employee, verb, icon="people-circle"):
+    """
+    The bell notification that goes with an assignment mail, so the person sees it in the app too. Sent "from"
+    whoever is making the change (the logged-in HR user), else from the employee themself.
+    """
+    user = getattr(employee, "employee_user_id", None)
+    if user is None:
+        return
+    from django.db import transaction
+    from django.urls import reverse
+
+    from horilla.horilla_middlewares import _thread_locals
+    from notifications.signals import notify
+
+    request = getattr(_thread_locals, "request", None)
+    sender = getattr(getattr(request, "user", None), "employee_get", None) or employee
+    try:
+        with transaction.atomic():
+            notify.send(sender, recipient=user, verb=str(verb), icon=icon, redirect=reverse("my-checklist-tasks"))
+    except Exception as e:
+        logger.error("Onboarding bell notification not sent to %s: %s", employee, e)
+
+
 def _candidate_designation(candidate):
     if candidate.job_position_id_id:
         return candidate.job_position_id.job_position or _("New Hire")
@@ -97,6 +120,7 @@ def notify_reporting_manager_assigned(candidate, employee):
     """
     if not employee:
         return
+    _bell(employee, _("You are now %(candidate)s's Reporting Manager") % {"candidate": candidate.name})
     _send(
         subject=_("You've been assigned as %(candidate)s's Reporting Manager")
         % {"candidate": candidate.name},
@@ -121,6 +145,7 @@ def notify_onboarding_buddy_assigned(candidate, employee):
     """
     if not employee:
         return
+    _bell(employee, _("You are now %(candidate)s's Onboarding Buddy") % {"candidate": candidate.name})
     _send(
         subject=_("You've been assigned as %(candidate)s's Onboarding Buddy")
         % {"candidate": candidate.name},

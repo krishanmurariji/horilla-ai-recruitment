@@ -82,4 +82,29 @@
     fill(position, allPositions, department.value);
     fill(role, allRoles, position.value);
   })();
+
+  /* Probation end moves with the joining date, keeping the same length (6 months from 25 Jan stays 6 months). */
+  (function () {
+    var joining = document.getElementById("id_date_of_joining");
+    var probation = document.getElementById("id_probation_end");
+    if (!joining || !probation) return;
+    var lastJoining = joining.value;
+    function parse(value) {
+      var parts = (value || "").split("-");
+      return parts.length === 3 ? new Date(+parts[0], +parts[1] - 1, +parts[2]) : null;
+    }
+    function iso(date) {
+      var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+      return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate());
+    }
+    joining.addEventListener("change", function () {
+      var before = parse(lastJoining), after = parse(joining.value), end = parse(probation.value);
+      lastJoining = joining.value;
+      if (!before || !after || !end) return;
+      var months = (end.getFullYear() - before.getFullYear()) * 12 + (end.getMonth() - before.getMonth());
+      var days = end.getDate() - before.getDate();
+      var moved = new Date(after.getFullYear(), after.getMonth() + months, after.getDate() + days);
+      probation.value = iso(moved);
+    });
+  })();
 </script>

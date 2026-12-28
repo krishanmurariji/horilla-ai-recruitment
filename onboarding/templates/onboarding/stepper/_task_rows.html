@@ -1,6 +1,6 @@
 {% load i18n %}
 <div id="taskRowsContainer">
-  {% if not groups %}
+  {% if not groups and not no_groups_exist %}
   <div class="oh-empty-hint">
     <ion-icon name="list-outline"></ion-icon>
     <span>{% trans "Select one or more task groups above to see their tasks here." %}</span>

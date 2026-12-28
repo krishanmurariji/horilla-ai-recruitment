@@ -130,8 +130,11 @@ def request_creator_email(doc_request):
     return employee, employee.get_mail()
 
 
-def notify_document_submitted(document, open_link):
-    """Tell whoever made the request that the candidate has submitted the document."""
+def notify_document_submitted(document, open_link, button_label=None):
+    """
+    Tell whoever made the request that the candidate has submitted the document. The button opens
+    open_link: Onboarding for the onboarding upload page, the candidate's profile for the Candidate Portal.
+    """
     warn_if_automation_overlaps("recruitment.models.CandidateDocument", "document submitted")
     doc_request = document.document_request_id
     candidate = document.candidate_id
@@ -153,7 +156,7 @@ def notify_document_submitted(document, open_link):
                 (_("Status"), _("Waiting for your review")),
             ]
         )
-        + action_button(open_link, _("Open Onboarding"))
+        + action_button(open_link, button_label or _("Open Onboarding"))
     )
     return send_branded_mail(
         _("Document submitted: %(title)s by %(name)s") % {"title": doc_request.title, "name": candidate.name},

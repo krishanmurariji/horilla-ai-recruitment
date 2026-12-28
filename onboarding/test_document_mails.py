@@ -268,3 +268,56 @@ class ReminderMail(DocumentMailSetup):
         self.reminder()
         portal = OnboardingPortal.objects.get(candidate_id=self.candidate)
         self.assertEqual((portal.token, portal.used), ("keep-me", True))
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class UploadFillsTheRequest(DocumentMailSetup):
+    """Uploading on the onboarding link fills the row the request made, not a second one."""
+
+    TOKEN = "tok-fill"
+
+    def setUp(self):
+        super().setUp()
+        OnboardingPortal.objects.create(candidate_id=self.candidate, token=self.TOKEN, used=False)
+        session = self.client.session
+        session["candidate_id"] = self.candidate.pk
+        session.save()
+
+    def upload(self):
+        with mock.patch("base.mail_helpers.run_in_background", side_effect=inline):
+            self.client.post(
+                reverse("document-upload", kwargs={"token": self.TOKEN}),
+                {f"doc_request_{self.request_obj.pk}": SimpleUploadedFile("p.pdf", b"%PDF-1.4 x")},
+            )
+
+    def rows(self):
+        return CandidateDocument.objects.filter(candidate_id=self.candidate, document_request_id=self.request_obj)
+
+    def test_there_is_one_row_for_the_request(self):
+        self.upload()
+        self.assertEqual(self.rows().count(), 1)
+
+    def test_the_row_is_submitted_under_the_request_title(self):
+        self.upload()
+        row = self.rows().get()
+        self.assertEqual(row.status, "submitted")
+        self.assertTrue(row.document)
+        self.assertEqual(row.title, "Passport")
+
+    def test_uploading_again_replaces_the_file_in_the_same_row(self):
+        self.upload()
+        self.upload()
+        self.assertEqual(self.rows().count(), 1)
+
+    def test_adding_another_candidate_keeps_this_rows_title(self):
+        self.upload()
+        other = Candidate.objects.create(
+            name="Other", email="other@example.com", recruitment_id=self.candidate.recruitment_id,
+            job_position_id=self.candidate.job_position_id,
+        )
+        self.request_obj.candidate_id.add(other)
+        self.assertEqual(self.rows().get().title, "Passport")
+        self.assertEqual(
+            CandidateDocument.objects.get(candidate_id=other, document_request_id=self.request_obj).title,
+            "Upload Passport",
+        )

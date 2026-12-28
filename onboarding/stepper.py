@@ -22,6 +22,7 @@ jumped to directly, up to the furthest one actually reached.
 import secrets
 from datetime import timedelta
 
+from dateutil.relativedelta import relativedelta
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -185,6 +186,11 @@ def _nav_context(candidate, detail, active_key):
         "active_key": active_key,
         "active_index": STEP_KEYS.index(active_key),
         "unlocked_index": STEP_KEYS.index(detail.furthest_step_key) + 1,
+        # steps already got past keep their tick when the stepper is reopened on an earlier step;
+        # once the configuration is finished, every step is done
+        "done_index": len(STEP_KEYS)
+        if detail.configuration_finalized_at
+        else STEP_KEYS.index(detail.furthest_step_key),
     }
 
 
@@ -292,6 +298,20 @@ def _checklist_context(candidate, phase):
     }
 
 
+def _probation_end_initial(candidate, detail):
+    """
+    The probation end the Job Profile step starts with. Until HR has saved this step, it counts the default
+    probation period from the joining date: the date filled in at hiring was counted from the hiring day,
+    often weeks before the joining date. After that, what HR saved.
+    """
+    saved_once = STEP_KEYS.index(detail.furthest_step_key or STEP_KEYS[0]) > STEP_KEYS.index("details")
+    if not saved_once and not detail.configuration_finalized_at and candidate.joining_date:
+        months = candidate._default_probation_months()
+        if months:
+            return candidate.joining_date + relativedelta(months=months)
+    return candidate.get_default_probation_end()
+
+
 def _render_step(request, candidate, detail, step_key, extra=None):
     if step_key not in STEP_KEYS:
         return _render_step(request, candidate, detail, STEP_KEYS[0], extra)
@@ -308,7 +328,9 @@ def _render_step(request, candidate, detail, step_key, extra=None):
                 candidate=candidate,
                 initial={
                     "job_position_id": candidate.job_position_id_id,
-                    "department_id": detail.department_id_id,
+                    # nothing saved yet: the department the job position belongs to
+                    "department_id": detail.department_id_id
+                    or getattr(candidate.job_position_id, "department_id_id", None),
                     "job_role_id": detail.job_role_id_id,
                     "reporting_manager_id": detail.reporting_manager_id_id,
                     "buddy_id": detail.buddy_id_id,
@@ -322,7 +344,7 @@ def _render_step(request, candidate, detail, step_key, extra=None):
                     # once, at the moment of hiring, so a default period
                     # set (or changed) afterward would otherwise never
                     # show up here at all.
-                    "probation_end": candidate.get_default_probation_end(),
+                    "probation_end": _probation_end_initial(candidate, detail),
                 },
             )
         template = "onboarding/stepper/step_details.html"
@@ -365,6 +387,8 @@ def _finalize_context(candidate, detail):
     mandatory_requests = doc_requests.filter(is_mandatory=True)
     return {
         "mandatory_requests": mandatory_requests,
+        # every requested document, the optional ones marked as such
+        "document_requests": doc_requests.order_by("-is_mandatory", "title"),
         "total_requests": doc_requests.count(),
         "pre_joining_count": candidate.checklist_tasks.filter(phase="pre_joining").count(),
         "post_joining_count": candidate.checklist_tasks.filter(phase="post_joining").count(),
@@ -698,6 +722,8 @@ def checklist_task_rows(request, pk, phase):
         "phase": phase,
         "groups": _task_groups(candidate, phase, template_ids),
         "employees": _assignable_employees(candidate),
+        # the same choices the step offers: with none, the step itself says so, not "select one above"
+        "no_groups_exist": not TaskTemplate.objects.filter(phase=phase).exists(),
     }
     return render(request, "onboarding/stepper/_task_rows.html", context)
 
