@@ -10,7 +10,10 @@ from django.contrib.sites.models import Site
 from django.core import signals
 from django.template.defaultfilters import slugify
 
+from horilla.horilla_middlewares import _thread_locals
+
 from ..conf import get_cache
+from ..models import STATE_ACTIVE, Template
 
 
 def _iter_request_language_codes():
@@ -45,6 +48,29 @@ if cache is not None:
         signals.request_finished.connect(cache.close)
     except Exception:
         pass
+
+
+def once_per_request(key, read):
+    """
+    Return ``read()``, remembered for the rest of the current request.
+
+    The next request reads again and so sees what any server process changed.
+    Without a request (background jobs) nothing is remembered.
+    """
+    request = getattr(_thread_locals, "request", None)
+    if request is None:
+        return read()
+    memory = request.__dict__.setdefault("_horilla_dbtemplate", {})
+    if key not in memory:
+        memory[key] = read()
+    return memory[key]
+
+
+def _forget_this_request():
+    """A request that changes a template sees its own change."""
+    request = getattr(_thread_locals, "request", None)
+    if request is not None:
+        request.__dict__.pop("_horilla_dbtemplate", None)
 
 
 def get_cache_key(template_name, site=None, language=""):
@@ -93,6 +119,7 @@ def remove_cached_template(instance, **kwargs):
     ModelForm order), or when a template becomes global, stale per-host cache
     entries are still removed.
     """
+    _forget_this_request()
     if not cache:
         return
 
@@ -117,8 +144,17 @@ def remove_cached_template(instance, **kwargs):
 
 
 def warm_template_cache(instance):
-    """Write ``instance`` into cache for its current sites/languages (no deletes)."""
+    """
+    Write ``instance`` into cache for its current sites/languages (no deletes).
+
+    Only a template the loader is sure to serve: active, within its schedule and
+    the only one of its name. In any other case the loader decides on next use.
+    """
     if not cache or not instance.content:
+        return
+    if instance.state != STATE_ACTIVE or not instance.is_schedulable_active():
+        return
+    if Template.objects.filter(name=instance.name).exclude(pk=instance.pk).exists():
         return
 
     for language in _iter_warm_languages_for_instance(instance):

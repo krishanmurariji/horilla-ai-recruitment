@@ -11,6 +11,9 @@ Resolution order:
 Scheduling: only templates with state=active AND within active_from/active_until window
 are served from DB.
 
+Speed: nearly every template of a page exists only as a file. One small query per
+request reads the names the database serves; only those are looked up any further.
+
 Analytics: access_count and last_accessed_at are updated asynchronously via
 Django's request_finished signal (does not slow down the request path).
 """
@@ -21,7 +24,13 @@ from django.template.loaders.base import Loader as BaseLoader
 from django.utils.timezone import now
 
 from .models import STATE_ACTIVE, Template
-from .utils.cache import cache, get_cache_key, get_cache_notfound_key, set_and_return
+from .utils.cache import (
+    cache,
+    get_cache_key,
+    get_cache_notfound_key,
+    once_per_request,
+    set_and_return,
+)
 from .utils.site import get_site_for_request
 
 
@@ -55,10 +64,17 @@ class Loader(BaseLoader):
         except ImportError:
             return None
 
+    def _read_names(self):
+        """Names of the templates the database serves right now, for any site or language."""
+        active = Template.objects.filter(state=STATE_ACTIVE)
+        rows = active.only("name", "active_from", "active_until")
+        return {row.name for row in rows if row.is_schedulable_active()}
+
     def _resolve_site(self):
         """Resolve the effective site only when request host matches a Site domain; else None."""
-        request = self._get_request()
-        return get_site_for_request(request)
+        return once_per_request(
+            "site", lambda: get_site_for_request(self._get_request())
+        )
 
     def _get_language(self):
         """Resolve the current language from the request."""
@@ -107,6 +123,7 @@ class Loader(BaseLoader):
     def _load_template_source(self, template_name, template_dirs=None):
         """
         Load template source with priority:
+          0. Not a name the database serves -> raise TemplateDoesNotExist
           1. Cached template for resolved site + language
           2. Not-found cache -> raise TemplateDoesNotExist
           3. DB: site-specific + language match
@@ -115,29 +132,24 @@ class Loader(BaseLoader):
           6. DB: global + language-agnostic
           7. Mark not-found, raise TemplateDoesNotExist
         """
+        if template_name not in once_per_request("names", self._read_names):
+            raise TemplateDoesNotExist(template_name)
+
         site = self._resolve_site()
         language = self._get_language()
         cache_key = get_cache_key(template_name, site, language)
         cache_notfound_key = get_cache_notfound_key(template_name, site, language)
 
-        # 1. Try cache
+        # 1 & 2. Cached template or not-found marker, read together
         if cache:
             try:
-                backend_template = cache.get(cache_key)
-                if backend_template:
-                    return backend_template, template_name
+                cached = cache.get_many([cache_key, cache_notfound_key])
             except Exception:
-                pass
-
-        # 2. Not-found cache
-        if cache:
-            try:
-                if cache.get(cache_notfound_key):
-                    raise TemplateDoesNotExist(template_name)
-            except TemplateDoesNotExist:
-                raise
-            except Exception:
-                pass
+                cached = {}
+            if cached.get(cache_key):
+                return cached[cache_key], template_name
+            if cached.get(cache_notfound_key):
+                raise TemplateDoesNotExist(template_name)
 
         # 3 & 4. Site-specific (if host matched)
         if site is not None:
