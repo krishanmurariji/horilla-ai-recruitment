@@ -8,6 +8,8 @@ The automatic jobs of ArielVertex, on Ariel HR's scheduler (see vertex/scheduler
 * quarterly feedback - in the last week of March, June, September and December: the reviewer of each
                       developer / QA person (project manager, else reporting manager) is asked for the
                       quarter's feedback when none exists yet;
+* self feedback     - in the same week, while self feedback is switched on: everyone who may write it and has
+                      not submitted theirs for the quarter is reminded;
 * monthly reports   - in the first days of a month: a draft performance report of last month for every
                       developer / QA person, and HR is told they are ready to review;
 * comment summary   - every evening after 18:00: the project comments of the last 24 hours, with the hours
@@ -31,7 +33,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _t
 
-from vertex import performance
+from vertex import feedback_forms, performance
 from vertex.models import (
     Feedback,
     PerformancePeriodType,
@@ -40,6 +42,8 @@ from vertex.models import (
     ProjectMember,
     ProjectRole,
     ProjectStatus,
+    SelfFeedback,
+    SelfFeedbackStatus,
     StatusUpdate,
 )
 from vertex.notify import employees_with_perm, notify_employees
@@ -144,6 +148,22 @@ def quarterly_feedback_requests(today=None):
     return {"quarter": quarter, "reviewers_asked": asked, "people": sum(len(s) for _r, s in wanted.values())}
 
 
+def self_feedback_reminders(today=None):
+    """Remind everyone who may write self feedback and has not submitted this quarter's; nobody while it is off."""
+    today = today or timezone.localdate()
+    quarter = current_quarter(today)
+    if not feedback_forms.self_feedback_on():
+        return {"quarter": quarter, "reminded": 0}
+    done = SelfFeedback.objects.filter(period=quarter, status=SelfFeedbackStatus.SUBMITTED).values("employee_id")
+    people = employees_with_perm("vertex.add_selffeedback", admins=False).exclude(pk__in=done)
+    reminded = notify_employees(
+        None, list(people),
+        _t("Your self feedback for %(quarter)s is due. Please write and submit it.") % {"quarter": quarter},
+        reverse("vertex-my-self-feedback"), icon="person-circle-outline",
+    )
+    return {"quarter": quarter, "reminded": reminded}
+
+
 def previous_month(today):
     first = today.replace(day=1)
     last = first - timedelta(days=1)
@@ -228,6 +248,11 @@ def _due_feedback(now):
     return now.month in QUARTER_END_MONTHS and now.day >= QUARTER_WINDOW_FROM_DAY and now.hour >= 9
 
 
+def _due_self_feedback(now):
+    """Same week as the reviewers' reminder; its turn is not used up while self feedback is off."""
+    return _due_feedback(now) and feedback_forms.self_feedback_on()
+
+
 def _due_reports(now):
     return now.day <= MONTHLY_REPORT_UNTIL_DAY and now.hour >= 7
 
@@ -236,6 +261,7 @@ def _due_reports(now):
 JOBS = {
     "status_reminders": (_due_status, lambda now: now.date().isoformat(), lambda now: status_reminders(now.date())),
     "quarterly_feedback": (_due_feedback, lambda now: current_quarter(now.date()), lambda now: quarterly_feedback_requests(now.date())),
+    "self_feedback": (_due_self_feedback, lambda now: current_quarter(now.date()), lambda now: self_feedback_reminders(now.date())),
     "monthly_reports": (_due_reports, lambda now: previous_month(now.date()), lambda now: monthly_reports(now.date())),
     "comment_summary": (_due_comment_summary, lambda now: now.date().isoformat(), lambda now: comment_summary(now)),
     "bill_alerts": (_due_bill_alerts, lambda now: now.date().isoformat(), lambda now: bill_alerts(now.date())),

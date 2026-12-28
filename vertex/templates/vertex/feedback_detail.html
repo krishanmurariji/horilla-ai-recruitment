@@ -66,15 +66,36 @@
         {% for r in rows %}
           <div>
             <div class="vx-bar-head"><span>{{ r.name }}</span>
-              {% if r.not_applicable %}<b style="color:var(--vx-muted)">{% trans "Not applicable" %}</b>
+              {% if r.is_text %}
+              {% elif r.not_applicable %}<b style="color:var(--vx-muted)">{% trans "Not applicable" %}</b>
               {% elif r.score is not None %}<b>{{ r.score|stars }}</b>
               {% else %}<b style="color:var(--vx-faint)">{% trans "Not scored yet" %}</b>{% endif %}
             </div>
+            {% if r.own is not None %}<div class="vx-bar-head" style="margin-bottom:.2rem"><small style="margin-left:0">{% trans "Employee's own rating" %}</small><small>{{ r.own|stars }}</small></div>{% endif %}
+            {% if r.is_text %}<p class="vx-text">{{ r.text|default:"-" }}</p>{% endif %}
             {% if r.comment %}<div class="vx-bar-note">{{ r.comment }}</div>{% endif %}
           </div>
         {% endfor %}
       </div>
     </div>
+
+    {% if self_feedback %}
+    <div class="vx-card vx-card--pad">
+      <div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:center">
+        <div>
+          <h2 class="vx-section-title" style="margin-bottom:.2rem">{% trans "Employee's self feedback" %}</h2>
+          <div class="vx-meta" style="margin-top:0">{{ self_feedback.period }} &middot; {% trans "submitted" %} {{ self_feedback.get_submitted_display }} &middot; {% trans "never counts towards the score" %}</div>
+        </div>
+        <a href="{{ self_feedback.get_absolute_url }}" class="oh-btn oh-btn--light"><ion-icon name="open-outline" class="me-1"></ion-icon>{% trans "Open" %}</a>
+      </div>
+      {% if self_feedback.summary %}<p class="vx-text" style="margin-top:.7rem">{{ self_feedback.summary }}</p>{% endif %}
+    </div>
+    {% elif self_feedback_missing %}
+    <div class="vx-card vx-card--pad">
+      <h2 class="vx-section-title" style="margin-bottom:.2rem">{% trans "Employee's self feedback" %}</h2>
+      <div class="vx-meta" style="margin-top:0">{% trans "Not submitted for this quarter." %}</div>
+    </div>
+    {% endif %}
 
     {% if feedback.internal_notes %}
     <div class="vx-card vx-card--pad">

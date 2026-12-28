@@ -20,9 +20,9 @@ from django.utils.translation import gettext_lazy as _
 from horilla.decorators import login_required, permission_required
 from horilla.methods import handle_no_permission
 from horilla.post_only import post_only
-from vertex import access, performance
+from vertex import access, feedback_forms, performance
 from vertex.forms_performance import RevisionForm
-from vertex.models import FeedbackStatus
+from vertex.models import FeedbackStatus, SelfFeedbackStatus
 from vertex.notify import employees_with_perm, notify_employees
 
 
@@ -33,7 +33,29 @@ def _feedback_or_404(request, pk):
     return feedback
 
 
-def _score_rows(feedback):
+def _score_rows(feedback, own=None):
+    """
+    What was rated, one row each: the questions of the role's own form, or the six competencies. ``own`` holds the
+    employee's own ratings by competency, shown next to the manager's to those who may read them.
+    """
+    own = own or {}
+    answers = list(feedback.answers.all())
+    if answers:
+        shown = set()  # a competency asked in several questions shows the employee's rating once
+        rows = []
+        for answer in answers:
+            row = {
+                "name": answer.name, "factors": "", "text": None if answer.is_rating else answer.comment,
+                "is_text": not answer.is_rating, "score": answer.score, "not_applicable": answer.not_applicable,
+                "comment": answer.comment if answer.is_rating else "",
+                "missing": answer.is_rating and answer.rating is None and not answer.not_applicable,
+                "colour": performance.score_colour(answer.score),
+                "own": own.get(answer.competency) if answer.is_rating and answer.competency not in shown else None,
+            }
+            if answer.is_rating:
+                shown.add(answer.competency)
+            rows.append(row)
+        return rows
     stored = {c.category: c for c in feedback.category_scores.all()}
     rows = []
     for category in performance.CATEGORIES:
@@ -47,13 +69,17 @@ def _score_rows(feedback):
                 "comment": item.comment if item else "",
                 "missing": item is None,
                 "colour": performance.score_colour(item.score if item and not item.not_applicable else None),
+                "own": own.get(category.key),
             }
         )
     return rows
 
 
 def missing_scores(feedback):
-    """Names of the competencies that have neither a score nor a Not Applicable mark yet."""
+    """Names of what still has neither a score nor a Not Applicable mark: questions of a role's form, or competencies."""
+    answers = list(feedback.answers.all())
+    if answers:
+        return feedback_forms.unanswered(answers)
     done = set(feedback.category_scores.values_list("category", flat=True))
     return [c.name for c in performance.CATEGORIES if c.key not in done]
 
@@ -69,12 +95,21 @@ def feedback_detail(request, pk):
     feedback = _feedback_or_404(request, pk)
     user = request.user
     can_approve = access.can_approve_feedback(user)
+    # what the employee wrote about the same quarter, for whoever may read it
+    own = access.visible_self_feedback(user).filter(
+        employee=feedback.subject, period=performance.quarter_of(feedback.period) or "",
+        status=SelfFeedbackStatus.SUBMITTED,
+    ).first()
     return render(
         request,
         "vertex/feedback_detail.html",
         {
             "feedback": feedback,
-            "rows": _score_rows(feedback),
+            "rows": _score_rows(feedback, feedback_forms.competency_averages(own.answers.all()) if own else None),
+            "self_feedback": own,
+            "self_feedback_missing": own is None
+            and feedback_forms.self_feedback_on()
+            and access.can_read_self_feedback_of(user, feedback.subject),
             "average": feedback.get_average_score(),
             "can_edit": access.can_edit_feedback(user, feedback),
             "can_approve": can_approve,

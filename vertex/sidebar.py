@@ -42,12 +42,14 @@ SUBMENUS = [
     _item(OVERVIEW, _("Projects"), "vertex-projects", "projects_accessibility"),
     _item(OVERVIEW, _("Status Updates"), "vertex-status", "status_accessibility"),
     _item(MY_PERFORMANCE, _("My Summary"), "vertex-my-performance", "my_performance_accessibility"),
+    _item(MY_PERFORMANCE, _("My Self Feedback"), "vertex-my-self-feedback", "my_self_feedback_accessibility"),
     _item(MY_PERFORMANCE, _("My Appraisals"), "vertex-my-appraisals", "my_appraisals_accessibility"),
     _item(MY_PERFORMANCE, _("My Goals"), "vertex-my-goals", "my_goals_accessibility"),
     _item(MY_PERFORMANCE, _("My Learning"), "vertex-my-training", "my_training_accessibility"),
     _item(MY_PERFORMANCE, _("My Improvement Plans"), "vertex-my-pip", "my_pip_accessibility"),
     _item(PERFORMANCE, _("Goals"), "vertex-goals", "goals_accessibility"),
     _item(PERFORMANCE, _("Feedback"), "vertex-feedback", "feedback_accessibility"),
+    _item(PERFORMANCE, _("Self Feedback"), "vertex-self-feedback", "self_feedback_accessibility"),
     _item(PERFORMANCE, _("Improvement Plans"), "vertex-pip", "pip_accessibility"),
     _item(PERFORMANCE, _("Learning"), "vertex-training", "training_accessibility"),
     _item(PERFORMANCE, _("Performance Reports"), "vertex-performance", "performance_accessibility"),
@@ -102,6 +104,17 @@ def my_performance_accessibility(request, submenu, user_perms, *args, **kwargs):
     return request.user.has_perm("vertex.view_myperformance")
 
 
+def my_self_feedback_accessibility(request, submenu, user_perms, *args, **kwargs):
+    """While self feedback is on, for those who may write it; once off, only for those who have some to read."""
+    from vertex import access
+
+    if access.can_write_self_feedback(request.user):
+        return True
+    return access.can_open_self_feedback(request.user) and access.employee_of(
+        request.user
+    ).vertex_self_feedback.exists()
+
+
 def my_appraisals_accessibility(request, submenu, user_perms, *args, **kwargs):
     return request.user.has_perm("vertex.view_appraisal") and _is_employee(request)
 
@@ -135,6 +148,24 @@ def goals_accessibility(request, submenu, user_perms, *args, **kwargs):
 
 def feedback_accessibility(request, submenu, user_perms, *args, **kwargs):
     return request.user.has_perm("vertex.view_feedback")
+
+
+def self_feedback_accessibility(request, submenu, user_perms, *args, **kwargs):
+    """
+    HR, and reporting managers who may read it when someone in their team writes it. Once it is switched off, only
+    when there is some to read.
+    """
+    from vertex import access, feedback_forms
+    from vertex.models import SelfFeedback
+
+    user = request.user
+    if access.sees_all_self_feedback(user):
+        return feedback_forms.self_feedback_on() or SelfFeedback.objects.exists()
+    if not (_has_team(request) and feedback_forms.manager_reads_self()):
+        return False
+    if feedback_forms.self_feedback_on() and access.team_writes_self_feedback(user):
+        return True
+    return access.visible_self_feedback(user).exclude(employee=access.employee_of(user)).exists()
 
 
 def pip_accessibility(request, submenu, user_perms, *args, **kwargs):
@@ -219,6 +250,11 @@ def appraisal_forms_accessibility(request, submenu, user_perms, *args, **kwargs)
     return request.user.has_perm("vertex.view_appraisalformtemplate")
 
 
+def feedback_settings_accessibility(request, submenu, user_perms, *args, **kwargs):
+    user = request.user
+    return user.has_perm("vertex.change_feedbacksetting") or user.has_perm("vertex.view_feedbackformtemplate")
+
+
 def status_forms_accessibility(request, submenu, user_perms, *args, **kwargs):
     return request.user.has_perm("vertex.view_statusformtemplate")
 
@@ -239,8 +275,8 @@ def bill_alert_settings_accessibility(request, submenu, user_perms, *args, **kwa
 @settings_menu.register
 class VertexSettings:
     """
-    Settings > Vertex: the appraisal form templates, the status update forms of the departments, the expense
-    settings, scheduled notices and bill alerts.
+    Settings > Vertex: the appraisal form templates, the quarterly feedback (self feedback switches and role forms),
+    the status update forms of the departments, the expense settings, scheduled notices and bill alerts.
     """
 
     title = _("Vertex")
@@ -251,6 +287,11 @@ class VertexSettings:
             "label": _("Appraisal Forms"),
             "url": reverse_lazy("vertex-appraisal-forms"),
             "accessibility": appraisal_forms_accessibility,
+        },
+        {
+            "label": _("Quarterly Feedback"),
+            "url": reverse_lazy("vertex-feedback-settings"),
+            "accessibility": feedback_settings_accessibility,
         },
         {
             "label": _("Status Update Forms"),

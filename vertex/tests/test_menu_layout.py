@@ -16,8 +16,8 @@ class VertexMenuLayoutTests(TestCase):
             names,
             [
                 "Dashboard", "Projects", "Status Updates",
-                "My Summary", "My Appraisals", "My Goals", "My Learning", "My Improvement Plans",
-                "Goals", "Feedback", "Improvement Plans", "Learning", "Performance Reports", "Talent Analytics",
+                "My Summary", "My Self Feedback", "My Appraisals", "My Goals", "My Learning", "My Improvement Plans",
+                "Goals", "Feedback", "Self Feedback", "Improvement Plans", "Learning", "Performance Reports", "Talent Analytics",
                 "Appraisal Cycles", "Employee Assessments", "Promotion & Hike",
                 "Reviews", "Meeting Minutes",
                 "Resource Visibility", "Hiring Requests", "Project Reports",
@@ -29,7 +29,10 @@ class VertexMenuLayoutTests(TestCase):
         self.assertNotIn("Appraisal Forms", [str(i["menu"]) for i in sidebar.SUBMENUS])
         section = sidebar.VertexSettings
         self.assertEqual(str(section.title), "Vertex")
-        expected = ["Appraisal Forms", "Status Update Forms", "Vertex Expense", "Bill Alerts", "Scheduled Notices"]
+        expected = [
+            "Appraisal Forms", "Quarterly Feedback", "Status Update Forms", "Vertex Expense", "Bill Alerts",
+            "Scheduled Notices",
+        ]
         self.assertEqual([str(i["label"]) for i in section.items], expected)
         user = get_user_model().objects.create_superuser("menu_admin", "menu@x.example", "pw-Menu-1234")
         request = RequestFactory().get("/")

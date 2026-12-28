@@ -69,6 +69,7 @@ CATEGORIES = [
 CATEGORY_BY_KEY = {c.key: c for c in CATEGORIES}
 
 NEUTRAL_SCORE = 72  # used for a category that has no evidence in the period
+STAR_VALUE = 20  # one star of a feedback rating in the 0 to 100 scale used here
 
 # (minimum score, rating) from the highest band down
 BANDS = [
@@ -123,10 +124,13 @@ def effective_weights(not_applicable=()):
 
 
 # ---------------------------------------------------------------------------
-# Settings (the PIP rule), kept in VertexSetting with defaults
+# Settings (the PIP rule, the self feedback switches), kept in VertexSetting with defaults
 # ---------------------------------------------------------------------------
 
-DEFAULT_SETTINGS = {"pip.enabled": "true", "pip.thresholdPercent": "50"}
+DEFAULT_SETTINGS = {
+    "pip.enabled": "true", "pip.thresholdPercent": "50",
+    "feedback.selfEnabled": "false", "feedback.managerReadsSelf": "true",  # see vertex/feedback_forms.py
+}
 
 
 def get_setting(key, default=None):
@@ -183,6 +187,20 @@ def normalise_period(period_type, period):
 def current_quarter(today=None):
     today = today or timezone.localdate()
     return f"{today.year}-Q{(today.month - 1) // 3 + 1}"
+
+
+def previous_quarter(today=None):
+    today = today or timezone.localdate()
+    return current_quarter(date(today.year, (today.month - 1) // 3 * 3 + 1, 1) - timedelta(days=1))
+
+
+def quarter_of(period):
+    """The quarter a period belongs to: "2026-10" is in "2026-Q4", a quarter is itself. None if it is neither."""
+    text = (period or "").strip().upper()
+    if _QUARTER.match(text):
+        return text
+    match = _MONTH.match(text)
+    return f"{match.group(1)}-Q{(int(match.group(2)) - 1) // 3 + 1}" if match else None
 
 
 def weekdays_between(start, end):

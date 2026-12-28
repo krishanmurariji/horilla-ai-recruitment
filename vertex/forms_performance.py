@@ -6,10 +6,11 @@ import re
 
 from django import forms
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.utils.translation import gettext_lazy as _
 
 from employee.models import Employee
-from vertex import performance
+from vertex import feedback_forms, performance
 from vertex.widgets import StarRatingWidget
 from vertex.forms import ModelForm
 from vertex.models import (
@@ -19,20 +20,21 @@ from vertex.models import (
     PipOutcome,
     PipStatus,
     Project,
+    SelfFeedback,
 )
 
 _DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 _PERIOD = re.compile(r"^\d{4}-(Q[1-4]|0[1-9]|1[0-2])$", re.I)
 
 
-STAR_VALUE = 20  # one star in the 0 to 100 scale the performance reports use
+COMMENT_LIMIT = 2000
 
 
 def _to_stars(score):
     """1 to 5 stars for a stored 0 to 100 score (an older score such as 72 shows as the nearest star)."""
     if score is None:
         return None
-    return max(1, min(5, round(score / STAR_VALUE)))
+    return max(1, min(5, round(score / performance.STAR_VALUE)))
 
 
 def _people(exclude=None):
@@ -49,11 +51,85 @@ def _current_employee():
     return access.employee_of(user) if user is not None and user.is_authenticated else None
 
 
-class FeedbackForm(ModelForm):
+class QuestionFields:
     """
-    Structured quarterly feedback. One score block per competency (0-100); Client &
-    Stakeholder Communication can be marked Not Applicable. Scores can be left empty
-    while the feedback is a draft, but every applicable score is required to submit it.
+    The questions of a quarterly feedback form (vertex/feedback_forms.py) as form fields: stars, an optional Not
+    Applicable tick and a comment for a rating; a box for a written answer. A hidden token says which questions were
+    on the screen: when they are no longer the right ones (HR changed the form, or another person with another role
+    was picked), nothing is saved and the right questions are shown.
+    """
+
+    required_message = _("Rate every applicable competency before submitting.")
+    TOKEN = "form_token"
+
+    def add_questions(self, questions, saved):
+        """Add the fields; ``saved`` maps a question's key to (stars, not applicable, text)."""
+        self.questions = questions
+        self.question_fields = []
+        current = feedback_forms.token(questions)
+        self.questions_changed = bool(self.is_bound and self.data.get(self.TOKEN) and self.data[self.TOKEN] != current)
+        if self.questions_changed:
+            # the answers belong to other questions: do not put them under these
+            self.data = self.data.copy()
+            for name in [n for n in self.data if n.partition("_")[0] in ("score", "na", "comment", "text")]:
+                del self.data[name]
+            self.data[self.TOKEN] = current
+        for question in questions:
+            stars, not_applicable, text = saved.get(question.key, (None, False, ""))
+            section = question.name.replace("|", "/")
+            if question.type == feedback_forms.TEXT:
+                name = f"text_{question.key}"
+                self._add_field(name, 12, forms.CharField(
+                    required=False, label=_("Your answer"), initial=text, max_length=COMMENT_LIMIT,
+                    widget=forms.Textarea(attrs={"rows": 2}),
+                ))
+                self.vm_sections[name] = section
+                continue
+            score = f"score_{question.key}"
+            # the person gives 1 to 5 stars; the reports keep working in 0 to 100, so a star is worth 20
+            self._add_field(score, 5 if question.allow_na else 6, forms.IntegerField(
+                required=False, min_value=1, max_value=5, label=_("Rating"), initial=stars, widget=StarRatingWidget(),
+            ))
+            self.vm_sections[score] = f"{section}|{question.hint}"
+            if question.allow_na:
+                self._add_field(f"na_{question.key}", 2, forms.BooleanField(
+                    required=False, label=_("Not applicable"), initial=not_applicable,
+                ))
+            self._add_field(f"comment_{question.key}", 5 if question.allow_na else 6, forms.CharField(
+                required=False, label=_("Comment"), initial=text, max_length=COMMENT_LIMIT,
+                widget=forms.TextInput(attrs={"placeholder": _("Evidence or example (optional)")}),
+            ))
+        self.fields[self.TOKEN] = forms.CharField(required=False, initial=current, widget=forms.HiddenInput())
+
+    def _add_field(self, name, width, field):
+        self.fields[name] = field
+        self.cols[name] = width
+        self.question_fields.append(name)
+
+    def clean_questions(self, data, submitting):
+        """Read the answers into ``self.answers``; to submit, every rating needs stars or a Not Applicable tick."""
+        self.answers = {}
+        if self.questions_changed:
+            self.add_error(None, _("The questions of this form have changed. Please answer the ones shown now."))
+        for question in self.questions:
+            if question.type == feedback_forms.TEXT:
+                self.answers[question.key] = (None, False, (data.get(f"text_{question.key}") or "").strip())
+                continue
+            score = f"score_{question.key}"
+            stars = data.get(score)
+            not_applicable = bool(question.allow_na and data.get(f"na_{question.key}"))
+            if submitting and stars is None and not not_applicable and score not in self.errors:
+                self.add_error(score, self.required_message)
+            self.answers[question.key] = (
+                None if not_applicable else stars, not_applicable, (data.get(f"comment_{question.key}") or "").strip()
+            )
+
+
+class FeedbackForm(QuestionFields, ModelForm):
+    """
+    Structured quarterly feedback, on the manager form of the person's role: the built-in one rates the six
+    competencies, and Client & Stakeholder Communication can be marked Not Applicable. Ratings can be left empty
+    while the feedback is a draft, but every applicable one is required to submit it.
     """
 
     vm_icon = "chatbubble-ellipses-outline"
@@ -90,6 +166,7 @@ class FeedbackForm(ModelForm):
         super().__init__(*args, **kwargs)
         me = _current_employee()
         self.fields["subject"].queryset = _people(exclude=me)
+        self.fields["subject"].widget.attrs["data-vm-questions-for"] = "1"  # see modal_form.html
         from horilla.horilla_middlewares import _thread_locals
 
         request = getattr(_thread_locals, "request", None)
@@ -100,41 +177,46 @@ class FeedbackForm(ModelForm):
         self.fields["project"].required = False
         if not self.instance.pk:
             self.fields["period"].initial = performance.current_quarter()
-        existing = {c.category: c for c in self.instance.category_scores.all()} if self.instance.pk else {}
         self.cols = dict(self.cols)  # per form: the class level dict is shared
         self.vm_sections = {
             "constructive_summary": _("Feedback"),
             "internal_notes": _("Confidential"),
         }
-        for category in performance.CATEGORIES:
-            current = existing.get(category.key)
-            # the person gives 1 to 5 stars; the reports keep working in 0 to 100, so a star is worth 20 (see category_data)
-            self.fields[f"score_{category.key}"] = forms.IntegerField(
-                required=False, min_value=1, max_value=5, label=_("Rating"),
-                initial=_to_stars(current.score) if current and not current.not_applicable else None,
-                widget=StarRatingWidget(),
-            )
-            if category.can_be_na:
-                self.fields[f"na_{category.key}"] = forms.BooleanField(
-                    required=False, label=_("Not applicable"), initial=bool(current and current.not_applicable),
-                )
-            self.fields[f"comment_{category.key}"] = forms.CharField(
-                required=False, label=_("Comment"), initial=current.comment if current else "",
-                widget=forms.TextInput(attrs={"placeholder": _("Evidence or example (optional)")}),
-            )
-            self.vm_sections[f"score_{category.key}"] = f"{category.name}|{category.factors}"
-            self.cols[f"score_{category.key}"] = 5 if category.can_be_na else 6
-            self.cols[f"na_{category.key}"] = 2
-            self.cols[f"comment_{category.key}"] = 5 if category.can_be_na else 6
-        # keep the competency blocks after the free-text fields and before the submit switch
-        order = list(self.Meta.fields)
-        for category in performance.CATEGORIES:
-            order.append(f"score_{category.key}")
-            if category.can_be_na:
-                order.append(f"na_{category.key}")
-            order.append(f"comment_{category.key}")
-        order.append("submit_now")
-        self.order_fields(order)
+        self.add_questions(*self._questions())
+        self.order_fields([*self.Meta.fields, *self.question_fields, "submit_now"])
+
+    def _chosen_subject(self):
+        """Who the feedback is about as the form stands now: what was picked, else who it is about already."""
+        raw = self.data.get("subject") if self.is_bound else self.initial.get("subject")
+        try:
+            return self.fields["subject"].queryset.filter(pk=int(raw)).first()
+        except (TypeError, ValueError):
+            return self.instance.subject if self.instance.subject_id else None
+
+    def _questions(self):
+        """
+        (questions, answers so far). A feedback keeps the questions it was started with; a new one, or one moved to
+        another person, asks what the form of that person's role asks.
+        """
+        from vertex import appraisal_forms
+
+        subject = self._chosen_subject()
+        if self.instance.pk and (subject is None or subject.pk == self.instance.subject_id):
+            stored = list(self.instance.answers.all())
+            if stored:
+                return feedback_forms.numbered(stored), {
+                    f"q{i}": (a.rating, a.not_applicable, a.comment) for i, a in enumerate(stored)
+                }
+            return feedback_forms.built_in(feedback_forms.MANAGER), {
+                c.category: (None if c.not_applicable else _to_stars(c.score), c.not_applicable, c.comment)
+                for c in self.instance.category_scores.all()
+            }
+        role = appraisal_forms.role_of(subject)
+        return feedback_forms.resolve_form(role, feedback_forms.MANAGER)["questions"], {}
+
+    @property
+    def on_built_in_form(self):
+        return self.questions == feedback_forms.built_in(feedback_forms.MANAGER)
 
     def clean_period(self):
         value = (self.cleaned_data["period"] or "").strip().upper()
@@ -157,26 +239,104 @@ class FeedbackForm(ModelForm):
 
     def clean(self):
         data = super().clean()
-        if data.get("submit_now"):
-            for category in performance.CATEGORIES:
-                skipped = category.can_be_na and data.get(f"na_{category.key}")
-                if not skipped and data.get(f"score_{category.key}") is None:
-                    self.add_error(
-                        f"score_{category.key}", _("Rate every applicable competency before submitting.")
-                    )
+        self.clean_questions(data, bool(data.get("submit_now")))
         return data
 
     def category_data(self):
         """(category key, score or None, not applicable, comment) for each competency that was filled in."""
-        rows = []
-        for category in performance.CATEGORIES:
-            score = self.cleaned_data.get(f"score_{category.key}")
-            na = bool(category.can_be_na and self.cleaned_data.get(f"na_{category.key}"))
-            comment = (self.cleaned_data.get(f"comment_{category.key}") or "").strip()
-            if score is None and not na:
-                continue
-            rows.append((category.key, 0 if na else score * STAR_VALUE, na, comment))
-        return rows
+        return feedback_forms.competency_scores(self.questions, self.answers)
+
+    def store_answers(self, feedback):
+        """Keep what was asked and answered on a role's own form; the built-in form needs only the category scores."""
+        feedback_forms.store_answers(
+            feedback.answers, [] if self.on_built_in_form else self.questions, self.answers
+        )
+
+
+def self_feedback_periods(employee, today=None):
+    """
+    The quarters someone can start self feedback for, the likelier one first: this quarter and the last, unless they
+    already have it. In the first month of a quarter, people are still writing about the last one.
+    """
+    if employee is None:
+        return []
+    today = today or timezone.localdate()
+    periods = [performance.current_quarter(today), performance.previous_quarter(today)]
+    if today.month % 3 == 1:
+        periods.reverse()
+    done = set(employee.vertex_self_feedback.values_list("period", flat=True))
+    return [p for p in periods if p not in done]
+
+
+def _quarter_label(period):
+    """2026-Q4 (Oct - Dec)"""
+    start, end = performance.parse_period(PerformancePeriodType.QUARTERLY, period)
+    return f"{period} ({date_format(start, 'M')} - {date_format(end, 'M')})"
+
+
+class SelfFeedbackForm(QuestionFields, ModelForm):
+    """What an employee writes about their own quarter, on the self form of their role."""
+
+    vm_icon = "person-circle-outline"
+    vm_hint = "Your own view of the quarter. It never changes your score."
+    vm_add_another = False
+    cols = {"period": 12, "summary": 12, "submit_now": 12}
+
+    submit_now = forms.BooleanField(
+        required=False, label=_("Submit now"),
+        help_text=_("Leave off to keep it as a draft only you can see. Once submitted, it cannot be changed unless HR sends it back."),
+    )
+
+    class Meta:
+        model = SelfFeedback
+        fields = ["period", "summary"]
+        widgets = {"summary": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *args, employee=None, **kwargs):
+        from vertex import appraisal_forms
+
+        super().__init__(*args, **kwargs)
+        self.employee = employee or _current_employee()
+        periods = self_feedback_periods(self.employee)
+        if self.instance.pk:  # a wrong quarter can be put right until it is submitted
+            periods.insert(0, self.instance.period)
+        choices = [(p, _quarter_label(p)) for p in periods]
+        if self.is_bound and self.data.get("period") not in periods:
+            # saved in another tab meanwhile: choose nothing, or the next save would slip into the other quarter
+            self.data = self.data.copy()
+            self.data["period"] = ""
+            choices.insert(0, ("", "---------"))
+        self.fields["period"] = forms.ChoiceField(
+            choices=choices, label=_("Quarter"), initial=periods[0] if periods else None,
+            widget=forms.Select(attrs={"class": "oh-select oh-select-2 w-100"}),
+            error_messages={"required": _("You already have self feedback for this quarter, or it is too long ago.")},
+        )
+        self.cols = dict(self.cols)
+        self.vm_sections = {}
+        stored = list(self.instance.answers.all()) if self.instance.pk else []
+        if stored:  # it keeps the questions it was started with
+            questions = feedback_forms.numbered(stored)
+            saved = {f"q{i}": (a.rating, a.not_applicable, a.comment) for i, a in enumerate(stored)}
+        else:
+            role = appraisal_forms.role_of(self.employee)
+            questions, saved = feedback_forms.resolve_form(role, feedback_forms.SELF)["questions"], {}
+        self.add_questions(questions, saved)
+        self.order_fields(["period", *self.question_fields, "summary", "submit_now"])
+        self.vm_sections["summary"] = _("Overall")
+
+    def clean_summary(self):
+        return (self.cleaned_data.get("summary") or "").strip()
+
+    def clean(self):
+        data = super().clean()
+        submit = bool(data.get("submit_now"))
+        self.clean_questions(data, submit)
+        if submit and not data.get("summary") and "summary" not in self.errors:
+            self.add_error("summary", _("Write a few words about your quarter before submitting."))
+        return data
+
+    def store_answers(self, self_feedback):
+        feedback_forms.store_answers(self_feedback.answers, self.questions, self.answers)
 
 
 class RevisionForm(forms.Form):

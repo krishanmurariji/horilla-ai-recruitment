@@ -1,0 +1,161 @@
+{% extends "settings.html" %}
+{% load i18n %}
+{% block settings %}
+{% include "vertex/_vx.html" %}
+<style>
+  .fs-switch { display: flex; justify-content: space-between; align-items: center; gap: 1.2rem; padding: .85rem 0; }
+  .fs-switch + .fs-switch { border-top: 1px solid var(--vx-border); }
+  .fs-switch label { font-weight: 600; font-size: .9rem; color: var(--vx-text); margin: 0; }
+  .fs-switch p { margin: .15rem 0 0; font-size: .8rem; color: var(--vx-muted); line-height: 1.45; max-width: 68ch; }
+  .fs-pick { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
+  .fs-table { table-layout: fixed; width: 100%; min-width: 590px; }
+  .fs-table th, .fs-table td { vertical-align: middle; padding-left: .4rem; padding-right: .4rem; }
+  .fs-table .select2-container { width: 100% !important; }
+  .fs-table .oh-select, .fs-table .oh-input { width: 100%; }
+  .fs-table .fs-na { text-align: center; }
+  .fs-foot { display: flex; justify-content: space-between; align-items: center; margin-top: .9rem; flex-wrap: wrap; gap: .6rem; }
+  .fs-scroll { overflow-x: auto; }
+</style>
+<div class="oh-wrapper">
+<div class="vx-page" style="max-width:1060px">
+  <div class="vx-header">
+    <div>
+      <h1 class="vx-h1">{% trans "Quarterly Feedback" %}</h1>
+      <p class="vx-sub">{% trans "Self feedback, and the questions asked for each role." %}</p>
+    </div>
+  </div>
+
+  {% if errors %}
+  <div class="vx-card vx-card--pad" style="border-color:#f43f5e;margin-bottom:1rem">
+    <ul style="margin:0;padding-left:1.2rem">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+
+  <div class="vx-card vx-card--pad" style="margin-bottom:1rem">
+    <h2 class="vx-section-title">{% trans "Self feedback" %}</h2>
+    <form method="post" data-settings-native="true">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="switches">
+      <input type="hidden" name="role" value="{{ role }}">
+      <input type="hidden" name="variant" value="{{ variant }}">
+      <div class="fs-switch">
+        <div>
+          <label for="self_on">{% trans "Employees can give self feedback" %}</label>
+          <p>{% trans "For people with the Self feedback \"add\" permission. It never changes a score. While this is on, everyone who has not submitted theirs gets one reminder by bell and e-mail in the last week of a quarter (from the 24th). Switching it off deletes nothing." %}</p>
+        </div>
+        <div class="oh-switch"><input type="checkbox" class="oh-switch__checkbox" name="self_on" id="self_on" {% if self_on %}checked{% endif %} {% if not can_switch %}disabled{% endif %}></div>
+      </div>
+      <div class="fs-switch">
+        <div>
+          <label for="manager_reads">{% trans "Reporting managers can read it" %}</label>
+          <p>{% trans "Managers read the submitted self feedback of the people who report to them. When this is off, only HR and the employee can read it." %}</p>
+        </div>
+        <div class="oh-switch"><input type="checkbox" class="oh-switch__checkbox" name="manager_reads" id="manager_reads" {% if manager_reads %}checked{% endif %} {% if not can_switch %}disabled{% endif %}></div>
+      </div>
+      {% if can_switch %}<div style="display:flex;justify-content:flex-end"><button type="submit" class="oh-btn oh-btn--secondary">{% trans "Save settings" %}</button></div>{% endif %}
+    </form>
+  </div>
+
+  {% if can_see_forms %}
+  <div class="vx-card vx-card--pad">
+    <h2 class="vx-section-title">{% trans "Forms by role" %}</h2>
+    <form method="get" class="fs-pick">
+      <select name="role" class="oh-select" onchange="this.form.submit()" style="min-width:240px" aria-label="{% trans 'Role' %}">
+        {% for r in roles %}<option value="{{ r }}" {% if r|lower == role|lower %}selected{% endif %}>{{ r }}{% if r|lower in saved_roles %} *{% endif %}</option>{% endfor %}
+      </select>
+      <select name="variant" class="oh-select" onchange="this.form.submit()" aria-label="{% trans 'Form' %}">
+        <option value="self" {% if variant == "self" %}selected{% endif %}>{% trans "Self feedback form" %}</option>
+        <option value="manager" {% if variant == "manager" %}selected{% endif %}>{% trans "Manager feedback form" %}</option>
+      </select>
+      <span class="vx-meta" style="margin:0">{% if saved %}{% trans "Saved form" %}{% else %}{% trans "Built-in form (not saved yet)" %}{% endif %} &middot; * {% trans "has a saved form" %}</span>
+    </form>
+    <p class="vx-meta" style="margin:0 0 .9rem">
+      {% if variant == "manager" %}{% trans "Each star rating counts towards one competency, and the competency's score is the average of its ratings. Every competency except client communication needs one rating without \"N/A allowed\", because performance reports use them. Employees never see these answers: once published they read the summary, strengths, areas to improve and action plan." %}
+      {% else %}{% trans "The competency is optional here: it only shows the employee's stars next to the manager's." %}{% endif %}
+      {% trans "Feedback already started keeps the questions it was started with." %}
+    </p>
+
+    <form method="post" data-settings-native="true" id="questionForm">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save">
+      <input type="hidden" name="role" value="{{ role }}">
+      <input type="hidden" name="variant" value="{{ variant }}">
+      <div class="fs-scroll">
+      <table class="vx-table fs-table">
+        <thead><tr><th style="width:35%">{% trans "Question" %}</th><th style="width:21%">{% trans "Type" %}</th><th style="width:27%">{% if variant == "manager" %}{% trans "Counts towards" %}{% else %}{% trans "Compare with" %}{% endif %}</th><th style="width:9%">{% trans "N/A allowed" %}</th><th style="width:8%"></th></tr></thead>
+        <tbody id="questionRows">
+        {% for q in questions %}
+          <tr>
+            <td><input class="oh-input" name="name_{{ forloop.counter0 }}" value="{{ q.name }}" maxlength="200" aria-label="{% trans 'Question' %}" {% if not can_save %}disabled{% endif %}></td>
+            <td><select class="oh-select" name="type_{{ forloop.counter0 }}" data-type aria-label="{% trans 'Type' %}" {% if not can_save %}disabled{% endif %}>
+              <option value="rating" {% if q.type == "rating" %}selected{% endif %}>{% trans "Star rating" %}</option>
+              <option value="text" {% if q.type == "text" %}selected{% endif %}>{% trans "Written answer" %}</option></select></td>
+            <td><select class="oh-select" name="competency_{{ forloop.counter0 }}" data-rating-only aria-label="{% trans 'Competency' %}" {% if not can_save %}disabled{% endif %}>
+              <option value="">-</option>
+              {% for c in competencies %}<option value="{{ c.key }}" {% if c.key == q.competency %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></td>
+            <td class="fs-na"><input type="checkbox" name="na_{{ forloop.counter0 }}" data-rating-only aria-label="{% trans 'N/A allowed' %}" {% if q.allow_na %}checked{% endif %} {% if not can_save %}disabled{% endif %}></td>
+            <td>{% if can_save %}<button type="button" class="oh-btn oh-btn--light" data-remove aria-label="{% trans 'Remove' %}">&times;</button>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% if can_save %}
+      <div class="fs-foot">
+        <button type="button" class="oh-btn oh-btn--light" id="addQuestion"><ion-icon name="add-outline" class="me-1"></ion-icon>{% trans "Add question" %}</button>
+        <button type="submit" class="oh-btn oh-btn--secondary">{% trans "Save form" %}</button>
+      </div>
+      {% endif %}
+    </form>
+    {% if can_reset %}
+    <form method="post" data-settings-native="true" style="margin-top:.8rem" onsubmit="return confirm('{% trans "Go back to the built-in form for this role?"|escapejs %}')">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="reset">
+      <input type="hidden" name="role" value="{{ role }}">
+      <input type="hidden" name="variant" value="{{ variant }}">
+      <button class="oh-btn oh-btn--light" type="submit">{% trans "Reset to the built-in form" %}</button>
+    </form>
+    {% endif %}
+  </div>
+  <template id="questionRow">
+    <tr>
+      <td><input class="oh-input" name="name_N" maxlength="200" aria-label="{% trans 'Question' %}"></td>
+      <td><select class="oh-select" name="type_N" data-type aria-label="{% trans 'Type' %}"><option value="rating">{% trans "Star rating" %}</option><option value="text">{% trans "Written answer" %}</option></select></td>
+      <td><select class="oh-select" name="competency_N" data-rating-only aria-label="{% trans 'Competency' %}"><option value="">-</option>{% for c in competencies %}<option value="{{ c.key }}">{{ c.name }}</option>{% endfor %}</select></td>
+      <td class="fs-na"><input type="checkbox" name="na_N" data-rating-only aria-label="{% trans 'N/A allowed' %}"></td>
+      <td><button type="button" class="oh-btn oh-btn--light" data-remove aria-label="{% trans 'Remove' %}">&times;</button></td>
+    </tr>
+  </template>
+  {% endif %}
+</div>
+</div>
+{% if can_save %}
+<script>
+  (function () {
+    var body = document.getElementById("questionRows"), next = body.querySelectorAll("tr").length;
+    // a written answer has no competency and no N/A
+    function apply(row) {
+      var rating = row.querySelector("[data-type]").value === "rating";
+      row.querySelectorAll("[data-rating-only]").forEach(function (el) { el.closest("td").style.visibility = rating ? "" : "hidden"; });
+    }
+    body.querySelectorAll("tr").forEach(apply);
+    // through jQuery: the settings pages turn selects into select2, whose change event the browser's own listeners miss
+    $(body).on("change", "[data-type]", function () { apply(this.closest("tr")); });
+    body.addEventListener("click", function (e) {
+      var button = e.target.closest("[data-remove]");
+      if (button) button.closest("tr").remove();
+    });
+    document.getElementById("addQuestion").addEventListener("click", function () {
+      if (body.querySelectorAll("tr").length >= {{ max_questions }}) return;
+      var row = document.getElementById("questionRow").content.firstElementChild.cloneNode(true);
+      row.querySelectorAll("[name]").forEach(function (el) { el.name = el.name.replace(/_N$/, "_" + next); });
+      next += 1;
+      body.appendChild(row);
+      if ($.fn.select2) $(row).find("select").select2({ width: "100%" });
+      apply(row);
+      row.querySelector("input").focus();
+    });
+  })();
+</script>
+{% endif %}
+{% endblock settings %}
