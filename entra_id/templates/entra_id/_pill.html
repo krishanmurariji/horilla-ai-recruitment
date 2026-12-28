@@ -1,0 +1,10 @@
+{% load i18n %}{# The header's status pill; the status card swaps it in again after every sync (oob). #}
+<span id="ez-hero-pill"{% if oob %} hx-swap-oob="outerHTML"{% endif %}>
+  {% if not config.is_configured %}<span class="ez-pill ez-pill--muted">{% trans "Not connected" %}</span>
+  {% elif config.is_running %}<span class="ez-pill ez-pill--run">{% trans "Syncing" %}</span>
+  {% elif config.connection_ok is False %}<span class="ez-pill ez-pill--bad">{% trans "Connection failed" %}</span>
+  {% elif config.connection_ok is None %}<span class="ez-pill ez-pill--warn">{% trans "Not tested" %}</span>
+  {% elif config.last_status == "failed" %}<span class="ez-pill ez-pill--bad">{% trans "Last sync failed" %}</span>
+  {% elif config.last_status == "partial" %}<span class="ez-pill ez-pill--warn">{% trans "Synced, with conflicts" %}</span>
+  {% else %}<span class="ez-pill ez-pill--ok">{% trans "Connected" %}</span>{% endif %}
+</span>

@@ -6,7 +6,7 @@
   logo, title, description, pill (status, label), list_title, list_hint,
   add_url, add_label, blank_title, blank_text, accounts, disabled_note.
   Each account: initials, title, subtitle, primary, status, status_label,
-  facts [(icon, text)], note, actions (see base.integration_ui.action).
+  facts [(icon, text)], note, note_detail (raw error, tooltip), actions (see base.integration_ui.action).
 {% endcomment %}
 {% block settings %}
 {% include "integrations/_styles.html" %}
@@ -60,7 +60,7 @@
                   {% for icon, text in account.facts %}<span><ion-icon name="{{ icon }}"></ion-icon>{{ text }}</span>{% endfor %}
                 </div>
               {% endif %}
-              {% if account.note %}<div class="ez-hint" style="color: var(--ez-bad);">{{ account.note }}</div>{% endif %}
+              {% if account.note %}<div class="ez-hint" style="color: var(--ez-bad);"{% if account.note_detail %} title="{% trans 'Microsoft said:' %} {{ account.note_detail }}"{% endif %}>{{ account.note }}</div>{% endif %}
             </div>
             <div class="ez-account__actions">
               {% for item in account.actions %}

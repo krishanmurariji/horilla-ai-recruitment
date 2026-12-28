@@ -44,6 +44,50 @@ _REAUTH_MARKERS = (
 )
 
 
+# Microsoft's sign-in errors in plain words, first match wins. The raw answer stays in last_error and the log.
+_PLAIN_ERRORS = (
+    (("AADSTS50173", "AADSTS50132"), _(
+        "Microsoft signed HRMS out of this mailbox because its password was changed or reset. "
+        "Click Reconnect and sign in with the new password."
+    )),
+    (("AADSTS700082", "AADSTS70008"), _(
+        "The saved sign-in expired because it was not used for a long time. Click Reconnect and sign in again."
+    )),
+    (("AADSTS50076", "AADSTS50079", "AADSTS50158", "interaction_required"), _(
+        "Microsoft now asks this mailbox for an extra sign-in step, such as multi-factor authentication. "
+        "Click Reconnect and complete it once."
+    )),
+    (("AADSTS65001", "consent_required"), _(
+        "Microsoft needs this mailbox to approve HRMS's permissions again. Click Reconnect and accept them."
+    )),
+    (("AADSTS53003",), _(
+        "A Conditional Access policy in your Microsoft tenant blocked the sign-in. "
+        "Ask your Microsoft admin to allow HRMS, then click Reconnect."
+    )),
+    (("AADSTS7000215", "AADSTS7000222", "invalid_client"), _(
+        "Microsoft did not accept the client secret: it is wrong or has expired. "
+        "Make a new secret in Azure and paste its Value with Edit."
+    )),
+    (("AADSTS50011",), _(
+        "The Redirect URI in Azure does not match this mailbox's Redirect URI. Make them the same, then click Reconnect."
+    )),
+    (("access_denied",), _("The sign-in was cancelled or permission was refused.")),
+    (("No refresh token",), _("HRMS has no saved sign-in for this mailbox. Click Sign in.")),
+    (("invalid_grant",), _(
+        "Microsoft no longer accepts the saved sign-in. Click Reconnect and sign in again."
+    )),
+)
+
+
+def friendly_signin_error(message):
+    """A Microsoft sign-in error (AADSTS code) in plain words; unknown errors come back unchanged."""
+    message = str(message or "")
+    for markers, text in _PLAIN_ERRORS:
+        if any(marker in message for marker in markers):
+            return str(text)
+    return message
+
+
 class OutlookReauthRequired(Exception):
     """The Outlook connection has to be signed in again by a person."""
 
@@ -54,21 +98,28 @@ def _notify(request, level, text):
         level(request, text)
 
 
+def _mailbox_to_sign_in(request):
+    """The mailbox a Sign in / Reconnect button names, else the selected company's, else the primary one."""
+    account = request.GET.get("account", "")
+    if account.isdigit():
+        return models.AzureApi.objects.filter(pk=int(account)).first()
+    selected_company = request.session.get("selected_company")
+    if not selected_company or selected_company == "all":
+        return models.AzureApi.objects.filter(is_primary=True).first()
+    return models.AzureApi.objects.filter(company=selected_company).first()
+
+
 @login_required
 @permission_required("outlook_auth.add_azureapi")
 def outlook_login(request):
     """
-    outlook login
+    Start the Microsoft sign-in for one mailbox: the one whose Sign in / Reconnect button was clicked
+    (?account=<pk>), else the selected company's or the primary mailbox.
     """
-    selected_company = request.session.get("selected_company")
-    if not selected_company or selected_company == "all":
-        api = models.AzureApi.objects.filter(is_primary=True).first()
-    else:
-        api = models.AzureApi.objects.filter(company=selected_company).first()
-
+    api = _mailbox_to_sign_in(request)
     if not api:
-        messages.info(request, "Not configured outlook")
-        return redirect("/")
+        messages.info(request, _("Outlook is not configured."))
+        return redirect("outlook_view_records")
     oauth = OAuth2Session(
         api.outlook_client_id,
         redirect_uri=api.outlook_redirect_uri,
@@ -169,14 +220,10 @@ def refresh_token(request, pk, *args, **kwargs):
     try:
         refresh_outlook_token(api)
     except OutlookReauthRequired as error:
-        messages.error(
-            request,
-            _("Outlook needs to be connected again - use the Login button. ")
-            + str(error),
-        )
+        messages.error(request, friendly_signin_error(api.last_error or str(error)))
     except Exception as error:  # noqa: BLE001 - shown to the admin, logged below
         logger.exception("Outlook token refresh failed")
-        messages.error(request, _("Token not refreshed: ") + str(error))
+        messages.error(request, _("Token not refreshed: ") + friendly_signin_error(str(error)))
     else:
         messages.success(request, _("Token refreshed successfully"))
 
@@ -187,17 +234,19 @@ def refresh_token(request, pk, *args, **kwargs):
 @permission_required("outlook_auth.change_azureapi")
 def outlook_callback(request):
     """
-    outlook callback
+    Microsoft sends the browser back here after the sign-in. The mailbox is the one the sign-in was started for:
+    each sign-in stores its random state on that mailbox, and Microsoft returns the same state here.
     """
-    selected_company = request.session.get("selected_company")
-    if not selected_company or selected_company == "all":
-        api = models.AzureApi.objects.filter(is_primary=True).first()
-    else:
-        api = models.AzureApi.objects.filter(company=selected_company).first()
-
+    state = request.GET.get("state", "")
+    api = models.AzureApi.objects.filter(oauth_state=state).first() if state else None
     if not api:
-        messages.error(request, _("Outlook is not configured."))
-        return redirect("/")
+        messages.error(request, _("This sign-in could not be matched to a mailbox. Click Reconnect and try again."))
+        return redirect("outlook_view_records")
+    if request.GET.get("error"):
+        # the person cancelled, or Microsoft refused before any token was issued
+        detail = (request.GET.get("error_description") or request.GET["error"]).splitlines()[0]
+        messages.error(request, _("Outlook sign-in was not completed: ") + friendly_signin_error(detail))
+        return redirect("outlook_view_records")
 
     state = api.oauth_state
 
@@ -219,17 +268,18 @@ def outlook_callback(request):
         )
     except Exception as error:  # noqa: BLE001 - shown to the admin, logged below
         logger.exception("Outlook sign-in could not be completed")
-        messages.error(request, _("Outlook sign-in failed: ") + str(error))
-        return redirect("/")
+        messages.error(request, _("Outlook sign-in failed: ") + friendly_signin_error(str(error)))
+        return redirect("outlook_view_records")
     api.token = token
     api.last_refreshed = timezone.now()
     api.reauth_required = False
     api.last_error = ""
     api.last_error_at = None
+    api.oauth_state = None
     api.save()
-    messages.success(request, _("Outlook connected."))
+    messages.success(request, _("%(mailbox)s is connected.") % {"mailbox": api.outlook_email})
 
-    return redirect("/")
+    return redirect("outlook_view_records")
 
 
 def send_outlook_email(request, email_data=None):
@@ -353,7 +403,8 @@ def view_outlook_records(request):
             user=request.user,
             perm_prefix="outlook_auth",
             model_label="outlook_auth.AzureApi",
-            login_url=reverse("outlook_login"),
+            login_url=f"{reverse('outlook_login')}?account={api.pk}",
+            describe_error=friendly_signin_error,
             refresh_url=reverse("refresh_outlook_token", args=[api.pk]),
             edit_url=reverse("outlook_server_change", args=[api.pk]),
             test_url=f"{reverse('mail-server-test-email')}?instance_id={api.pk}",

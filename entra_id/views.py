@@ -14,7 +14,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
-from django.utils.translation import gettext_lazy
+from django.utils.translation import gettext_lazy, ngettext
 from django.views.decorators.http import require_POST
 
 from entra_id import graph, signin, sync
@@ -49,16 +49,29 @@ SAVED = {
 }
 
 
+def connection_message(result):
+    """What a passed connection test found, including the one thing that makes a sync match nobody."""
+    users, more, others = result["users"], result["more"], result["with_other_emails"]
+    if more:
+        return _("HRMS can read your directory: more than %(count)s users.") % {"count": users}
+    text = ngettext(
+        "HRMS can read your directory: %(count)s user.", "HRMS can read your directory: %(count)s users.", users
+    ) % {"count": users}
+    if users and not others:
+        return text + " " + _(
+            "None has Other emails yet, so the sync can't match anyone: add each new employee's personal email "
+            "to their Microsoft account under Other emails."
+        )
+    if others:
+        text += " " + ngettext("%(count)s has Other emails.", "%(count)s have Other emails.", others) % {"count": others}
+    return text
+
+
 def _run_test(config):
     """Test the keys and remember the outcome on the settings (it drives the page's status)."""
     try:
-        count = graph.test_connection(config)
+        message = connection_message(graph.test_connection(config))
         ok = True
-        message = (
-            _("HRMS can read your directory: %(count)s users.") % {"count": count}
-            if count is not None
-            else _("HRMS can read your directory.")
-        )
     except graph.EntraError as error:
         ok, message = False, str(error)
     except Exception:  # noqa: BLE001
@@ -114,7 +127,9 @@ def settings_page(request):
 @any_permission_required(STATUS_PERMS)
 def sync_status(request):
     """The status card; it reloads itself every few seconds while a sync runs."""
-    return render(request, "entra_id/_status.html", _status_context(request))
+    context = _status_context(request)
+    context["oob"] = True  # also refresh the header pill and the connection notice
+    return render(request, "entra_id/_status.html", context)
 
 
 @login_required
@@ -130,7 +145,7 @@ def sync_now(request):
     else:
         notice = _("A sync was already running; this card updates when it is done.")
     context = _status_context(request)
-    context["notice"] = notice
+    context.update(notice=notice, oob=True)
     return render(request, "entra_id/_status.html", context)
 
 

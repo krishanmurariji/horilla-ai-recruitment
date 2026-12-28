@@ -299,7 +299,8 @@ class GraphTests(IsolatedTestCase):
         sleep.assert_called_once_with(2)
 
     def test_a_missing_permission_gives_a_sentence_to_act_on(self):
-        session = FakeSession([TOKEN, FakeResponse(403, {"error": {"code": "Authorization_RequestDenied"}})])
+        denied = FakeResponse(403, {"error": {"code": "Authorization_RequestDenied"}})
+        session = FakeSession([TOKEN, denied, TOKEN, denied])  # tried once more on a fresh token
         with self.assertRaisesMessage(graph.EntraError, "User.Read.All"):
             list(graph.iter_users(self.config, session))
 
@@ -349,7 +350,7 @@ class SettingsPageTests(IsolatedTestCase):
         grant(self.person, "view_entraconfig", "change_entraconfig")
         configure()
         data = {"section": "connection", "connection-tenant_id": TENANT.upper(), "connection-client_id": CLIENT, "connection-client_secret": ""}
-        with mock.patch.object(graph, "test_connection", return_value=7) as tested:
+        with mock.patch.object(graph, "test_connection", return_value={"users": 7, "more": False, "with_other_emails": 7}) as tested:
             response = self.client.post(reverse("entra-settings"), data)
         self.assertEqual(response.status_code, 302)
         tested.assert_called_once()
@@ -428,13 +429,16 @@ class SettingsPageTests(IsolatedTestCase):
 
     def test_test_connection_needs_its_permission(self):
         configure()
-        with mock.patch.object(graph, "test_connection", return_value=42) as tested:
+        with mock.patch.object(graph, "test_connection", return_value={"users": 42, "more": False, "with_other_emails": 40}) as tested:
             self.client.post(reverse("entra-test-connection"))
             tested.assert_not_called()
             grant(self.person, "test_entra_connection")
             self.assertEqual(self.client.post(reverse("entra-test-connection")).status_code, 302)
         config = EntraConfig.current()
-        self.assertEqual((config.connection_ok, config.connection_message), (True, "HRMS can read your directory: 42 users."))
+        self.assertEqual(
+            (config.connection_ok, config.connection_message),
+            (True, "HRMS can read your directory: 42 users. 40 have Other emails."),
+        )
         with mock.patch.object(graph, "test_connection", side_effect=graph.EntraError("Nope.")):
             self.client.post(reverse("entra-test-connection"))
         self.assertEqual(EntraConfig.current().connection_message, "Nope.")
@@ -578,3 +582,145 @@ class SignInTests(IsolatedTestCase):
         self._start()
         response = self.client.get(reverse("entra-callback"), {"error": "access_denied", "state": "x"}, follow=True)
         self.assertContains(response, "cancelled")
+
+
+# ---------------------------------------------------------------------------
+# Wrong set-ups: missing or late permission, a stale token, Test and sync agreeing, the page staying in step
+# ---------------------------------------------------------------------------
+
+
+def app_jwt(*roles):
+    """An app-only token as Microsoft shapes it; only its roles claim is read (for explanations)."""
+    return jwt.encode({"roles": list(roles)} if roles else {"aud": "graph"}, "k" * 32, algorithm="HS256")
+
+
+def token_reply(*roles):
+    return FakeResponse(200, {"access_token": app_jwt(*roles), "expires_in": 3600})
+
+
+DENIED = FakeResponse(403, {"error": {"code": "Authorization_RequestDenied", "message": "Insufficient privileges"}})
+USERS = FakeResponse(200, {"value": [ms_user("o1", "a@co.in", ["a@gmail.com"]), ms_user("o2", "b@co.in")]})
+
+
+class WrongSetupTests(IsolatedTestCase):
+    def setUp(self):
+        cache.clear()
+        self.config = configure()
+
+    def test_the_roles_in_a_token_are_read(self):
+        self.assertEqual(graph.token_roles(app_jwt("User.Read.All", "Mail.Send")), ["Mail.Send", "User.Read.All"])
+        self.assertEqual(graph.token_roles(app_jwt()), [])
+        self.assertIsNone(graph.token_roles("not-a-jwt"))
+
+    def test_no_consent_yet_is_explained(self):
+        session = FakeSession([token_reply(), DENIED, token_reply(), DENIED])
+        with self.assertRaisesMessage(graph.EntraError, "has not given this Azure application any application permission"):
+            list(graph.iter_users(self.config, session))
+
+    def test_the_wrong_permission_is_named(self):
+        session = FakeSession([token_reply("User.ReadBasic.All"), DENIED, token_reply("User.ReadBasic.All"), DENIED])
+        with self.assertRaisesMessage(graph.EntraError, "has User.ReadBasic.All but not User.Read.All"):
+            list(graph.iter_users(self.config, session))
+
+    def test_a_consent_that_is_still_applying_says_to_wait(self):
+        session = FakeSession([token_reply("User.Read.All"), DENIED, token_reply("User.Read.All"), DENIED])
+        with self.assertRaisesMessage(graph.EntraError, "up to 10 minutes"):
+            list(graph.iter_users(self.config, session))
+
+    def test_a_token_from_before_the_consent_is_replaced_and_the_sync_works(self):
+        # the first automatic sync ran before admin consent and cached a token without the permission
+        cache.set(graph._token_cache_key(self.config), app_jwt(), 3000)
+        session = FakeSession([DENIED, token_reply("User.Read.All"), USERS])
+        self.assertEqual([user["id"] for user in graph.iter_users(self.config, session)], ["o1", "o2"])
+        self.assertEqual(graph.token_roles(cache.get(graph._token_cache_key(self.config))), ["User.Read.All"])
+
+    def test_the_test_makes_the_same_read_as_the_sync_and_counts_other_emails(self):
+        session = FakeSession([token_reply("User.Read.All"), USERS])
+        with mock.patch.object(graph.requests, "Session", return_value=session):
+            result = graph.test_connection(self.config)
+        self.assertEqual(result, {"users": 2, "more": False, "with_other_emails": 1})
+        self.assertEqual(session.calls[1][1], graph.USERS_URL)
+
+    def test_the_test_fails_when_the_token_cannot_read_other_emails_even_if_graph_lists_users(self):
+        session = FakeSession([token_reply("User.ReadBasic.All"), USERS])
+        with mock.patch.object(graph.requests, "Session", return_value=session):
+            with self.assertRaisesMessage(graph.EntraError, "not User.Read.All"):
+                graph.test_connection(self.config)
+
+    def test_new_secret_and_app_errors_are_explained(self):
+        for code, words in (("7000218", "secret is missing"), ("7000112", "disabled"), ("700025", "public client")):
+            payload = {"error": "invalid_client", "error_description": f"AADSTS{code}: something."}
+            self.assertIn(words, graph.describe_login_error(payload))
+
+
+class ConnectionMessageTests(IsolatedTestCase):
+    def test_counts_and_other_emails(self):
+        from entra_id.views import connection_message
+
+        self.assertEqual(
+            connection_message({"users": 2, "more": False, "with_other_emails": 1}),
+            "HRMS can read your directory: 2 users. 1 has Other emails.",
+        )
+        self.assertEqual(
+            connection_message({"users": 1, "more": False, "with_other_emails": 1}),
+            "HRMS can read your directory: 1 user. 1 has Other emails.",
+        )
+        self.assertIn("more than 999", connection_message({"users": 999, "more": True, "with_other_emails": 5}))
+
+    def test_nobody_with_other_emails_is_a_warning(self):
+        from entra_id.views import connection_message
+
+        self.assertIn("can't match anyone", connection_message({"users": 3, "more": False, "with_other_emails": 0}))
+
+
+@override_settings(ENTRA_SYNC_IN_BACKGROUND=False)
+class PageStaysInStepTests(IsolatedTestCase):
+    def setUp(self):
+        self.person = make_employee("Hr", "hr2@gmail.com")
+        grant(self.person, "view_entraconfig", "change_entraconfig", "run_entra_sync", "view_entrasyncrun", "test_entra_connection")
+        self.client = Client()
+        self.client.login(username=self.person.employee_user_id.username, password=PASSWORD)
+
+    def test_before_connecting_the_form_takes_the_whole_row_and_there_is_no_sync_panel(self):
+        response = self.client.get(reverse("entra-settings"))
+        self.assertContains(response, 'class="ex-cards is-wide" id="ez-cards"')
+        self.assertNotContains(response, 'id="ex-status"')
+        self.assertContains(response, "Not connected")
+
+    def test_a_good_sync_after_a_failed_one_also_fixes_the_header_and_connection_line(self):
+        configure(connection_ok=False, connection_message="The Azure application may not read users.", last_status="failed")
+        page = self.client.get(reverse("entra-settings"))
+        self.assertContains(page, "Connection failed")
+        new = make_employee("New", "new2@gmail.com")
+        with mock.patch.object(graph, "iter_users", return_value=iter([ms_user("o1", "new2@co.in", ["new2@gmail.com"])])):
+            response = self.client.post(reverse("entra-sync-now"), HTTP_HX_REQUEST="true")
+        body = response.content.decode()
+        self.assertIn('id="ez-hero-pill" hx-swap-oob="outerHTML"', body)
+        self.assertIn('id="ez-conn-alert" hx-swap-oob="outerHTML"', body)
+        pill = body.split('id="ez-hero-pill"')[1].split('id="ez-conn-alert"')[0]
+        self.assertIn(">Connected<", pill)
+        self.assertNotIn("failed", pill)
+        self.assertEqual(work_email(new), "new2@co.in")
+
+    def test_the_status_reload_carries_the_header_too(self):
+        configure(connection_ok=True, last_status="success")
+        body = self.client.get(reverse("entra-sync-status"), HTTP_HX_REQUEST="true").content.decode()
+        self.assertIn('hx-swap-oob="outerHTML"', body)
+
+    def test_sync_now_cannot_be_clicked_twice_while_it_is_sent(self):
+        configure(connection_ok=True)
+        self.assertContains(self.client.get(reverse("entra-settings")), 'hx-disabled-elt="find button"')
+
+    def test_a_sync_that_matched_nobody_says_what_to_check(self):
+        configure(connection_ok=True)
+        with mock.patch.object(graph, "iter_users", return_value=iter([ms_user("o9", "x@co.in")])):
+            response = self.client.post(reverse("entra-sync-now"), HTTP_HX_REQUEST="true")
+        self.assertContains(response, "No Microsoft account matched an employee")
+
+    def test_a_failed_sync_followed_by_a_passing_test_says_to_sync_again(self):
+        configure(connection_ok=True)
+        with mock.patch.object(graph, "iter_users", side_effect=graph.EntraError("Nope.")):
+            with mock.patch.object(sync, "_notify_admins"):
+                sync.run()
+        EntraConfig.objects.filter(pk=1).update(connection_ok=True, connection_message="HRMS can read your directory: 2 users.")
+        self.assertContains(self.client.get(reverse("entra-settings")), "Test connection passes now")
