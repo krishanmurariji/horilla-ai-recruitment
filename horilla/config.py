@@ -73,15 +73,18 @@ def sidebar(request):
                         MENU["img_src"] = sidebar_module.IMG_SRC
                         MENU["submenu"] = []
                         menus.append(MENU)
-                        for submenu in sidebar_module.SUBMENUS:
-
+                        for entry in sidebar_module.SUBMENUS:
+                            # Every request shares this list. Its links become
+                            # text once, so that not every page looks up each
+                            # URL again; everything else happens on a copy,
+                            # because some accessibility functions change the
+                            # link for the person who asks.
+                            entry["redirect"] = str(entry["redirect"])
+                            submenu = dict(entry)
                             accessibility = None
 
                             if submenu.get("accessibility"):
                                 accessibility = import_method(submenu["accessibility"])
-                            redirect: str = submenu["redirect"]
-                            redirect = redirect.split("?")
-                            submenu["redirect"] = redirect[0]
 
                             if not accessibility or accessibility(
                                 request,
