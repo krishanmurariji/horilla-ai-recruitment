@@ -172,6 +172,7 @@ from base.models import (
     WorkTypeRequest,
     WorkTypeRequestComment,
 )
+from base.sidebar import system_preferences_accessibility
 from employee.filters import EmployeeFilter
 from employee.forms import ActiontypeForm, EmployeeGeneralSettingPrefixForm
 from employee.models import (
@@ -195,7 +196,11 @@ from horilla.decorators import (
 from horilla.group_by import group_by_queryset
 from horilla.http.response import HorillaRedirect
 from horilla.menu import get_settings_menu
-from horilla.methods import get_horilla_model_class, remove_dynamic_url
+from horilla.methods import (
+    get_horilla_model_class,
+    handle_no_permission,
+    remove_dynamic_url,
+)
 from horilla_audit.forms import HistoryTrackingFieldsForm
 from horilla_audit.models import AccountBlockUnblock, AuditTag, HistoryTrackingFields
 from horilla_auth.models import HorillaUser
@@ -1246,10 +1251,16 @@ def common_settings(request):
 class SettingsView(LoginRequiredMixin, RedirectView):
     """
     Settings page — has no content of its own ({% block settings %} is
-    always empty), so redirect to System Preferences by default.
+    always empty), so redirect to System Preferences by default. Someone who
+    may not open that page gets the empty one, with their own settings menu.
     """
 
     pattern_name = "system-preferences-view"
+
+    def get(self, request, *args, **kwargs):
+        if not system_preferences_accessibility(request, None, None):
+            return common_settings(request)
+        return super().get(request, *args, **kwargs)
 
 
 @lru_cache(maxsize=None)
@@ -1880,9 +1891,11 @@ def mail_server_delete(request):
 
 
 @login_required
+@permission_required("base.delete_dynamicemailconfiguration")
 def replace_primary_mail(request):
     """
-    This method is used to replace primary mail server
+    This method is used to replace primary mail server. It is the last step of
+    deleting the primary one (see mail_server_delete) and needs the same permission.
     """
     emailconfig_id = request.POST.get("replace_mail")
     email_config = DynamicEmailConfiguration.find(emailconfig_id)
@@ -5772,7 +5785,18 @@ def system_preferences_settings_view(request):
     """
     Merged "System Preferences" settings page that groups general defaults,
     formatting/localization, and data access controls under a single header.
+
+    It opens for whoever sees its menu entry. The announcement expiry is the
+    only section saved here (the others post to their own views), so saving
+    needs that permission.
     """
+    if not system_preferences_accessibility(request, None, None):
+        return handle_no_permission(request)
+    if request.method == "POST" and not request.user.has_perm(
+        "base.change_announcementexpire"
+    ):
+        return handle_no_permission(request)
+
     context = _system_preferences_context(request)
     instance = context["announcement_expire_instance"]
 
@@ -5790,9 +5814,10 @@ def system_preferences_settings_view(request):
 @login_required
 def general_settings(request):
     """
-    Legacy URL — redirects to System Preferences.
+    Legacy URL — redirects to Settings, which opens System Preferences for
+    whoever may see it.
     """
-    return redirect("system-preferences-view")
+    return redirect("settings")
 
 
 @login_required
@@ -6022,6 +6047,7 @@ def get_time_format(request):
 
 
 @login_required
+@permission_required("horilla_audit.change_historytrackingfields")
 def history_field_settings(request):
     if request.method == "POST":
         fields = request.POST.getlist("tracking_fields")
