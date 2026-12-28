@@ -4346,8 +4346,8 @@ def _interview_is_over(interview, now):
 
 
 # empty paragraphs a rich-text editor leaves at the start or end of a job description ("<p><br></p>")
-_EMPTY_PARAGRAPHS = r"(?:\s*<p>(?:\s|&nbsp;|<br\s*/?>)*</p>)+"
-_EDGE_EMPTY_PARAGRAPHS = re.compile(rf"^{_EMPTY_PARAGRAPHS}\s*|\s*{_EMPTY_PARAGRAPHS}\s*$", re.IGNORECASE)
+_EMPTY_PARAGRAPHS = r"(?:<p>(?:\s|&nbsp;|<br\s*/?>)*</p>\s*)+"
+_EDGE_EMPTY_PARAGRAPHS = re.compile(rf"^{_EMPTY_PARAGRAPHS}|{_EMPTY_PARAGRAPHS}$", re.IGNORECASE)
 
 
 def _candidate_job(candidate):
@@ -4366,7 +4366,7 @@ def _candidate_job(candidate):
         "applied_on": candidate.created_at,
         "joining_date": candidate.joining_date,
         "skills": list(recruitment.skills.values_list("title", flat=True)) if recruitment else [],
-        "description": _EDGE_EMPTY_PARAGRAPHS.sub("", description),
+        "description": _EDGE_EMPTY_PARAGRAPHS.sub("", description).strip(),
     }
 
 
