@@ -142,8 +142,11 @@ def send_plain_email(emails, subject, body, tag="", team="Ariel Vertex"):
     return sent
 
 
-def employees_with_perm(perm):
-    """Active employees who hold a permission, directly, through a group, or as admin."""
+def employees_with_perm(perm, admins=True):
+    """
+    Active employees who hold a permission, directly, through a group, or as admin. ``admins=False`` leaves out
+    the admins who were not given it themselves (they pass every check, but it was not meant for them).
+    """
     from django.contrib.auth import get_user_model
     from django.contrib.auth.models import Permission
     from django.db.models import Q
@@ -156,9 +159,8 @@ def employees_with_perm(perm):
     ).first()
     if permission is None:
         return Employee.objects.none()
-    users = get_user_model().objects.filter(
-        Q(is_superuser=True)
-        | Q(groups__permissions=permission)
-        | Q(user_permissions=permission)
-    ).distinct()
+    holders = Q(groups__permissions=permission) | Q(user_permissions=permission)
+    if admins:
+        holders |= Q(is_superuser=True)
+    users = get_user_model().objects.filter(holders).distinct()
     return Employee.objects.filter(employee_user_id__in=users, is_active=True)

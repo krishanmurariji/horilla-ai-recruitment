@@ -301,7 +301,8 @@ def show_section(context):
             user.has_perm("whatsapp.add_whatsappcredentials"),
             user.has_perm("horilla_theme.view_horillacolortheme"),
         ]
-    )
+        # or any page of the Settings menu, such as the Vertex ones
+    ) or bool(get_settings_menu(context["request"]))
 
 
 @register.simple_tag(takes_context=True)

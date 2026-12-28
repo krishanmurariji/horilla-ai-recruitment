@@ -29,6 +29,7 @@ from vertex.models import (
     ResourceRequestStatus,
     ReviewRequest,
     ReviewRequestStatus,
+    SelfFeedbackStatus,
     StatusUpdate,
 )
 
@@ -62,6 +63,12 @@ def pending_actions(user):
             _("Feedback waiting for approval"),
             access.visible_feedback(user).filter(status=FeedbackStatus.SUBMITTED).count(),
             "vertex-feedback",
+        )
+    if access.can_write_self_feedback(user):
+        add(
+            _("Self feedback to finish"),
+            me.vertex_self_feedback.exclude(status=SelfFeedbackStatus.SUBMITTED).count(),
+            "vertex-my-self-feedback",
         )
     if user.has_perm("vertex.view_appraisal"):
         appraisals = list(access.visible_appraisals(user).exclude(stage=AppraisalStage.RELEASED))

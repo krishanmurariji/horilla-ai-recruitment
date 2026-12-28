@@ -316,7 +316,7 @@ def visible_feedback(user):
     if not user.has_perm("vertex.view_feedback"):
         return Feedback.objects.none()
     feedback = Feedback.objects.select_related("subject", "author", "project").prefetch_related(
-        "category_scores"
+        "category_scores", "answers"
     )
     if sees_all_feedback(user):
         return feedback
@@ -334,6 +334,95 @@ def can_edit_feedback(user, feedback):
         and employee is not None
         and feedback.author_id == employee.pk
         and feedback.status in (FeedbackStatus.DRAFT, FeedbackStatus.REVISION_REQUESTED)
+    )
+
+
+def can_open_self_feedback(user):
+    """The person's own Self Feedback page: to write there, or to read what they wrote before."""
+    return employee_of(user) is not None and (
+        user.has_perm("vertex.add_selffeedback") or user.has_perm("vertex.view_selffeedback")
+    )
+
+
+def can_write_self_feedback(user):
+    """Write about your own quarter: with the permission, while self feedback is switched on."""
+    from vertex import feedback_forms
+
+    return bool(
+        employee_of(user) is not None and user.has_perm("vertex.add_selffeedback") and feedback_forms.self_feedback_on()
+    )
+
+
+def can_edit_self_feedback(user, self_feedback):
+    """Only the person themselves, until it is submitted or after it was sent back."""
+    from vertex.models import SelfFeedbackStatus
+
+    me = employee_of(user)
+    return bool(
+        me is not None
+        and self_feedback.employee_id == me.pk
+        and self_feedback.status in (SelfFeedbackStatus.DRAFT, SelfFeedbackStatus.REVISION_REQUESTED)
+        and can_write_self_feedback(user)
+    )
+
+
+def sees_all_self_feedback(user):
+    return user.has_perm("vertex.view_allselffeedback") or can_approve_feedback(user)
+
+
+def reads_team_self_feedback(user):
+    """A reporting manager, while Settings > Vertex > Quarterly Feedback lets managers read it."""
+    from vertex import feedback_forms
+
+    return feedback_forms.manager_reads_self() and reports_of(user).exists()
+
+
+def reads_others_self_feedback(user):
+    return sees_all_self_feedback(user) or reads_team_self_feedback(user)
+
+
+def team_writes_self_feedback(user):
+    """Does anyone who reports to this person have the permission to write self feedback?"""
+    from vertex.notify import employees_with_perm
+
+    return reports_of(user).filter(pk__in=employees_with_perm("vertex.add_selffeedback", admins=False).values("pk")).exists()
+
+
+def visible_self_feedback(user):
+    """
+    Your own; everyone's for HR; your reports' when managers may read it. A draft is private to whoever is writing
+    it, and one that was sent back is out of the manager's sight until it is submitted again.
+    """
+    from vertex import feedback_forms
+    from vertex.models import SelfFeedback, SelfFeedbackStatus
+
+    me = employee_of(user)
+    wanted = Q(employee=me) if me is not None else Q(pk__in=[])
+    if sees_all_self_feedback(user):
+        wanted |= ~Q(status=SelfFeedbackStatus.DRAFT)
+    elif me is not None and feedback_forms.manager_reads_self():
+        wanted |= Q(status=SelfFeedbackStatus.SUBMITTED, employee__in=reports_of(user))
+    return SelfFeedback.objects.filter(wanted).select_related("employee").prefetch_related("answers")
+
+
+def can_read_self_feedback_of(user, employee):
+    """Would this person see the self feedback of ``employee`` once it is submitted?"""
+    from vertex import feedback_forms
+
+    return sees_all_self_feedback(user) or (feedback_forms.manager_reads_self() and is_manager_of(user, employee))
+
+
+def can_send_back_self_feedback(user, self_feedback):
+    """HR asks for a revision; pointless while self feedback is off, because the person could not change it."""
+    from vertex import feedback_forms
+    from vertex.models import SelfFeedbackStatus
+
+    me = employee_of(user)
+    return bool(
+        can_approve_feedback(user)
+        and self_feedback.status == SelfFeedbackStatus.SUBMITTED
+        and (me is None or self_feedback.employee_id != me.pk)
+        and feedback_forms.self_feedback_on()
     )
 
 

@@ -1,0 +1,21 @@
+{% extends "index.html" %}
+{% load i18n static %}
+
+{% block content %}
+<style>
+    .draft--dot { background-color: #6b7280; }
+    .submitted--dot { background-color: #3b82f6; }
+    .revision_requested--dot { background-color: #f59e0b; }
+    .status-draft { border-left: 3.4px solid #6b7280 !important; border-radius: 4px 0 0 4px; }
+    .status-submitted { border-left: 3.4px solid #3b82f6 !important; border-radius: 4px 0 0 4px; }
+    .status-revision_requested { border-left: 3.4px solid #f59e0b !important; border-radius: 4px 0 0 4px; }
+</style>
+<div hx-get="{% url nav_name %}?{{request.GET.urlencode}}" hx-trigger="load"></div>
+{% if switched_off %}
+{% include "vertex/_vx.html" %}
+<div class="oh-wrapper"><div class="vx-banner" style="margin-bottom:1rem">{% trans "Self feedback is switched off at the moment. What you wrote before is still here to read." %}</div></div>
+{% endif %}
+<div class="oh-wrapper" id="listContainer">
+    <div class="animated-background"></div>
+</div>
+{% endblock %}

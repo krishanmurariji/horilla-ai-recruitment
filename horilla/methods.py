@@ -1,5 +1,6 @@
 import contextlib
 import importlib
+from urllib.parse import urlsplit
 
 from django.apps import apps
 from django.conf import settings
@@ -122,6 +123,11 @@ def handle_no_permission(request, message=_("You don't have permission.")):
         allowed_hosts={request.get_host()},
         require_https=request.is_secure(),
     ):
+        previous_url = "/"
+
+    # A page reloaded after it was closed to its reader names itself as the previous one: going back would never end
+    here = urlsplit(previous_url)._replace(scheme="", netloc="", fragment="").geturl()
+    if request.method == "GET" and here == request.get_full_path():
         previous_url = "/"
 
     return redirect(previous_url)

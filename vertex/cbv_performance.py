@@ -9,6 +9,7 @@ from typing import Any
 
 from django.contrib import messages
 from django.db import transaction
+from django.http import HttpResponse
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -23,7 +24,7 @@ from horilla_views.generic.cbv.views import (
     HorillaNavView,
     TemplateView,
 )
-from vertex import access, performance
+from vertex import access, feedback_forms, performance
 from vertex.cbv import RELOAD_PAGE, VertexModal, _filter_indications
 from vertex.filters import FeedbackFilter, PerformanceReportFilter, PipFilter
 from vertex.forms_performance import FeedbackForm, GenerateReportForm, PipForm
@@ -165,6 +166,33 @@ class FeedbackFormView(VertexModal, HorillaFormView):
             self.form_class.verbose_name = _("Edit feedback")
         return context
 
+    def get_initial(self):
+        """"Write feedback" on a self feedback opens this form about that person and quarter."""
+        initial = super().get_initial()
+        if not self.kwargs.get("pk"):
+            initial.update({name: self.request.GET[name] for name in ("subject", "period") if self.request.GET.get(name)})
+        return initial
+
+    def post(self, request, *args, **kwargs):
+        if request.GET.get("questions"):
+            return self.show_questions(request)
+        return super().post(request, *args, **kwargs)
+
+    def show_questions(self, request):
+        """
+        Someone was picked in the open form: show the questions of that person's role, keeping what was typed in the
+        other fields. Nothing is saved, and nothing is redrawn when the questions are already the right ones.
+        """
+        typed = {name: request.POST.get(name, "") for name in FeedbackForm.Meta.fields}
+        typed["submit_now"] = bool(request.POST.get("submit_now"))
+        self.form = self.form_class(instance=self.get_queryset(), initial=typed)
+        if feedback_forms.token(self.form.questions) == request.POST.get(FeedbackForm.TOKEN):
+            return HttpResponse(status=204)
+        self.form.verbose_name = _("Edit feedback") if self.form.instance.pk else self.new_display_title
+        request.GET = request.GET.copy()
+        del request.GET["questions"]  # the form posts to its own address: saving must not land here again
+        return self.render_to_response(self.get_context_data(form=self.form))
+
     @transaction.atomic
     def form_valid(self, form):
         me = access.employee_of(self.request.user)
@@ -184,6 +212,7 @@ class FeedbackFormView(VertexModal, HorillaFormView):
                 feedback=feedback, category=key, score=score,
                 not_applicable=not_applicable, comment=comment,
             )
+        form.store_answers(feedback)
         if submit:
             notify_employees(
                 me,

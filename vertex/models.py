@@ -1098,6 +1098,212 @@ class FeedbackCategoryScore(models.Model):
         ]
 
 
+# ---------------------------------------------------------------------------
+# Quarterly feedback forms and self feedback
+#
+# HR keeps, for each role, a self form and a manager form (Settings > Vertex > Quarterly Feedback). What was asked
+# is copied to every feedback, so editing a form later never changes a past one.
+#
+# Self feedback is kept apart from Feedback on purpose: reports, improvement plans, approvals and the reviewers'
+# reminder all read Feedback, so what people write about themselves can never reach a score.
+#
+# * add_selffeedback      write, edit and submit your own self feedback (view_selffeedback only opens the page)
+# * view_allselffeedback  read everyone's submitted self feedback              (proxy "Self feedback - all")
+# * change_feedbacksetting  switch self feedback, and the manager's reading it, on or off (proxy)
+# * view_ / add_ / change_ / delete_feedbackformtemplate   see, save, edit and reset the role forms
+# * a reporting manager reads their own people's self feedback while that switch is on: no permission of its own
+# * change_feedbackapproval (above) also sends self feedback back for revision
+# ---------------------------------------------------------------------------
+
+
+class FeedbackFormVariant(models.TextChoices):
+    SELF = "self", _("Self feedback")
+    MANAGER = "manager", _("Manager feedback")
+
+
+class FeedbackQuestionType(models.TextChoices):
+    RATING = "rating", _("Star rating (1-5)")
+    TEXT = "text", _("Written answer")
+
+
+class FeedbackFormTemplate(models.Model):
+    """HR's quarterly feedback form for one role: the one the employee fills in, or the one about them."""
+
+    role = models.CharField(max_length=150)
+    variant = models.CharField(max_length=10, choices=FeedbackFormVariant.choices)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = _("Quarterly feedback form")
+        verbose_name_plural = _("Quarterly feedback forms")
+        ordering = ["role", "variant"]
+        constraints = [
+            models.UniqueConstraint(fields=["role", "variant"], name="vertex_one_feedback_form_per_role")
+        ]
+
+    def __str__(self):
+        return f"{self.role} - {self.get_variant_display()}"
+
+
+class FeedbackQuestionBase(models.Model):
+    """What a question is: shared by the forms and by the copies kept with each feedback."""
+
+    name = models.CharField(max_length=200)
+    question_type = models.CharField(
+        max_length=10, choices=FeedbackQuestionType.choices, default=FeedbackQuestionType.RATING
+    )
+    # the performance competency (vertex.performance.CATEGORIES) a star rating counts towards
+    competency = models.CharField(max_length=30, blank=True, default="")
+    allow_na = models.BooleanField(default=False)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    _no_permission_model = True  # goes with its form or feedback: not a row of its own in the permission tables
+
+    class Meta:
+        abstract = True
+
+    def __str__(self):
+        return self.name
+
+
+class FeedbackFormQuestion(FeedbackQuestionBase):
+    template = models.ForeignKey(FeedbackFormTemplate, on_delete=models.CASCADE, related_name="questions")
+
+    class Meta:
+        verbose_name = _("Quarterly feedback question")
+        verbose_name_plural = _("Quarterly feedback questions")
+        ordering = ["position", "id"]
+
+
+class FeedbackAnswerBase(FeedbackQuestionBase):
+    """The answer to one question, next to a copy of the question."""
+
+    rating = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(5)]
+    )
+    not_applicable = models.BooleanField(default=False)
+    comment = models.TextField(blank=True, default="")  # the comment on a rating, or the written answer
+
+    class Meta:
+        abstract = True
+
+    @property
+    def is_rating(self):
+        return self.question_type == FeedbackQuestionType.RATING
+
+    @property
+    def score(self):
+        """The stars on the 0 to 100 scale the performance pages use, or None."""
+        return None if self.not_applicable or self.rating is None else self.rating * 20
+
+
+class FeedbackAnswer(FeedbackAnswerBase):
+    """The answers of a feedback written on a role's own form; the built-in form needs only the category scores."""
+
+    feedback = models.ForeignKey(Feedback, on_delete=models.CASCADE, related_name="answers")
+
+    class Meta:
+        verbose_name = _("Feedback answer")
+        verbose_name_plural = _("Feedback answers")
+        ordering = ["position", "id"]
+
+
+class SelfFeedbackStatus(models.TextChoices):
+    DRAFT = "draft", _("Draft")
+    SUBMITTED = "submitted", _("Submitted")
+    REVISION_REQUESTED = "revision_requested", _("Revision requested")
+
+
+class SelfFeedback(models.Model):
+    """What an employee writes about their own quarter. Shown beside the manager's feedback; never scored."""
+
+    employee = models.ForeignKey(
+        "employee.Employee", on_delete=models.CASCADE, related_name="vertex_self_feedback"
+    )
+    period = models.CharField(max_length=10, help_text=_("For example 2026-Q4"))
+    status = models.CharField(
+        max_length=20, choices=SelfFeedbackStatus.choices, default=SelfFeedbackStatus.DRAFT
+    )
+    summary = models.TextField(blank=True, default="", verbose_name=_("My quarter in a few words"))
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    revision_reason = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = _("Self feedback")
+        verbose_name_plural = _("Self feedback")
+        ordering = ["-period", "employee__employee_first_name"]
+        constraints = [
+            models.UniqueConstraint(fields=["employee", "period"], name="vertex_one_self_feedback_per_period")
+        ]
+
+    def __str__(self):
+        return f"Self feedback of {self.employee} ({self.period})"
+
+    def get_absolute_url(self):
+        from django.urls import reverse
+
+        return reverse("vertex-self-feedback-detail", args=[self.pk])
+
+    def get_update_url(self):
+        from django.urls import reverse
+
+        return reverse("vertex-self-feedback-edit", args=[self.pk])
+
+    def redirect(self):
+        return f"onclick=\"window.location.href='{self.get_absolute_url()}'\""
+
+    def get_employee_name(self):
+        return _person(self.employee)
+
+    def get_status_html(self):
+        colour = {"draft": "#6b7280", "submitted": "#3b82f6", "revision_requested": "#f59e0b"}.get(
+            self.status, "#6b7280"
+        )
+        return _colour_html(colour, self.get_status_display())
+
+    def get_submitted_display(self):
+        from django.utils import timezone
+
+        return f"{timezone.localtime(self.submitted_at):%d %b %Y}" if self.submitted_at else "-"
+
+    def get_average_score(self):
+        scores = [a.score for a in self.answers.all() if a.is_rating and a.score is not None]
+        return sum(scores) / len(scores) if scores else None  # rounded only where it is shown
+
+    def get_average_display(self):
+        average = self.get_average_score()
+        return f"{average / 20:.1f} / 5" if average is not None else "-"
+
+
+class SelfFeedbackAnswer(FeedbackAnswerBase):
+    self_feedback = models.ForeignKey(SelfFeedback, on_delete=models.CASCADE, related_name="answers")
+
+    class Meta:
+        verbose_name = _("Self feedback answer")
+        verbose_name_plural = _("Self feedback answers")
+        ordering = ["position", "id"]
+
+
+class AllSelfFeedback(SelfFeedback):
+    """Permission switch only: ``view_allselffeedback`` reads everyone's submitted self feedback."""
+
+    class Meta:
+        proxy = True
+        verbose_name = _("Self feedback (all)")
+        verbose_name_plural = _("Self feedback (all)")
+
+
+class FeedbackSetting(Feedback):
+    """Permission switch only: ``change_feedbacksetting`` changes the switches of Settings > Vertex > Quarterly Feedback."""
+
+    class Meta:
+        proxy = True
+        verbose_name = _("Quarterly feedback settings")
+        verbose_name_plural = _("Quarterly feedback settings")
+
+
 class PerformancePeriodType(models.TextChoices):
     MONTHLY = "monthly", _("Monthly")
     QUARTERLY = "quarterly", _("Quarterly")

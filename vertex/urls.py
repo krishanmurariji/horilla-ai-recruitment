@@ -12,6 +12,7 @@ from vertex import (
     cbv_mine,
     cbv_performance,
     cbv_promotions,
+    cbv_self_feedback,
     views,
     views_appraisals,
     views_bills,
@@ -24,6 +25,7 @@ from vertex import (
     views_reports,
     views_resources,
     views_reviews,
+    views_self_feedback,
     views_status_forms,
 )
 
@@ -108,6 +110,19 @@ urlpatterns = [
     path("performance-feedback/<int:pk>/revision/", views_performance.feedback_request_revision, name="vertex-feedback-revision"),
     path("performance-feedback/<int:pk>/approve/", views_performance.feedback_approve, name="vertex-feedback-approve"),
     path("performance-feedback/<int:pk>/publish/", views_performance.feedback_publish, name="vertex-feedback-publish"),
+    # performance: self feedback
+    path("self-feedback/", cbv_self_feedback.SelfFeedbackView.as_view(), name="vertex-self-feedback"),
+    path("self-feedback/nav/", cbv_self_feedback.SelfFeedbackNavView.as_view(), name="vertex-self-feedback-nav"),
+    path("self-feedback/list/", cbv_self_feedback.SelfFeedbackList.as_view(), name="vertex-self-feedback-list"),
+    path("my-self-feedback/", cbv_self_feedback.MySelfFeedbackView.as_view(), name="vertex-my-self-feedback"),
+    path("my-self-feedback/nav/", cbv_self_feedback.MySelfFeedbackNavView.as_view(), name="vertex-my-self-feedback-nav"),
+    path("my-self-feedback/list/", cbv_self_feedback.MySelfFeedbackList.as_view(), name="vertex-my-self-feedback-list"),
+    path("self-feedback/new/", cbv_self_feedback.SelfFeedbackFormView.as_view(), name="vertex-self-feedback-new"),
+    path("self-feedback/<int:pk>/", views_self_feedback.self_feedback_detail, name="vertex-self-feedback-detail"),
+    path("self-feedback/<int:pk>/edit/", cbv_self_feedback.SelfFeedbackFormView.as_view(), name="vertex-self-feedback-edit"),
+    path("self-feedback/<int:pk>/submit/", views_self_feedback.self_feedback_submit, name="vertex-self-feedback-submit"),
+    path("self-feedback/<int:pk>/send-back/", views_self_feedback.self_feedback_send_back, name="vertex-self-feedback-send-back"),
+    path("feedback-settings/", views_self_feedback.feedback_settings, name="vertex-feedback-settings"),
     # performance reports
     path("performance-reports/", cbv_performance.ReportsView.as_view(), name="vertex-performance"),
     path("performance-reports/nav/", cbv_performance.ReportsNavView.as_view(), name="vertex-performance-nav"),

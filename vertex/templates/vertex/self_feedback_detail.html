@@ -1,0 +1,81 @@
+{% extends "index.html" %}
+{% load i18n vertex_extras %}
+{% block content %}
+{% include "vertex/_vx.html" %}
+<div class="oh-wrapper">
+<div class="vx-page" style="max-width:980px">
+  <a href="{% if mine %}{% url 'vertex-my-self-feedback' %}{% else %}{% url 'vertex-self-feedback' %}{% endif %}" class="vx-back"><ion-icon name="arrow-back-outline"></ion-icon>{% if mine %}{% trans "My Self Feedback" %}{% else %}{% trans "Self Feedback" %}{% endif %}</a>
+
+  <div class="vx-stack">
+    <div class="vx-card vx-card--pad">
+      <div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap">
+        <div class="vx-ident">
+          <img class="vx-avatar" style="width:52px;height:52px" src="{{ item.employee.get_avatar }}" alt="">
+          <div style="min-width:0">
+            <h1 class="vx-title">{{ item.employee.get_full_name }}</h1>
+            <div class="vx-meta">{% trans "Self feedback for" %} {{ item.period }}</div>
+          </div>
+        </div>
+        <div class="vx-actions">
+          {% if can_edit %}
+            <button type="button" class="oh-btn oh-btn--light" hx-get="{{ item.get_update_url }}" hx-target="#genericModalBody" data-toggle="oh-modal-toggle" data-target="#genericModal"><ion-icon name="create-outline" class="me-1"></ion-icon>{% trans "Edit" %}</button>
+            <form method="post" action="{% url 'vertex-self-feedback-submit' item.pk %}" onsubmit="return confirm('{% trans "Submit your self feedback? You cannot change it afterwards unless HR sends it back."|escapejs %}');">{% csrf_token %}<button type="submit" class="oh-btn oh-btn--secondary"><ion-icon name="paper-plane-outline" class="me-1"></ion-icon>{% trans "Submit" %}</button></form>
+          {% endif %}
+          {% if feedback_url %}
+            <button type="button" class="oh-btn oh-btn--secondary" hx-get="{{ feedback_url }}" hx-target="#genericModalBody" data-toggle="oh-modal-toggle" data-target="#genericModal"><ion-icon name="chatbubble-ellipses-outline" class="me-1"></ion-icon>{% trans "Write feedback" %}</button>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="vx-steps">
+        <span class="vx-step {% if item.status == 'submitted' %}vx-step--done{% else %}vx-step--now{% endif %}"><i>1</i>{% trans "Draft" %}</span><span class="vx-step-line"></span>
+        <span class="vx-step {% if item.status == 'submitted' %}vx-step--done{% endif %}"><i>2</i>{% trans "Submitted" %}{% if item.status == 'submitted' %} &middot; {{ item.get_submitted_display }}{% endif %}</span>
+      </div>
+      {% if item.status == 'revision_requested' %}
+        <div class="vx-banner" style="margin-top:1rem"><b>{% trans "Sent back for revision" %}:</b> {{ item.revision_reason }}</div>
+      {% endif %}
+      {% if mine %}
+        <div class="vx-bar-note" style="margin-top:.9rem">{% if manager_reads %}{% trans "Once submitted, HR and your reporting manager can read it. It never changes your score." %}{% else %}{% trans "Once submitted, only HR can read it. It never changes your score." %}{% endif %}</div>
+      {% endif %}
+    </div>
+
+    <div class="vx-card vx-card--pad">
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <h2 class="vx-section-title">{% trans "Answers" %}</h2>
+        {% if average is not None %}<span class="vx-chip vx-chip--brand">{% trans "Average" %} {{ average|out_of_five }}</span>{% endif %}
+      </div>
+      <div class="vx-bars">
+        {% for a in answers %}
+          <div>
+            <div class="vx-bar-head"><span>{{ a.name }}</span>
+              {% if a.is_rating %}
+                {% if a.not_applicable %}<b style="color:var(--vx-muted)">{% trans "Not applicable" %}</b>
+                {% elif a.score is not None %}<b>{{ a.score|stars }}</b>
+                {% else %}<b style="color:var(--vx-faint)">{% trans "Not rated yet" %}</b>{% endif %}
+              {% endif %}
+            </div>
+            {% if a.is_rating %}{% if a.comment %}<div class="vx-bar-note">{{ a.comment }}</div>{% endif %}
+            {% else %}<p class="vx-text">{{ a.comment|default:"-" }}</p>{% endif %}
+          </div>
+        {% endfor %}
+        <div>
+          <div class="vx-bar-head"><span>{% trans "Overall" %}</span></div>
+          <p class="vx-text">{{ item.summary|default:"-" }}</p>
+        </div>
+      </div>
+    </div>
+
+    {% if can_send_back %}
+    <div class="vx-card vx-card--pad">
+      <h2 class="vx-section-title">{% trans "Send back for revision" %}</h2>
+      <form method="post" action="{% url 'vertex-self-feedback-send-back' item.pk %}" class="vx-inline-form">
+        {% csrf_token %}
+        {{ revision_form.reason }}
+        <div class="vx-btnrow" style="justify-content:flex-end"><button type="submit" class="oh-btn oh-btn--light"><ion-icon name="return-up-back-outline" class="me-1"></ion-icon>{% trans "Request revision" %}</button></div>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+</div>
+</div>
+{% endblock content %}

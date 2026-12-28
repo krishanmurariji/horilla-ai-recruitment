@@ -23,6 +23,7 @@ from vertex.models import (
     Promotion,
     ResourceRequest,
     ReviewRequest,
+    SelfFeedback,
     StatusUpdate,
     TrainingRecommendation,
 )
@@ -177,6 +178,22 @@ class FeedbackFilter(HorillaFilterSet):
             | Q(author__employee_last_name__icontains=value)
             | Q(period__icontains=value)
             | Q(constructive_summary__icontains=value)
+        )
+
+
+class SelfFeedbackFilter(HorillaFilterSet):
+    search = django_filters.CharFilter(method="filter_search")
+
+    class Meta:
+        model = SelfFeedback
+        fields = ["period", "status"]
+
+    def filter_search(self, queryset, name, value):
+        return queryset.filter(
+            Q(employee__employee_first_name__icontains=value)
+            | Q(employee__employee_last_name__icontains=value)
+            | Q(period__icontains=value)
+            | Q(summary__icontains=value)
         )
 
 

@@ -29,7 +29,7 @@ from django.utils import timezone
 
 from base.models import Department, JobPosition
 from employee.models import Employee, EmployeeWorkInformation
-from vertex import performance
+from vertex import feedback_forms, performance
 from vertex.models import (
     Appraisal,
     AppraisalCycle,
@@ -55,6 +55,7 @@ from vertex.models import (
     ResourceRequestComment,
     ReviewMeeting,
     ReviewRequest,
+    SelfFeedback,
     StatusUpdate,
     TrainingRecommendation,
 )
@@ -557,6 +558,28 @@ class Command(BaseCommand):
         for subject, status in (("vx.dev", "published"), ("vx.dev2", "approved"), ("vx.aarav", "submitted"),
                                 ("vx.arjun", "revision_requested"), ("vx.ananya", "draft"), ("vx.ishita", "submitted")):
             make(subject, current, status, author="vx.lead" if subject == "vx.aarav" else "vx.pm")
+        # what people wrote about themselves this quarter: it is not evidence, so the reports below ignore it. The
+        # self feedback switch (Settings > Vertex > Quarterly Feedback) is left as it is: turning it on mails people
+        own_words = {
+            "vx.dev": ("submitted", (5, 4, 4, 4, 5, 5), "A strong quarter: the payments services went live without a rollback."),
+            "vx.dev2": ("submitted", (4, 3, 4, 3, 4, 4), "I took over the alerts module and learnt to raise blockers earlier."),
+            "vx.arjun": ("revision_requested", (4, 4, 4, 3, 4, 4), "Route logic is stable; estimates still need work."),
+            "vx.ananya": ("draft", (4, 4, 3, None, 4, 4), ""),
+        }
+        questions = feedback_forms.built_in(feedback_forms.SELF)
+        for subject, (status, stars, summary) in own_words.items():
+            own = SelfFeedback.objects.create(
+                employee=p(subject), period=current, status=status, summary=summary,
+                submitted_at=None if status == "draft" else at(-2),
+                revision_reason="Please add an example for the delivery rating." if status == "revision_requested" else "",
+            )
+            ratings = iter(stars)
+            texts = iter(("Took the module live on time.", "Late test data from the client.", "A course on system design."))
+            feedback_forms.store_answers(own.answers, questions, {
+                q.key: (next(ratings), False, "") if q.type == feedback_forms.RATING
+                else (None, False, next(texts) if status != "draft" else "")
+                for q in questions
+            })
         # reports, scored by the real generator from the evidence above
         for subject in ("vx.dev", "vx.dev2", "vx.aarav", "vx.arjun", "vx.ananya", "vx.ishita", "vx.lead", "vx.kabir"):
             report = performance.generate_report(p(subject), "quarterly", previous)
@@ -838,7 +861,7 @@ class Command(BaseCommand):
             Project.objects.filter(code__endswith=PROJECT_SUFFIX).delete()  # members, documents, calls, updates, requests, reviews
             AppraisalCycle.objects.filter(name__endswith=CYCLE_TAG).delete()  # and their appraisals
             for model, field in (
-                (Feedback, "subject"), (PerformanceReport, "subject"), (Pip, "subject"), (Goal, "employee"),
+                (Feedback, "subject"), (SelfFeedback, "employee"), (PerformanceReport, "subject"), (Pip, "subject"), (Goal, "employee"),
                 (Promotion, "employee"), (TrainingRecommendation, "employee"), (Appraisal, "employee"),
             ):
                 model.objects.filter(**{f"{field}__in": demo}).delete()

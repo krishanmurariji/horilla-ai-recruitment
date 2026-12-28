@@ -155,6 +155,29 @@
     }
     $(".vm select").on("select2:select", function () { this.dispatchEvent(new Event("change")); });
 
+    // a refused form is drawn again from its top: bring the first message into view
+    var message = document.querySelector(".vm__body .errorlist");
+    if (message) {
+      var body = message.closest(".vm__body");
+      body.scrollTop += message.getBoundingClientRect().top - body.getBoundingClientRect().top - body.clientHeight / 2;
+    }
+
+    // vm_questions_for: the field whose choice decides the questions (the form is asked again, nothing is saved)
+    var questionsFor = document.querySelector(".vm [data-vm-questions-for]");
+    if (questionsFor) {
+      questionsFor.addEventListener("change", function () {
+        var form = this.closest("form");
+        if (!form || !this.value) return;
+        var url = form.getAttribute("hx-post");
+        var values = Object.fromEntries(new FormData(form));
+        var free = function (locked) { form.inert = locked === true; form.style.opacity = form.inert ? 0.55 : ""; };
+        free(true);  // nothing typed meanwhile may be lost when the form is drawn again
+        htmx.ajax("POST", url + (url.indexOf("?") > -1 ? "&" : "?") + "questions=1", {
+          target: form.getAttribute("hx-target") || "#genericModalBody", swap: "innerHTML", values: values,
+        }).then(free, free);
+      });
+    }
+
     // data-vm-people: pick several people as chips; the search matches the name, badge id or e-mail
     // (each option's data-email), and the list shows the e-mail under the name
     $(".vm select[data-vm-people]").each(function () {

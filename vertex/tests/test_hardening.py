@@ -34,6 +34,8 @@ from vertex.models import (
     Promotion,
     PromotionStage,
     ResourceRequest,
+    SelfFeedback,
+    SelfFeedbackStatus,
     StatusUpdate,
     TrainingRecommendation,
 )
@@ -116,8 +118,13 @@ class HardeningBase(ExpenseBase):
             subject=self.dev, author=self.admin, period="2027-Q1", constructive_summary=text, strengths=text,
             improvement_areas=text, internal_notes=text,
         )
+        own = SelfFeedback.objects.create(
+            employee=self.dev, period="2027-Q1", status=SelfFeedbackStatus.SUBMITTED, summary=text, revision_reason=text,
+        )
+        own.answers.create(name=text[:200], comment=text, question_type="text")
+        own.answers.create(name=f"2 {text}"[:200], comment=text, rating=3)
         return dict(
-            project=project, request=request, minute=minute, cycle=cycle, appraisal=appraisal, goal=goal,
+            own=own, project=project, request=request, minute=minute, cycle=cycle, appraisal=appraisal, goal=goal,
             training=training, promotion=promotion, expense=expense, feedback=feedback,
         )
 
@@ -127,7 +134,8 @@ class HardeningBase(ExpenseBase):
             "vertex-overview", "vertex-analytics", "vertex-projects", "vertex-project-list", "vertex-project-card",
             "vertex-project-nav", "vertex-status", "vertex-status-list", "vertex-hiring", "vertex-hiring-list",
             "vertex-resources", "vertex-reviews", "vertex-review-list", "vertex-minutes", "vertex-minutes-list",
-            "vertex-feedback", "vertex-feedback-list", "vertex-performance", "vertex-performance-list",
+            "vertex-feedback", "vertex-feedback-list", "vertex-self-feedback", "vertex-self-feedback-list",
+            "vertex-my-self-feedback", "vertex-my-self-feedback-list", "vertex-performance", "vertex-performance-list",
             "vertex-pip", "vertex-pip-list", "vertex-cycles", "vertex-cycle-list", "vertex-appraisals",
             "vertex-appraisal-list", "vertex-goals", "vertex-goal-list", "vertex-promotions",
             "vertex-promotion-list", "vertex-training", "vertex-training-list", "vertex-expenses",
@@ -152,6 +160,7 @@ class HardeningBase(ExpenseBase):
             reverse("vertex-expense", args=[r["expense"].pk]),
             reverse("vertex-expense-approve", args=[r["expense"].pk]),
             reverse("vertex-expense-invoice", args=[r["expense"].pk]),
+            reverse("vertex-self-feedback-detail", args=[r["own"].pk]),
             reverse("vertex-feedback-detail", args=[r["feedback"].pk]),
             reverse("vertex-feedback-edit", args=[r["feedback"].pk]),
         ]
@@ -185,7 +194,7 @@ class NulSearchTests(HardeningBase):
         names = ["vertex-resources"] + [
             n for n in (
                 "vertex-project-list", "vertex-status-list", "vertex-hiring-list", "vertex-review-list",
-                "vertex-minutes-list", "vertex-feedback-list", "vertex-performance-list", "vertex-pip-list",
+                "vertex-minutes-list", "vertex-feedback-list", "vertex-self-feedback-list", "vertex-my-self-feedback-list", "vertex-performance-list", "vertex-pip-list",
                 "vertex-cycle-list", "vertex-appraisal-list", "vertex-goal-list", "vertex-promotion-list",
                 "vertex-training-list", "vertex-expense-list",
             )

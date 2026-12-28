@@ -21,6 +21,8 @@ RULES = [
     (_("Feedback"), _("Feedback is submitted"), _("People who approve feedback")),
     (_("Feedback"), _("Feedback is sent back for revision"), _("The author")),
     (_("Feedback"), _("Feedback is published"), _("The person it is about")),
+    (_("Self feedback"), _("Self feedback is submitted"), _("HR in the bell, and the reporting manager when managers may read it")),
+    (_("Self feedback"), _("It is sent back for revision"), _("The employee")),
     (_("Performance"), _("A report is published"), _("The person it is about")),
     (_("Performance"), _("An improvement plan is created"), _("The person it is for, and HR")),
     (_("Appraisals"), _("A cycle is opened"), _("Every active employee")),
@@ -39,6 +41,7 @@ RULES = [
     (_("Expenses"), _("The daily and weekly summaries go out"), _("The recipients set in Expense settings")),
     (_("Automatic"), _("Weekdays after 16:00, no status update sent today"), _("The person, and a count to the project's managers")),
     (_("Automatic"), _("Last week of March, June, September and December, no feedback yet"), _("The reviewer of each developer and tester")),
+    (_("Automatic"), _("The same week, while self feedback is switched on"), _("Everyone who may write self feedback and has not submitted it")),
     (_("Automatic"), _("First days of a month"), _("HR, when the draft monthly reports are ready")),
     (_("Automatic"), _("Every evening after 18:00, a project had comments or logged hours in the last 24 hours"), _("The project manager, coordinator and business person of that project")),
 ]
