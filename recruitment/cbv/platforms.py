@@ -24,7 +24,7 @@ from recruitment.models import Platform
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(
-    permission_required(perm="recruitment.view_recruitment"), name="dispatch"
+    permission_required(perm="recruitment.add_recruitment"), name="dispatch"
 )
 class PlatformListView(HorillaListView):
     """
@@ -58,6 +58,7 @@ class PlatformListView(HorillaListView):
         },
         {
             "action": _("Delete"),
+            "accessibility": "recruitment.cbv.accessibility.platform_delete_accessibility",
             "icon": "trash-outline",
             "attrs": f"""
                         class="oh-btn oh-btn--light-bkg w-100 text-danger"
@@ -72,7 +73,7 @@ class PlatformListView(HorillaListView):
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(
-    permission_required(perm="recruitment.view_recruitment"), name="dispatch"
+    permission_required(perm="recruitment.add_recruitment"), name="dispatch"
 )
 class PlatformNavView(HorillaNavView):
     """

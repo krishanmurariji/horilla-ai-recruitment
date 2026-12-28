@@ -31,6 +31,7 @@
                     {% if enabled_block_unblock %}
                         checked
                     {% endif %}
+                    {% if not perms.horilla_audit.change_accountblockunblock %}disabled{% endif %}
                 >
                 <div class="toggle-switch"></div>
             </label>
@@ -70,6 +71,7 @@
                     {% if enabled_profile_edit %}
                         checked
                     {% endif %}
+                    {% if not perms.employee.change_employee %}disabled{% endif %}
                 >
                 <div class="toggle-switch"></div>
             </label>

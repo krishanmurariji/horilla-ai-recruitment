@@ -118,10 +118,7 @@ def componstory_accessibility(request, submenu, user_perms, *args, **kwargs):
 
 
 def leave_rules_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("leave.add_restrictleave") or (
-        apps.is_installed("attendance")
-        and request.user.has_perm("attendance.view_attendancevalidationcondition")
-    )
+    return request.user.has_perm("leave.view_leavegeneralsetting")
 
 
 def restrict_leaves_settings_accessibility(

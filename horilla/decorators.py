@@ -11,6 +11,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.datastructures import MultiValueDictKeyError
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.module_loading import import_string
 from django.utils.translation import gettext as _
 
 from horilla import settings
@@ -50,6 +51,40 @@ def permission_required(function, perm):
 
     # Accumulate perms so login_required's @wraps propagates them automatically.
     _function._required_perms = getattr(function, "_required_perms", []) + [perm]
+    return _function
+
+
+@decorator_with_arguments
+def add_or_change_permission_required(function, model):
+    """
+    For a form view that both creates and edits a ``model`` ("app_label.model_name"): editing (the
+    URL names a record with ``pk``) needs the change permission, creating needs the add one.
+    """
+    app_label, model_name = model.split(".")
+
+    def _function(request, *args, **kwargs):
+        action = "change" if kwargs.get("pk") else "add"
+        if request.user.has_perm(f"{app_label}.{action}_{model_name}"):
+            return function(request, *args, **kwargs)
+
+        return handle_no_permission(request)
+
+    return _function
+
+
+@decorator_with_arguments
+def menu_entry_required(function, accessibility):
+    """
+    For a page of the Settings menu: opens for exactly the people its entry shows to.
+    ``accessibility`` is the dotted path of the entry's own check in its app's ``sidebar.py``.
+    """
+
+    def _function(request, *args, **kwargs):
+        if import_string(accessibility)(request, None, None):
+            return function(request, *args, **kwargs)
+
+        return handle_no_permission(request)
+
     return _function
 
 

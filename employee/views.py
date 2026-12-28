@@ -3945,7 +3945,7 @@ def organisation_chart(request):
 
 
 @login_required
-@permission_required("payroll.add_encashmentgeneralsettings")
+@permission_required("payroll.change_encashmentgeneralsettings")
 def encashment_condition_create(request):
     """
     Handle the creation and updating of encashment general settings.
@@ -3988,7 +3988,7 @@ def encashment_condition_create(request):
 
 
 @login_required
-@permission_required("employee.add_employeegeneralsetting")
+@permission_required("employee.change_employeegeneralsetting")
 def initial_prefix(request):
     """
     This method is used to set the initial prefix using a form.

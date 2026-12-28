@@ -98,7 +98,7 @@ from .zip import *
 
 
 @login_required
-@permission_required("backup.add_localbackup")
+@permission_required("horilla_backup.add_googledrivebackup")
 def gdrive_setup(request):
     """
     function used to setup gdrive backup.
@@ -150,7 +150,7 @@ def gdrive_setup(request):
 
 @post_only
 @login_required
-@permission_required("backup.change_localbackup")
+@permission_required("horilla_backup.change_googledrivebackup")
 def gdrive_Backup_stop_or_start(request):
     """
     function used to stop or start gdrive backup.
@@ -179,7 +179,7 @@ def gdrive_Backup_stop_or_start(request):
 
 @post_only
 @login_required
-@permission_required("backup.delete_localbackup")
+@permission_required("horilla_backup.delete_googledrivebackup")
 def gdrive_Backup_delete(request):
     """
     function used to delete gdrive backup.

@@ -252,3 +252,11 @@ def candidate_notes_accessibility(request, instance=None, *args, **kwargs):
         instance is not None
         and notes_access.can_view_candidate_notes(request.user, instance)
     )
+
+
+def skill_delete_accessibility(request, instance, user_perms, *args, **kwargs):
+    return request.user.has_perm("recruitment.delete_rejectreason")
+
+
+def platform_delete_accessibility(request, instance, user_perms, *args, **kwargs):
+    return request.user.has_perm("recruitment.delete_recruitment")

@@ -4,7 +4,7 @@
     <h4 class="text-base font-semibold text-[#333]">{% trans "Leave Rules" %}</h4>
 </div>
 
-{% if "attendance"|app_installed and perms.attendance.view_attendancevalidationcondition %}
+{% if "attendance"|app_installed %}
 <div class="border border-[#ebebeb] rounded-md overflow-hidden mb-5">
     <h5 class="text-sm font-semibold bg-[#f3f3f3] px-4 py-3 text-[#333] flex items-center justify-between">
         {% trans "Compensatory Leave" %}
@@ -56,7 +56,6 @@
 </div>
 {% endif %}
 
-{% if perms.leave.add_restrictleave %}
 <div class="border border-[#ebebeb] rounded-md overflow-hidden mb-5">
     <h5 class="text-sm font-semibold bg-[#f3f3f3] px-4 py-3 text-[#333] flex items-center justify-between">
         {% trans "Past Leave Restriction" %}
@@ -100,5 +99,4 @@
         </div>
     </div>
 </div>
-{% endif %}
 {% endblock settings %}

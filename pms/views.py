@@ -4423,7 +4423,7 @@ def bonus_setting_form_values(request):
 
 @login_required
 @hx_request_required
-@permission_required("pms.update_bonuspointsetting")
+@permission_required("pms.change_bonuspointsetting")
 def update_isactive_bonuspoint_setting(request, obj_id):
     """
     htmx function to update is active field in BonusPointSetting.

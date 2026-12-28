@@ -5796,6 +5796,7 @@ def general_settings(request):
 
 
 @login_required
+@permission_required("payroll.change_encashmentgeneralsettings")
 def encashment_general_settings_view(request):
     """
     Encashment redeem condition settings (moved out of General Settings).
@@ -6319,7 +6320,7 @@ def tag_view(request):
 
 
 @login_required
-@permission_required("helpdesk.view_tag")
+@permission_required("base.view_tags")
 def helpdesk_tag_view(request):
     """
     This method is used to show Help desk tags
@@ -6334,7 +6335,7 @@ def helpdesk_tag_view(request):
 
 @login_required
 @hx_request_required
-@permission_required("helpdesk.add_tag")
+@permission_required("base.add_tags")
 def tag_create(request):
     """
     This method renders form and template to create Ticket type
@@ -6358,7 +6359,7 @@ def tag_create(request):
 
 @login_required
 @hx_request_required
-@permission_required("helpdesk.change_tag")
+@permission_required("base.change_tags")
 def tag_update(request, tag_id):
     """
     This method renders form and template to create Ticket type

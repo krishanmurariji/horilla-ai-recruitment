@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods
 
+from horilla.decorators import manager_can_enter, menu_entry_required
 from horilla.http.response import HorillaRedirect
 from horilla_audit.forms import (
     AuditModelConfigForm,
@@ -20,9 +21,13 @@ from horilla_audit.models import AuditModelConfig, AuditTag
 from horilla_audit.registry import DEFAULT_TRACKED_MODELS
 
 
+@login_required
+@manager_can_enter("employee.change_employee")
+@require_http_methods(["POST"])
 def dynamic_tag(request):
     """
-    This method is used to dynamically create history tags
+    A history tag typed into the "Why this change?" window of the employee form, for whoever may
+    save that form: the change permission, or being somebody's manager.
     """
 
     title = request.POST["title"]
@@ -41,6 +46,7 @@ def _audit_tracking_context():
 
 
 @login_required
+@menu_entry_required("base.sidebar.audit_history_accessibility")
 def audit_history_settings_view(request):
     """
     Merged "Audit & History" settings page grouping History Tags and Audit

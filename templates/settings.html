@@ -187,7 +187,7 @@
                                                     </div>
                                                 {% endif %}
                                                 <div class="oh-input-group">
-                                                    {% if perms.horilla_backup.view_googledrivebackup %}
+                                                    {% if perms.horilla_backup.add_googledrivebackup %}
                                                         <a
                                                             id="date"
                                                             href="{% url 'gdrive' %}"
@@ -196,7 +196,7 @@
                                                     {% endif %}
                                                 </div>
                                                 {% if "horilla_ldap"|app_installed %}
-                                                    {% if perms.horilla_ldap.add_ldapsettings or perms.horilla_ldap.update_ldapsettings %}
+                                                    {% if perms.horilla_ldap.change_ldapsettings %}
                                                         <div class="oh-input-group">
                                                             <a
                                                                 id="date"
@@ -514,7 +514,7 @@
                             {% if "leave"|app_installed %}
                                 <li class="oh-inner-sidebar__item">
                                     <div class="oh-accordion ms-2">
-                                        {% if perms.leave.add_restrictleave or perms.attendance.view_attendancevalidationcondition %}
+                                        {% if perms.leave.view_leavegeneralsetting %}
                                             <div class="oh-accordion-header" style="font-size: 16px">
                                                 <ion-icon name="close-circle-outline" class="me-2"></ion-icon>
                                                 {% trans "Leave" %}
@@ -524,7 +524,7 @@
                                             <div class="row">
                                                 <div class="col-sm-12 col-md-12 col-lg-12">
                                                     <div class="oh-input-group">
-                                                        {% if perms.leave.add_restrictleave or perms.attendance.view_attendancevalidationcondition %}
+                                                        {% if perms.leave.view_leavegeneralsetting %}
                                                             <a
                                                                 id="condition"
                                                                 href="{% url 'leave-rules-view' %}"
@@ -537,7 +537,7 @@
                                         </div>
                                     </div>
                                 </li>
-                                {% if perms.leave.add_restrictleave or perms.attendance.view_attendancevalidationcondition %}
+                                {% if perms.leave.view_leavegeneralsetting %}
                                     <hr>
                                 {% endif %}
                             {% endif %}
@@ -574,7 +574,7 @@
                             {% if "pms"|app_installed %}
                                 <li class="oh-inner-sidebar__item">
                                     <div class="oh-accordion ms-2">
-                                        {% if perms.pms.add_bonuspointsetting %}
+                                        {% if perms.pms.view_bonuspointsetting %}
                                             <div class="oh-accordion-header" style="font-size: 16px">
                                                 <ion-icon name="analytics-outline" class="me-2"></ion-icon>
                                                 {% trans "Performance" %}
@@ -584,7 +584,7 @@
                                             <div class="row">
                                                 <div class="col-sm-12 col-md-12 col-lg-12">
                                                     <div class="oh-input-group">
-                                                        {% if perms.pms.add_bonuspointsetting %}
+                                                        {% if perms.pms.view_bonuspointsetting %}
                                                             <a
                                                                 id="autoGeneratePayslip"
                                                                 href="{% url 'bonus-point-setting' %}"
@@ -597,14 +597,14 @@
                                         </div>
                                     </div>
                                 </li>
-                                {% if perms.pms.add_bonuspointsetting %}
+                                {% if perms.pms.view_bonuspointsetting %}
                                     <hr>
                                 {% endif %}
                             {% endif %}
                             {% if "helpdesk"|app_installed %}
                                 <li class="oh-inner-sidebar__item">
                                     <div class="oh-accordion ms-2">
-                                        {% if perms.helpdesk.view_departmentmanager or perms.helpdesk.view_tickettype or perms.helpdesk.view_tag %}
+                                        {% if perms.helpdesk.view_departmentmanager or perms.helpdesk.view_tickettype or perms.base.view_tags %}
                                             <div class="oh-accordion-header" style="font-size: 16px">
                                                 <ion-icon name="headset" class="me-2"></ion-icon>
                                                 {% trans "Helpdesk" %}
@@ -632,7 +632,7 @@
                                                         {% endif %}
                                                     </div>
                                                     <div class="oh-input-group">
-                                                        {% if perms.helpdesk.view_tag %}
+                                                        {% if perms.base.view_tags %}
                                                             <a
                                                                 id="ticket_type"
                                                                 href="{% url 'helpdesk-tag-view' %}"
@@ -645,12 +645,12 @@
                                         </div>
                                     </div>
                                 </li>
-                                {% if perms.helpdesk.view_departmentmanager or perms.helpdesk.view_tickettype or perms.helpdesk.view_tag %}
+                                {% if perms.helpdesk.view_departmentmanager or perms.helpdesk.view_tickettype or perms.base.view_tags %}
                                     <hr>
                                 {% endif %}
                             {% endif %}
                             {% if "whatsapp"|app_installed %}
-                                {% if perms.whatsapp.view_whatsappcredentials %}
+                                {% if perms.whatsapp.view_whatsappcredientials %}
                                     <li class="oh-inner-sidebar__item">
                                         <div class="oh-accordion ms-2">
                                             <div class="oh-accordion-header" style="font-size: 16px">
@@ -661,7 +661,7 @@
                                                 <div class="row">
                                                     <div class="col-sm-12 col-md-12 col-lg-12">
                                                         <div class="oh-input-group">
-                                                            {% if perms.whatsapp.add_whatsappcredentials %}
+                                                            {% if perms.whatsapp.view_whatsappcredientials %}
                                                                 <a
                                                                     id="whatsapp_credentials"
                                                                     href="{% url 'whatsapp-credential-view' %}"
