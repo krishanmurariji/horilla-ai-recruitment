@@ -340,17 +340,21 @@ class AutoRunSchedulerCompanyTests(PayrollProTestBase):
         self.addCleanup(patcher.stop)
 
     def test_each_company_gets_its_own_auto_run(self):
-        today_day = str(date.today().day) if date.today().day <= 28 else "last day"
+        # A fixed date: run days stop at 28, so on the real 29th or 30th no
+        # setting could match today and the test would fail.
+        today = date(2026, 12, 15)
         PayrollProAutoSetting.objects.create(
-            company_id=self.company_a, run_day=today_day, auto_run=True,
+            company_id=self.company_a, run_day=str(today.day), auto_run=True,
             auto_finalize=True,
         )
         PayrollProAutoSetting.objects.create(
-            company_id=self.company_b, run_day=today_day, auto_run=True,
+            company_id=self.company_b, run_day=str(today.day), auto_run=True,
             auto_finalize=False,
         )
 
-        pp_scheduler.auto_payroll_run()
+        with patch.object(pp_scheduler, "date", wraps=date) as scheduler_date:
+            scheduler_date.today.return_value = today
+            pp_scheduler.auto_payroll_run()
 
         from horilla.horilla_middlewares import get_selected_company
 
