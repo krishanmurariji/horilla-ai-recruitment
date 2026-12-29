@@ -275,6 +275,9 @@ class OffboardingTaskFormView(HorillaFormView):
 
 
 @method_decorator(login_required, name="dispatch")
+@method_decorator(
+    any_manager_can_enter("offboarding.view_offboarding"), name="dispatch"
+)
 class ExitProcessDetailView(HorillaDetailedView):
     """
     detail view

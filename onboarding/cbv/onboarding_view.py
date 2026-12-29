@@ -19,6 +19,7 @@ from horilla_views.cbv_methods import login_required
 from horilla_views.generic.cbv.views import HorillaDetailedView, HorillaFormView
 from notifications.signals import notify
 from onboarding.cbv_decorators import (
+    all_manager_can_enter,
     recruitment_manager_can_enter,
     stage_manager_can_enter,
 )
@@ -219,6 +220,9 @@ class TaskUpdateFormView(HorillaFormView):
 
 
 @method_decorator(login_required, name="dispatch")
+@method_decorator(
+    all_manager_can_enter("recruitment.view_candidate"), name="dispatch"
+)
 class OnboardingCandidateDetailView(HorillaDetailedView):
     """
     detail view of onboarding view

@@ -220,9 +220,14 @@
 {% if not is_choice_group %}
 	<script>
 		$(document).ready(function () {
-			setTimeout(function() {
-				initializeSortable();
-			}, 50);
+			// A board loaded into the page runs this before genericKanban.js has arrived
+			(function whenLoaded(triesLeft) {
+				if (typeof initializeSortable === "function") {
+					initializeSortable();
+				} else if (triesLeft) {
+					setTimeout(whenLoaded, 100, triesLeft - 1);
+				}
+			})(100);
 		});
 	</script>
 {% endif %}

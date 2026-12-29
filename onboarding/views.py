@@ -2170,6 +2170,7 @@ def candidate_task_update(request, taskId):
 
 
 @login_required
+@all_manager_can_enter("onboarding.view_candidatetask")
 def get_status(request, task_id):
     """
     htmx function that return the status of candidate task
@@ -2865,6 +2866,7 @@ def undo_rejected_candidate(request, candidate_id):
 
 @login_required
 @hx_request_required
+@permission_required("recruitment.view_candidate")
 def candidate_select(request):
     """
     This method is used for select all in candidate

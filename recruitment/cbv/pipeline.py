@@ -539,9 +539,14 @@ class CandidateList(HorillaListView):
 
     def get_queryset(self, *args, **kwargs):
         if self.queryset is None:
-            queryset = CACHE.get(self.request.session.session_key + "pipeline")[
-                "candidates"
-            ].filter(stage_id=self.kwargs["stage_id"])
+            cache = CACHE.get(self.request.session.session_key + "pipeline") or {}
+            candidates = cache.get("candidates")
+            if candidates is None or candidates is False:
+                # the page was left open until the kept list ran out
+                candidates = self.filter_class(self.request.GET).qs.filter(
+                    is_active=True
+                )
+            queryset = candidates.filter(stage_id=self.kwargs["stage_id"])
             queryset = queryset.filter(stage_id=self.kwargs["stage_id"])
             # Highest AI-scored candidate first; not-yet-scored candidates
             # (NULL) sort last regardless of DB backend.

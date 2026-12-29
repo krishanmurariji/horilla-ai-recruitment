@@ -607,6 +607,7 @@ def get_template_hint(request, obj_id=None):
 
 
 @login_required
+@manager_can_enter(perm="recruitment.change_candidate")
 def get_mail_preview(request):
     """
     Returns the mail template preview as HTML.

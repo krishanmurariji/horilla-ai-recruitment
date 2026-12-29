@@ -29,6 +29,7 @@ from horilla.decorators import (
     permission_required,
 )
 from horilla.http import HorillaRedirect
+from recruitment.decorators import manager_can_enter
 from recruitment.filters import SurveyFilter
 from recruitment.forms import (
     AddQuestionForm,
@@ -104,6 +105,7 @@ def survey_preview(request, pk=None):
 
 
 @login_required
+@manager_can_enter(perm="recruitment.change_recruitmentsurvey")
 def question_order_update(request):
     if request.method == "POST":
         # Extract data from the request

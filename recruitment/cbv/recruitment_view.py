@@ -17,6 +17,7 @@ from django.views import View
 
 from base.forms import Form
 from base.models import IntegrationApps
+from horilla.methods import handle_no_permission
 from horilla_views.cbv_methods import (
     form_permission_required,
     login_required,
@@ -29,9 +30,17 @@ from horilla_views.generic.cbv.views import (
     HorillaNavView,
     TemplateView,
 )
+from recruitment.accessibility import add_candidate_accessibility
 from recruitment.filters import RecruitmentFilter
 from recruitment.forms import AddCandidateForm, RecruitmentCreationForm, SkillsForm
-from recruitment.models import Candidate, LinkedInAccount, Platform, Recruitment, Skill
+from recruitment.models import (
+    Candidate,
+    LinkedInAccount,
+    Platform,
+    Recruitment,
+    Skill,
+    Stage,
+)
 from recruitment.views.linkedin import delete_post, post_recruitment_in_linkedin
 
 
@@ -399,7 +408,6 @@ class RecruitmentNewSkillForm(HorillaFormView):
         Opens for whoever may save the recruitment form it belongs to: to add or change
         recruitments, or as the manager of one who may view them.
         """
-        from horilla.methods import handle_no_permission
 
         user = request.user
         if (
@@ -640,6 +648,15 @@ class AddCandidateFormView(HorillaFormView):
     model = Candidate
     new_display_title = _("Add Candidate")
     template_name = "cbv/candidates/add_candidate_form.html"
+
+    def dispatch(self, request, *args, **kwargs):
+        # The same rule that shows the "Add Candidate" button on a stage. The
+        # form takes the job opening from this stage, so it must exist.
+        stage_id = request.GET.get("stage_id") or ""
+        stage = Stage.objects.filter(pk=stage_id).first() if stage_id.isdigit() else None
+        if not stage or not add_candidate_accessibility(request, stage):
+            return handle_no_permission(request)
+        return super().dispatch(request, *args, **kwargs)
 
     def get_initial(self) -> dict:
         initial = super().get_initial()

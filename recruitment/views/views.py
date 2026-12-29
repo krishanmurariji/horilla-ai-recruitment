@@ -1554,6 +1554,7 @@ def stage_view(request):
 
 @login_required
 @hx_request_required
+@manager_can_enter(perm="recruitment.view_stage")
 def stage_data(request, rec_id):
     stages = StageFilter(request.GET).qs.filter(recruitment_id__id=rec_id)
     previous_data = request.GET.urlencode()
@@ -2969,6 +2970,7 @@ def stage_sequence_update(request):
 
 
 @login_required
+@manager_can_enter(perm="recruitment.view_candidate")
 def candidate_select(request):
     """
     This method is used for select all in candidate
@@ -2989,6 +2991,7 @@ def candidate_select(request):
 
 
 @login_required
+@manager_can_enter(perm="recruitment.view_candidate")
 def candidate_select_filter(request):
     """
     This method is used to select all filtered candidates
@@ -5168,6 +5171,7 @@ def hired_candidate_chart(request):
 
 @login_required
 @hx_request_required
+@manager_can_enter(perm="recruitment.add_candidatedocumentrequest")
 def candidate_document_request(request):
     """
     This function is used to create document requests of an employee in employee requests view.
