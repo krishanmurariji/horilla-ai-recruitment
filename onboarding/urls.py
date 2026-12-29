@@ -133,6 +133,13 @@ urlpatterns = [
         views.roles_responsibility,
         name="roles-responsibility",
     ),
+    path("dos-donts/<str:token>/", views.dos_donts, name="onboarding-dos-donts"),
+    path("your-team/<str:token>/", views.onboarding_team, name="onboarding-team"),
+    path(
+        "team-photo/<str:token>/<int:employee_id>/",
+        views.onboarding_team_photo,
+        name="onboarding-team-photo",
+    ),
     path(
         "document-upload/<str:token>/",
         views.document_upload,

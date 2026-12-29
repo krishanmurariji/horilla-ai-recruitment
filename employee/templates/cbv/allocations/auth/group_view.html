@@ -1,16 +1,4 @@
 {% load i18n %}
-<script>
-  function checkSelected(names, target,initial=false) {
-    names = JSON.parse(`${names}`);
-    $.each(names, function (indexInArray, valueOfElement) {
-      if (!initial) {
-        $(target).find(`[value=${valueOfElement}]`).prop("checked", true).change();
-      }else{
-        $(target).find(`[value=${valueOfElement}]`).prop("checked", true);
-      }
-    });
-  }
-</script>
 <div class="oh-modal" id="groupAssign" role="dialog" aria-labelledby="groupAssign" aria-hidden="true">
   <div class="oh-modal__dialog">
     <div class="oh-modal__dialog-header">

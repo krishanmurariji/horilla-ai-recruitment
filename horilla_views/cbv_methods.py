@@ -212,6 +212,30 @@ def permission_required(function, perm):
 
 
 @decorator_with_arguments
+def form_permission_required(function, add, change, allow=None):
+    """
+    Decorator for a form view that both creates and edits.
+
+    Needs ``add`` to open or save an empty form, and ``change`` once the URL names the record being
+    edited (``pk``). ``allow(request, **url_kwargs)`` may let in somebody who holds neither, such as
+    the manager of that record.
+    """
+
+    def _function(self, *args, **kwargs):
+        request = getattr(_thread_locals, "request")
+        if not getattr(self, "request", None):
+            self.request = request
+
+        if request.user.has_perm(change if kwargs.get("pk") else add) or (
+            allow and allow(request, **kwargs)
+        ):
+            return function(self, *args, **kwargs)
+        return handle_no_permission(request)
+
+    return _function
+
+
+@decorator_with_arguments
 def owner_can_enter(
     function,
     perm: str,

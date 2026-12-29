@@ -3,13 +3,13 @@
   <ul class="oh-stepper-nav__list">
     {% for step in nav_steps %}
     <li class="oh-stepper-nav__li
-      {% if step.key == active_key %}is-active{% elif forloop.counter0 < active_index %}is-done{% endif %}
+      {% if step.key == active_key %}is-active{% elif forloop.counter0 < active_index or forloop.counter0 < done_index %}is-done{% endif %}
       {% if forloop.counter0 > unlocked_index %}is-locked{% endif %}">
       <div class="oh-stepper-nav__rail">
         <span class="oh-stepper-nav__num">
           {% if forloop.counter0 > unlocked_index %}
           <ion-icon name="lock-closed-outline"></ion-icon>
-          {% elif forloop.counter0 < active_index %}
+          {% elif forloop.counter0 < active_index or forloop.counter0 < done_index %}
           <ion-icon name="checkmark-outline"></ion-icon>
           {% else %}
           {{ forloop.counter }}

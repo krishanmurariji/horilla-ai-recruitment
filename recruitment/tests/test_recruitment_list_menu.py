@@ -28,6 +28,7 @@ class RecruitmentListMenuTests(IsolatedTestCase):
             user,
             "recruitment",
             "view_recruitment",
+            "add_recruitment",
             "change_recruitment",
             "delete_recruitment",
         )
@@ -62,14 +63,14 @@ class RecruitmentListMenuTests(IsolatedTestCase):
         self.assertIn("<span>Unarchive</span>", html)
         self.assertNotIn("<span>Archive</span>", html)
 
-    def test_without_change_permission_edit_and_link_are_hidden(self):
+    def test_view_permission_alone_shows_no_actions(self):
         user, _ = make_employee("rec_menu_viewer")
         grant(user, "recruitment", "view_recruitment")
         client = Client(raise_request_exception=False)
         client.force_login(type(user).objects.get(pk=user.pk))
         html = client.get(reverse("list-recruitment")).content.decode()
-        self.assertIn("<span>Duplicate</span>", html)
-        for label in ("Edit", "Create Dynamic Link", "Archive", "Delete"):
+        self.assertIn("Menu Recruitment", html)
+        for label in ("Edit", "Create Dynamic Link", "Duplicate", "Archive", "Delete"):
             self.assertNotIn(f"<span>{label}</span>", html)
 
     def test_no_filter_tag_strip(self):

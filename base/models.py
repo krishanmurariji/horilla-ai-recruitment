@@ -11,7 +11,7 @@ from django.apps import apps
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Case, When
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -2085,27 +2085,57 @@ class DynamicEmailConfiguration(HorillaModel):
                     "so only set one of those settings to True."
                 )
             )
-        if not self.company_id and not self.is_primary:
-            raise ValidationError({"company_id": _("This field is required")})
+        others = DynamicEmailConfiguration.objects.exclude(pk=self.pk)
+        if not self.is_primary:
+            was_primary = DynamicEmailConfiguration.objects.filter(
+                pk=self.pk, is_primary=True
+            ).exists()
+            if was_primary and not others.filter(is_primary=True).exists():
+                # for the whole form: forms show no error next to a switch
+                raise ValidationError(
+                    _(
+                        "This is the only primary mail server. "
+                        "Mark another mail server as primary instead."
+                    )
+                )
+            if not self.company_id:
+                raise ValidationError({"company_id": _("This field is required")})
+        # two servers of one company are refused by the field itself, which lets
+        # any number of empty ones through
+        if not self.company_id and others.filter(company_id=None).exists():
+            raise ValidationError(
+                {
+                    "company_id": _(
+                        "Another mail server already has no company. Select a company."
+                    )
+                }
+            )
 
     def __str__(self):
         return self.username
 
     def save(self, *args, **kwargs) -> None:
-        if self.is_primary:
-            DynamicEmailConfiguration.objects.filter(is_primary=True).update(
-                is_primary=False
+        """
+        Keeps one server per company (and one without a company) and always one primary.
+        A save that breaks the first rule raises ValidationError and changes nothing; the
+        form says so before it gets here (see clean).
+        """
+        with transaction.atomic():
+            others = DynamicEmailConfiguration.objects.exclude(pk=self.pk)
+            rows = list(
+                others.select_for_update()
+                .order_by("pk")
+                .values_list("company_id", "is_primary")
             )
-        if not DynamicEmailConfiguration.objects.exists():
-            self.is_primary = True
-
-        super().save(*args, **kwargs)
-        servers_same_company = DynamicEmailConfiguration.objects.filter(
-            company_id=self.company_id
-        ).exclude(id=self.id)
-        if servers_same_company.exists():
-            self.delete()
-        return
+            if any(company_id == self.company_id_id for company_id, _primary in rows):
+                raise ValidationError(
+                    _("Another mail server already belongs to the same company")
+                )
+            if not any(is_primary for _company, is_primary in rows):
+                self.is_primary = True
+            if self.is_primary:
+                others.filter(is_primary=True).update(is_primary=False)
+            super().save(*args, **kwargs)
 
     class Meta:
         verbose_name = _("Email Configuration")

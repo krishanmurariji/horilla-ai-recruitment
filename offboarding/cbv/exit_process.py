@@ -648,7 +648,7 @@ class OffboardingKanbanView(HorillaKanbanView):
             },
             {
                 "action": "managing records",
-                "accessibility": "offboarding.cbv.accessibility.edit_employee_accessibility",
+                "accessibility": "offboarding.cbv.accessibility.managing_records_accessibility",
                 "attrs": """
                     data-target="#objectDetailsModal"
                     data-toggle="oh-modal-toggle"

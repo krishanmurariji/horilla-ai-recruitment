@@ -1,0 +1,1 @@
+{% load recruitmentfilters %}{# A person on the candidate portal: their photo, or their initials when there is none. size: sm | md | lg #}<span class="cp-avatar cp-avatar--{{ size|default:'md' }}" title="{{ name }}">{% if photo_url %}<img src="{{ photo_url }}" alt="" loading="lazy" />{% else %}<span aria-hidden="true">{{ name|initials }}</span>{% endif %}</span>

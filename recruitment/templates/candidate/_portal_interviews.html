@@ -1,0 +1,27 @@
+{% load i18n %}
+{# The interviews card on the candidate portal: one card per interview, the next one marked. #}
+<section class="cp-card cp-section cp-span-12" id="cp-schedule-interview" aria-labelledby="cpInterviewsTitle">
+    <header class="cp-section__head">
+        <span class="cp-icon cp-icon--blue"><i class="fas fa-calendar-check" aria-hidden="true"></i></span>
+        <div class="cp-section__titles">
+            <h2 id="cpInterviewsTitle">{% trans "Interviews" %}</h2>
+            <p>
+                {% if next_interview %}
+                {% trans "Next:" %} {% if next_interview.interview_date == today %}{% trans "Today" %}{% else %}{{ next_interview.interview_date|date:"l, d M" }}{% endif %} · {{ next_interview.interview_time|time:"g:i A" }}
+                {% else %}
+                {% blocktrans count counter=interviews|length %}{{ counter }} interview{% plural %}{{ counter }} interviews{% endblocktrans %}
+                {% endif %}
+            </p>
+        </div>
+        <span class="cp-count">{{ interviews|length }}</span>
+    </header>
+    <ol class="cp-items cp-items--wide">
+        {% for interview in interviews %}
+        {% if interview.completed %}{% trans "Completed" as iv_label %}{% with "done" as iv_state %}{% include "candidate/_portal_interview.html" %}{% endwith %}
+        {% elif interview.interview_date < today %}{% trans "Missed" as iv_label %}{% with "missed" as iv_state %}{% include "candidate/_portal_interview.html" %}{% endwith %}
+        {% elif interview.interview_date == today %}{% trans "Today" as iv_label %}{% with "today" as iv_state %}{% include "candidate/_portal_interview.html" %}{% endwith %}
+        {% else %}{% trans "Upcoming" as iv_label %}{% with "upcoming" as iv_state %}{% include "candidate/_portal_interview.html" %}{% endwith %}
+        {% endif %}
+        {% endfor %}
+    </ol>
+</section>

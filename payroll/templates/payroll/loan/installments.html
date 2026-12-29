@@ -141,6 +141,7 @@
                     >
                         {{ deduction.one_time_date }}
                     </div>
+                    {% if perms.payroll.change_loanaccount %}
                     <input
                         name="amount"
                         class="oh-card__title oh-card__title--sm ms-3 w-100 editable-input border-0"
@@ -154,6 +155,9 @@
                         value="{{ deduction.amount|floatformat:2 }}"
                         readonly
                     />
+                    {% else %}
+                    <div class="oh-sticky-table__td" align="center">{{ deduction.amount|floatformat:2 }}</div>
+                    {% endif %}
                     <div class="oh-sticky-table__td" align="center">
                         {% if deduction.installment_payslip %}
                         <span title="{% trans 'Installment paid, Click to view' %}">

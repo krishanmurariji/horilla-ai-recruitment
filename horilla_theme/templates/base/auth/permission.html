@@ -1,19 +1,6 @@
 {% extends 'settings.html' %}
 {% block settings %}
     <script>
-        function checkSelected(names, target, initial = false) {
-          names = JSON.parse(`${names}`);
-          $.each(names, function (indexInArray, valueOfElement) {
-            if (!initial) {
-              $(target)
-                .find(`[value=${valueOfElement}]`)
-                .prop("checked", true)
-                .change();
-            } else {
-              $(target).find(`[value=${valueOfElement}]`).prop("checked", true);
-            }
-          });
-        }
         var showSearch = true
     </script>
 
@@ -88,7 +75,7 @@
               const rowPermissionCheckbox = row.find(".row-permission");
               const rowPermissionCount = row.find("[name=permissions]:checked").length;
 
-              rowPermissionCheckbox.prop("checked", rowPermissionCount === 4);
+              rowPermissionCheckbox.prop("checked", rowPermissionCount === row.find("[name=permissions]").length);
             });
           });
         }

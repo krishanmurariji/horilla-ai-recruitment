@@ -1,7 +1,7 @@
 from django.urls import path
 from django.views.generic import TemplateView
 
-from horilla.decorators import login_required
+from horilla.decorators import login_required, permission_required
 from whatsapp import views
 from whatsapp.cbv import whatsapp
 
@@ -15,7 +15,9 @@ urlpatterns = [
     path(
         "whatsapp-credential-view/",
         login_required(
-            TemplateView.as_view(template_name="whatsapp/credentials_view.html")
+            permission_required("whatsapp.view_whatsappcredientials")(
+                TemplateView.as_view(template_name="whatsapp/credentials_view.html")
+            )
         ),
         name="whatsapp-credential-view",
     ),

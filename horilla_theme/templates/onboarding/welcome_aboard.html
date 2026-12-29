@@ -35,6 +35,10 @@
                 padding: 3rem 2.5rem;
                 text-align: center;
             }
+            /* on phones the theme leaves the alert without a left edge, so it ran off the screen */
+            @media (max-width: 575.98px) {
+                .oh-alert-container { left: 2.5%; right: 2.5%; width: auto; }
+            }
         </style>
     </head>
 

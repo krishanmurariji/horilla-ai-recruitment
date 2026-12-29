@@ -109,10 +109,15 @@ def build_mail(subject, body, email, tag="", team="Ariel Vertex", sender=None):
     from django.core.mail import EmailMultiAlternatives
     from django.template.loader import render_to_string
 
-    from base.mail_letterhead import attach_letterhead_images, letterhead_context, resolve_letterhead_company
+    from base.mail_letterhead import (
+        attach_letterhead_images,
+        letterhead_context,
+        logo_available,
+        resolve_letterhead_company,
+    )
 
     company = resolve_letterhead_company()
-    has_logo = bool(company and company.icon)
+    has_logo = logo_available(company)
     context = letterhead_context(
         company, tag_label=tag, team_label=team, has_logo=has_logo, has_watermark=has_logo, content=text_to_html(body)
     )
@@ -122,7 +127,8 @@ def build_mail(subject, body, email, tag="", team="Ariel Vertex", sender=None):
     if (attached_logo, attached_watermark) != (has_logo, has_logo):
         # the logo file could not be attached: draw the page without it rather than with a broken image
         context.update(has_logo=attached_logo, has_watermark=attached_watermark)
-        message.alternatives = [(render_to_string(MAIL_TEMPLATE, context), "text/html")]
+        message.alternatives = []
+        message.attach_alternative(render_to_string(MAIL_TEMPLATE, context), "text/html")
     return message
 
 

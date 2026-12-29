@@ -222,13 +222,22 @@
             .oh-swz__grid { grid-template-columns: 1fr; }
         }
 
+        /* toasts stay inside a phone's screen */
+        .swal2-container.swal2-top-end, .swal2-container.swal2-top-right { padding: 12px; }
+        .swal2-popup.swal2-toast { max-width: calc(100vw - 24px); }
+        /* on phones the theme leaves the alert without a left edge, so it ran off the screen */
+        @media (max-width: 575.98px) {
+            .oh-alert-container { left: 2.5%; right: 2.5%; width: auto; }
+        }
+
         {% block extra_style %}{% endblock %}
     </style>
 </head>
 
 <body>
     {% if messages %}
-    <div class="oh-wrapper">
+    {# each message shows once: as a toast, or as this alert when the toast script didn't load #}
+    <div class="oh-wrapper" id="swzMessages">
         {% for message in messages %}
         <div class="oh-alert-container">
             <div class="oh-alert oh-alert--animated {{ message.tags }}">{{ message }}</div>
@@ -237,10 +246,11 @@
     </div>
     <script>
         document.addEventListener("DOMContentLoaded", function () {
+            if (!window.Toast) return;
+            var alerts = document.getElementById("swzMessages");
+            if (alerts) alerts.remove();
             {% for message in messages %}
-            if (window.Toast) {
-                Toast.fire({ icon: "{{ message.level_tag|default:'info'|escapejs }}", title: "{{ message|escapejs }}" });
-            }
+            Toast.fire({ icon: "{{ message.level_tag|default:'info'|escapejs }}", title: "{{ message|escapejs }}" });
             {% endfor %}
         });
     </script>

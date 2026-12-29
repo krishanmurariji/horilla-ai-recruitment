@@ -1063,8 +1063,8 @@ class Candidate(HorillaModel):
         # which crashed this page with a 500 (found via load testing).
         portal = getattr(self, "onboarding_portal", None)
         return format_html(
-            '<div class="oh-checkpoint-badge oh-checkpoint-badge--secondary">{}/4</div>',
-            portal.count if portal else 0,
+            '<div class="oh-checkpoint-badge oh-checkpoint-badge--secondary">{}</div>',
+            portal.progress_label() if portal else "0 / 7",
         )
 
     def rating(self):
@@ -1107,7 +1107,10 @@ class Candidate(HorillaModel):
         send) so a resend that reuses a still-pending row still sorts as
         the latest.
         """
-        return self.loi_responses.order_by("-last_sent_at", "-sent_at").first()
+        # a row whose send failed has no last_sent_at; it was never sent, so it must not show as "LOI Sent"
+        return (
+            self.loi_responses.filter(last_sent_at__isnull=False).order_by("-last_sent_at", "-sent_at").first()
+        )
 
     def loi_status_badge(self):
         """

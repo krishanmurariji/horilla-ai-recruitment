@@ -33,6 +33,7 @@ from django.core.mail import EmailMessage, EmailMultiAlternatives
 from django.core.cache import cache as CACHE
 from django.core.management import call_command
 from django.core.validators import validate_ipv46_address
+from django.db import transaction
 from django.db.models import ProtectedError, Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from horilla.access import check_employee_access, is_manager_in_chain
@@ -137,6 +138,7 @@ from base.methods import (
     is_reportingmanager,
     paginator_qry,
     sortby,
+    with_permission_keys,
 )
 from base.models import (
     WEEK_DAYS,
@@ -172,6 +174,7 @@ from base.models import (
     WorkTypeRequest,
     WorkTypeRequestComment,
 )
+from base.sidebar import system_preferences_accessibility
 from employee.filters import EmployeeFilter
 from employee.forms import ActiontypeForm, EmployeeGeneralSettingPrefixForm
 from employee.models import (
@@ -187,6 +190,7 @@ from horilla.decorators import (
     employee_of,
     delete_permission,
     duplicate_permission,
+    handle_no_permission,
     hx_request_required,
     login_required,
     manager_can_enter,
@@ -195,7 +199,11 @@ from horilla.decorators import (
 from horilla.group_by import group_by_queryset
 from horilla.http.response import HorillaRedirect
 from horilla.menu import get_settings_menu
-from horilla.methods import get_horilla_model_class, remove_dynamic_url
+from horilla.methods import (
+    get_horilla_model_class,
+    handle_no_permission,
+    remove_dynamic_url,
+)
 from horilla_audit.forms import HistoryTrackingFieldsForm
 from horilla_audit.models import AccountBlockUnblock, AuditTag, HistoryTrackingFields
 from horilla_auth.models import HorillaUser
@@ -1246,10 +1254,16 @@ def common_settings(request):
 class SettingsView(LoginRequiredMixin, RedirectView):
     """
     Settings page — has no content of its own ({% block settings %} is
-    always empty), so redirect to System Preferences by default.
+    always empty), so redirect to System Preferences by default. Someone who
+    may not open that page gets the empty one, with their own settings menu.
     """
 
     pattern_name = "system-preferences-view"
+
+    def get(self, request, *args, **kwargs):
+        if not system_preferences_accessibility(request, None, None):
+            return common_settings(request)
+        return super().get(request, *args, **kwargs)
 
 
 @lru_cache(maxsize=None)
@@ -1258,12 +1272,22 @@ def _permission_tree_for(language, tidy_names):
     for app_name in settings.APPS:
         app_models = []
         for model in get_models_in_app(app_name):
-            app_models.append(
-                {
-                    "verbose_name": model._meta.verbose_name.capitalize(),
-                    "model_name": model._meta.model_name,
-                }
-            )
+            opts = model._meta
+            # Only boxes whose permission exists: a model can have fewer than
+            # the four (Meta.default_permissions). Keys: see with_permission_keys()
+            boxes = {
+                action: f"{opts.app_label}.{action}_{opts.model_name}"
+                for action in ("add", "view", "change", "delete")
+                if action in opts.default_permissions
+            }
+            if boxes:
+                app_models.append(
+                    {
+                        "verbose_name": opts.verbose_name.capitalize(),
+                        "model_name": opts.model_name,
+                        "permissions": boxes,
+                    }
+                )
         label = app_name.capitalize()
         permissions.append(
             {
@@ -1280,6 +1304,31 @@ def _permission_tree(tidy_names=False):
     changes with a deploy, so it is built once per language and reused.
     """
     return _permission_tree_for(get_language(), tidy_names)
+
+
+def _save_permission_ticks(request, held):
+    """
+    Grant the permissions that were ticked on a permission page and take away
+    the ones that were unticked. Nothing else that is held changes, whether the
+    page shows it or not.
+
+    held: the permissions of the group or the user, as in group.permissions
+    """
+    ticked = set(request.POST.getlist("ticked"))
+    unticked = set(request.POST.getlist("unticked"))
+    changed = ticked | unticked
+    permissions = list(with_permission_keys(Permission.objects).filter(key__in=changed))
+    if not changed or changed != {perm.key for perm in permissions}:
+        # Unknown names: the page was opened before the app was updated
+        message = _("Nothing was saved. Reload the page and try again.")
+        messages.error(request, message)
+        return JsonResponse({"message": message, "type": "danger"}, status=400)
+    with transaction.atomic():
+        held.add(*[perm for perm in permissions if perm.key in ticked])
+        held.remove(*[perm for perm in permissions if perm.key in unticked])
+    message = _("Permissions updated successfully")
+    messages.success(request, message)
+    return JsonResponse({"message": message, "type": "success"})
 
 
 @login_required
@@ -1336,34 +1385,31 @@ def update_group_permission(
     request,
 ):
     """
-    This method is used to remove user permission.
+    This method is used to rename a group, or to save the boxes that were
+    ticked or unticked for it. A rename leaves the permissions as they are.
     """
     group_id = request.POST.get("id")
     instance = Group.objects.filter(id=group_id).first()
     if not instance:
         messages.error(request, _("Group not found"))
-        return JsonResponse({"message": "Group not found", "type": "danger"})
-    form = UserGroupForm(request.POST, instance=instance)
-    if form.is_valid():
-        form.save()
-        messages.success(request, _("Updated the permissions"))
-        return JsonResponse({})
+        return JsonResponse(
+            {"message": "Group not found", "type": "danger"}, status=404
+        )
     if request.POST.get("name_update"):
-        name = request.POST["name"]
+        name = request.POST["name"].strip()
         if len(name) > 3:
             instance.name = name
+            try:
+                instance.full_clean()
+            except ValidationError as error:  # taken by another group, or too long
+                messages.error(request, " ".join(error.messages))
+                return JsonResponse({}, status=400)
             instance.save()
             messages.success(request, _("Name updated"))
             return JsonResponse({"message": "Name updated", "type": "success"})
         messages.info(request, _("At least 4 characters required"))
-        return JsonResponse({})
-    perms = form.cleaned_data.get("permissions")
-    if not perms:
-        instance.permissions.clear()
-        messages.info(request, _("All permission cleared"))
-        return JsonResponse({})
-    messages.error(request, _("Something went wrong"))
-    return JsonResponse({"message": "Something went wrong", "type": "danger"})
+        return JsonResponse({}, status=400)
+    return _save_permission_ticks(request, instance.permissions)
 
 
 @login_required
@@ -1485,23 +1531,7 @@ def user_group_view(request):
 
 
 @login_required
-@permission_required("change_group")
-@require_http_methods(["POST"])
-def user_group_permission_remove(request, pid, gid):
-    """
-    This method is used to remove permission from group.
-    args:
-        pid: permission id
-        gid: group id
-    """
-    group = Group.objects.get(id=1)
-    permission = Permission.objects.get(id=2)
-    group.permissions.remove(permission)
-    return HorillaRedirect(request)
-
-
-@login_required
-@permission_required("change_group")
+@permission_required("auth.change_group")
 @require_http_methods(["POST"])
 def group_remove_user(request, uid, gid):
     """
@@ -1869,6 +1899,7 @@ def mail_server_delete(request):
             "base/mail_server/replace_mail.html",
             {
                 "mails": mails,
+                "primary_mail": emailconfig,
                 "title": _("Can't Delete"),
             },
         )
@@ -1880,21 +1911,68 @@ def mail_server_delete(request):
 
 
 @login_required
+@permission_required("base.delete_dynamicemailconfiguration")
 def replace_primary_mail(request):
     """
-    This method is used to replace primary mail server
+    This method is used to replace primary mail server. It is the last step of
+    deleting the primary one (see mail_server_delete) and needs the same permission.
+    The picked server becomes primary and the old primary is deleted, or nothing changes.
     """
-    emailconfig_id = request.POST.get("replace_mail")
-    email_config = DynamicEmailConfiguration.find(emailconfig_id)
-    if not email_config:
-        messages.error(request, _("Mail server configuration not found"))
-        return redirect("mail-server-conf")
-
-    email_config.is_primary = True
-    email_config.save()
-    DynamicEmailConfiguration.objects.filter(is_primary=True).first().delete()
-    messages.success(request, _("Primary Mail server configuration replaced"))
+    error = _replace_primary_mail(
+        request.POST.get("replace_mail"), request.POST.get("primary_mail")
+    )
+    if error:
+        messages.error(request, error)
+    else:
+        messages.success(request, _("Primary Mail server configuration replaced"))
     return redirect("mail-server-conf")
+
+
+@transaction.atomic
+def _replace_primary_mail(picked_id, primary_id=None):
+    """
+    Hand the primary mark to the server ``picked_id`` and delete the old primary.
+    Returns why it was refused, before anything has changed, or None when it is done.
+
+    ``primary_id`` is the server the window was opened for. If another one has become
+    primary since, that one must not be deleted in its place.
+    """
+    if not picked_id:
+        return _("Select the mail server that will replace the primary one")
+
+    servers = {
+        str(server.pk): server
+        for server in DynamicEmailConfiguration.objects.select_for_update().order_by(
+            "pk"
+        )
+    }
+    picked = servers.get(picked_id)
+    if not picked:
+        return _("Mail server configuration not found")
+    if picked.is_primary:
+        return _("This mail server is already the primary one. Select another one")
+
+    if primary_id:
+        primary = servers.get(primary_id)
+    else:
+        primary = next((s for s in servers.values() if s.is_primary), None)
+    if not primary or not primary.is_primary:
+        return _("The primary mail server has changed in the meantime. Try again")
+
+    # save() refuses a server when another one has the same company (or none, like it)
+    if any(
+        server.company_id_id == picked.company_id_id
+        for server in servers.values()
+        if server not in (picked, primary)
+    ):
+        return _("Another mail server belongs to the same company as the selected one")
+
+    # The old primary is deleted by its own row, and first: save() takes the primary
+    # mark away from it, after which looking for "the primary" finds the picked server
+    primary.delete()
+    picked.is_primary = True
+    picked.save()
+    return None
 
 
 @login_required
@@ -3765,21 +3843,7 @@ def employee_permission_assign(request, pk=None):
             employee_user_id__user_permissions__isnull=False
         ).distinct()
         context["show_assign"] = True
-    permissions = [
-        {
-            "app": app_name.capitalize().replace("_", " "),
-            "app_models": [
-                {
-                    "verbose_name": model._meta.verbose_name.capitalize(),
-                    "model_name": model._meta.model_name,
-                }
-                for model in get_models_in_app(app_name)
-                if model._meta.model_name not in settings.NO_PERMISSION_MODALS
-            ],
-        }
-        for app_name in settings.APPS
-    ]
-    context["permissions"] = permissions
+    context["permissions"] = _permission_tree(tidy_names=True)
     context["no_permission_models"] = settings.NO_PERMISSION_MODALS
     context["employees"] = paginator_qry(employees, request.GET.get("page"))
     return render(
@@ -3791,7 +3855,7 @@ def employee_permission_assign(request, pk=None):
 
 @login_required
 @hx_request_required
-@permission_required("view_permissions")
+@permission_required("auth.view_permission")
 def employee_permission_search(request, codename=None, uid=None):
     """
     This method renders template to view all instances of user permissions
@@ -3807,21 +3871,7 @@ def employee_permission_search(request, codename=None, uid=None):
             employee_user_id__user_permissions__isnull=False
         ).distinct()
         context["show_assign"] = True
-    permissions = [
-        {
-            "app": app_name.capitalize().replace("_", " "),
-            "app_models": [
-                {
-                    "verbose_name": model._meta.verbose_name.capitalize(),
-                    "model_name": model._meta.model_name,
-                }
-                for model in get_models_in_app(app_name)
-                if model._meta.model_name not in settings.NO_PERMISSION_MODALS
-            ],
-        }
-        for app_name in settings.APPS
-    ]
-    context["permissions"] = permissions
+    context["permissions"] = _permission_tree(tidy_names=True)
     context["no_permission_models"] = settings.NO_PERMISSION_MODALS
     context["employees"] = paginator_qry(employees, request.GET.get("page"))
     return render(
@@ -3838,13 +3888,11 @@ def update_permission(
     request,
 ):
     """
-    This method is used to remove user permission.
+    This method is used to save the boxes that were ticked or unticked for one
+    employee.
     """
     try:
-        data = json.loads(request.body)
-
-        employee_id = data.get("employee")
-        permissions_data = data.get("permissions", [])
+        employee_id = request.POST.get("employee")
 
         if not employee_id:
             messages.error(request, _("Employee not provided"))
@@ -3856,22 +3904,7 @@ def update_permission(
             id=employee_id
         )
         user = employee.employee_user_id
-
-        all_codenames = [p["codename"] for p in permissions_data]
-        checked_codenames = [p["codename"] for p in permissions_data if p["checked"]]
-
-        existing_managed = user.user_permissions.filter(codename__in=all_codenames)
-        managed_permissions = Permission.objects.filter(codename__in=all_codenames)
-        checked_permissions = managed_permissions.filter(codename__in=checked_codenames)
-
-        user.user_permissions.remove(*existing_managed)
-        user.user_permissions.add(*checked_permissions)
-
-        messages.success(request, _("Permissions updated successfully"))
-
-        return JsonResponse(
-            {"message": "Permissions updated successfully", "type": "success"}
-        )
+        return _save_permission_ticks(request, user.user_permissions)
 
     except Employee.DoesNotExist:
         messages.error(request, _("Employee not found"))
@@ -3893,25 +3926,11 @@ def permission_table(request):
     """
     This method is used to render the permission table
     """
-    permissions = []
-    apps = settings.APPS
+    permissions = _permission_tree(tidy_names=True)
     form = AssignPermission()
 
     no_permission_models = settings.NO_PERMISSION_MODALS
 
-    for app_name in apps:
-        app_models = []
-        for model in get_models_in_app(app_name):
-            if model not in no_permission_models:
-                app_models.append(
-                    {
-                        "verbose_name": model._meta.verbose_name.capitalize(),
-                        "model_name": model._meta.model_name,
-                    }
-                )
-        permissions.append(
-            {"app": app_name.capitalize().replace("_", " "), "app_models": app_models}
-        )
     if request.method == "POST":
         form = AssignPermission(request.POST)
         if form.is_valid():
@@ -5772,7 +5791,18 @@ def system_preferences_settings_view(request):
     """
     Merged "System Preferences" settings page that groups general defaults,
     formatting/localization, and data access controls under a single header.
+
+    It opens for whoever sees its menu entry. The announcement expiry is the
+    only section saved here (the others post to their own views), so saving
+    needs that permission.
     """
+    if not system_preferences_accessibility(request, None, None):
+        return handle_no_permission(request)
+    if request.method == "POST" and not request.user.has_perm(
+        "base.change_announcementexpire"
+    ):
+        return handle_no_permission(request)
+
     context = _system_preferences_context(request)
     instance = context["announcement_expire_instance"]
 
@@ -5790,12 +5820,14 @@ def system_preferences_settings_view(request):
 @login_required
 def general_settings(request):
     """
-    Legacy URL — redirects to System Preferences.
+    Legacy URL — redirects to Settings, which opens System Preferences for
+    whoever may see it.
     """
-    return redirect("system-preferences-view")
+    return redirect("settings")
 
 
 @login_required
+@permission_required("payroll.change_encashmentgeneralsettings")
 def encashment_general_settings_view(request):
     """
     Encashment redeem condition settings (moved out of General Settings).
@@ -6022,6 +6054,7 @@ def get_time_format(request):
 
 
 @login_required
+@permission_required("horilla_audit.change_historytrackingfields")
 def history_field_settings(request):
     if request.method == "POST":
         fields = request.POST.getlist("tracking_fields")
@@ -6319,7 +6352,7 @@ def tag_view(request):
 
 
 @login_required
-@permission_required("helpdesk.view_tag")
+@permission_required("base.view_tags")
 def helpdesk_tag_view(request):
     """
     This method is used to show Help desk tags
@@ -6334,7 +6367,7 @@ def helpdesk_tag_view(request):
 
 @login_required
 @hx_request_required
-@permission_required("helpdesk.add_tag")
+@permission_required("base.add_tags")
 def tag_create(request):
     """
     This method renders form and template to create Ticket type
@@ -6358,7 +6391,7 @@ def tag_create(request):
 
 @login_required
 @hx_request_required
-@permission_required("helpdesk.change_tag")
+@permission_required("base.change_tags")
 def tag_update(request, tag_id):
     """
     This method renders form and template to create Ticket type
@@ -7471,6 +7504,12 @@ class EnableIntegrationsView(View):
         if not app_label:
             messages.error(request, "Missing app_label")
             return HttpResponse("<script>window.location.reload()</script>")
+
+        # Google Meet shows its switch only to those who may change its credentials.
+        if app_label == "horilla_meet" and not request.user.has_perm(
+            "horilla_meet.change_googlecloudcredential"
+        ):
+            return handle_no_permission(request)
 
         selected_company = request.session.get("selected_company")
         if selected_company and selected_company != "all":

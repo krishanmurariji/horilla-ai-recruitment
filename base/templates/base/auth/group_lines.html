@@ -36,7 +36,7 @@
       </div>
     {% endif %}
   </div>
-  <div class="panel view-groups" id="panel{{group.id}}" data-group-id="{{group.id}}" data-group-name="{{group.name}}">
+  <div class="panel view-groups" id="panel{{group.id}}" data-group-id="{{group.id}}">
     <div class="oh-general__tab-target oh-profile-section">
       <div hx-get="{% url 'user-group-permissions' group.id %}" hx-trigger="click from:#groupBtn{{group.id}} once" hx-swap="innerHTML">
         <span class="oh-text--light">{% trans "Loading..." %}</span>

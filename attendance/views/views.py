@@ -129,6 +129,7 @@ from horilla.decorators import (
     install_required,
     login_required,
     manager_can_enter,
+    menu_entry_required,
     permission_required,
 )
 from notifications.signals import notify
@@ -2249,7 +2250,7 @@ def delete_grace_time(request, grace_id):
 
 @login_required
 @hx_request_required
-@permission_required("attendance.update_gracetime")
+@permission_required("attendance.change_gracetime")
 def update_isactive_gracetime(request):
     """
     ajax function to update is active field in GraceTime.
@@ -2284,7 +2285,7 @@ def update_isactive_gracetime(request):
 
 @login_required
 @hx_request_required
-@permission_required("attendance.update_gracetime")
+@permission_required("attendance.change_gracetime")
 def update_gracetime_clock_in_clock_out(request):
     """
     ajax function to update is active field in grace time.
@@ -2885,7 +2886,7 @@ def work_record_export(request):
 
 @post_only
 @login_required
-@permission_required("attendance.add_attendancegeneralsetting")
+@permission_required("attendance.change_attendancegeneralsetting")
 def enable_timerunner(request):
     """
     This method is used to enable/disable the timerunner feature
@@ -3097,6 +3098,7 @@ def enable_ip_restriction(request):
 
 
 @login_required
+@menu_entry_required("attendance.sidebar.attendance_rule_accessibility")
 def attendance_rule_settings_view(request):
     """
     Merged "Attendance Rule" settings page that groups four attendance

@@ -46,6 +46,7 @@ from employee.models import Employee
 from horilla.decorators import (
     employees_of_ids,
     employee_of,
+    handle_no_permission,
     hx_request_required,
     logger,
     login_required,
@@ -5586,6 +5587,14 @@ if apps.is_installed("recruitment"):
 @login_required
 @permission_required("leave.view_leavegeneralsetting")
 def employee_past_leave_restriction(request):
+    """
+    Switches the past date leave request restriction on or off for the selected company.
+    """
+    if request.method == "POST" and not request.user.has_perm(
+        "leave.add_leavegeneralsetting"
+    ):
+        return handle_no_permission(request)
+
     selected_company = request.session.get("selected_company")
     if selected_company != "all":
         enabled_restriction = EmployeePastLeaveRestrict.objects.filter(

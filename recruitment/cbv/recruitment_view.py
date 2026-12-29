@@ -17,7 +17,11 @@ from django.views import View
 
 from base.forms import Form
 from base.models import IntegrationApps
-from horilla_views.cbv_methods import login_required, permission_required
+from horilla_views.cbv_methods import (
+    form_permission_required,
+    login_required,
+    permission_required,
+)
 from horilla_views.generic.cbv.views import (
     HorillaDetailedView,
     HorillaFormView,
@@ -181,6 +185,7 @@ class RecruitmentList(HorillaListView):
         },
         {
             "action": _("Duplicate"),
+            "accessibility": "recruitment.cbv.accessibility.add_recruitment",
             "icon": "copy-outline",
             "attrs": """
                 hx-get="{get_duplicate_url}"
@@ -290,7 +295,8 @@ class RecruitmentNav(HorillaNavView):
         super().__init__(**kwargs)
         self.search_url = reverse("list-recruitment")
 
-        self.create_attrs = f"""
+        if self.request.user.has_perm("recruitment.add_recruitment"):
+            self.create_attrs = f"""
                             hx-get='{reverse_lazy('recruitment-create')}'
                             hx-target="#genericModalBody"
                             data-target="#genericModal"
@@ -388,6 +394,27 @@ class RecruitmentNewSkillForm(HorillaFormView):
     new_display_title = _("Skills")
     is_dynamic_create_view = True
 
+    def dispatch(self, request, *args, **kwargs):
+        """
+        Opens for whoever may save the recruitment form it belongs to: to add or change
+        recruitments, or as the manager of one who may view them.
+        """
+        from horilla.methods import handle_no_permission
+
+        user = request.user
+        if (
+            user.has_perm("recruitment.add_recruitment")
+            or user.has_perm("recruitment.change_recruitment")
+            or (
+                user.has_perm("recruitment.view_recruitment")
+                and Recruitment.objects.filter(
+                    recruitment_managers__employee_user_id=user
+                ).exists()
+            )
+        ):
+            return super().dispatch(request, *args, **kwargs)
+        return handle_no_permission(request)
+
     def form_valid(self, form: SkillsForm) -> HttpResponse:
         if form.is_valid():
             message = _("New Skill Created Successfully")
@@ -397,9 +424,27 @@ class RecruitmentNewSkillForm(HorillaFormView):
         return super().form_valid(form)
 
 
+def manages_viewed_recruitment(request, pk=None, **kwargs):
+    """
+    A manager of this recruitment who may view recruitments also edits it from the pipeline.
+    """
+    return (
+        bool(pk)
+        and request.user.has_perm("recruitment.view_recruitment")
+        and Recruitment.objects.filter(
+            pk=pk, recruitment_managers__employee_user_id=request.user
+        ).exists()
+    )
+
+
 @method_decorator(login_required, name="dispatch")
 @method_decorator(
-    permission_required(perm="recruitment.view_recruitment"), name="dispatch"
+    form_permission_required(
+        add="recruitment.add_recruitment",
+        change="recruitment.change_recruitment",
+        allow=manages_viewed_recruitment,
+    ),
+    name="dispatch",
 )
 class RecruitmentForm(HorillaFormView):
     """
@@ -651,7 +696,7 @@ class AddCandidateFormView(HorillaFormView):
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(
-    permission_required(perm="recruitment.view_recruitment"), name="dispatch"
+    permission_required(perm="recruitment.add_recruitment"), name="dispatch"
 )
 class RecruitmentFormDuplicate(HorillaFormView):
     """

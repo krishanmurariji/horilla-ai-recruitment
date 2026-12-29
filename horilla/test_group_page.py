@@ -3,6 +3,7 @@ The User Group page must stay light: a group's permission table is fetched
 when its panel is opened, not rendered for every group up front.
 """
 
+from bs4 import BeautifulSoup
 from django.contrib.auth.models import Group, Permission
 from django.test import Client
 from django.urls import reverse
@@ -34,8 +35,9 @@ class GroupPageTests(IsolatedTestCase):
         )
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
-        self.assertIn('value="view_employee"', html)
-        self.assertIn('["view_employee"]', html)
+        boxes = BeautifulSoup(html, "html.parser").find_all("input", {"name": "permissions"})
+        ticked = [box["value"] for box in boxes if box.has_attr("checked")]
+        self.assertEqual(ticked, ["employee.view_employee"])
         self.assertIn(f"#panel{self.group.pk}", html)
 
     def test_the_table_needs_the_view_group_permission(self):

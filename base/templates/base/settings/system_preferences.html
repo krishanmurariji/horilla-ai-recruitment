@@ -26,7 +26,7 @@
         </div>
     {% endif %}
 
-    {% if perms.employee.change_employeegeneralsetting or "payroll"|app_installed and perms.payroll.view_payrollsettings or perms.base.view_company %}
+    {% if perms.employee.change_employeegeneralsetting or "payroll"|app_installed and perms.payroll.view_payrollsettings or perms.base.view_company or perms.base.change_company %}
         <div class="border border-[#ebebeb] rounded-md overflow-hidden mb-5">
             <h5 class="text-sm font-semibold bg-[#f3f3f3] px-4 py-3 text-[#333]">
                 {% trans "Formatting & Localization" %}
@@ -38,23 +38,23 @@
                 {% if "payroll"|app_installed and perms.payroll.view_payrollsettings %}
                     {% include "payroll/settings/payroll_settings.html" %}
                 {% endif %}
-                {% if perms.base.view_company %}
+                {% if perms.base.view_company or perms.base.change_company %}
                     {% include "base/settings/date_time_format_section.html" %}
                 {% endif %}
             </div>
         </div>
     {% endif %}
 
-    {% if perms.horilla_audit.view_accountblockunblock or perms.base.view_historytrackingfields %}
+    {% if perms.horilla_audit.view_accountblockunblock or perms.horilla_audit.change_accountblockunblock or perms.horilla_audit.view_historytrackingfields or perms.horilla_audit.change_historytrackingfields %}
         <div class="border border-[#ebebeb] rounded-md overflow-hidden mb-5">
             <h5 class="text-sm font-semibold bg-[#f3f3f3] px-4 py-3 text-[#333]">
                 {% trans "Data & Access Controls" %}
             </h5>
             <div class="p-4">
-                {% if perms.horilla_audit.view_accountblockunblock %}
+                {% if perms.horilla_audit.view_accountblockunblock or perms.horilla_audit.change_accountblockunblock %}
                     {% include "base/audit_tag/employee_account_block_unblock.html" %}
                 {% endif %}
-                {% if perms.base.view_historytrackingfields %}
+                {% if perms.horilla_audit.view_historytrackingfields or perms.horilla_audit.change_historytrackingfields %}
                     {% include "base/audit_tag/history_tracking_fields.html" %}
                 {% endif %}
             </div>

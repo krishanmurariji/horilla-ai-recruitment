@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n widget_tweaks %}
 <div class="col-span-12 lg:col-span-6">
     <form
         action="{% url 'history-field-settings' %}"
@@ -33,6 +33,7 @@
                     {% if history_tracking_instance.work_info_track %}
                         checked
                     {% endif %}
+                    {% if not perms.horilla_audit.change_historytrackingfields %}disabled{% endif %}
                 >
                 <div class="toggle-switch"></div>
             </label>
@@ -63,8 +64,12 @@
                 {% trans "Selected fields will be recorded in employee history whenever they are updated." %}
             </p>
             <div class="flex gap-2 h-[30px]">
-                {{ history_fields_form.tracking_fields }}
-                {% if perms.payroll.change_payrollsettings %}
+                {% if perms.horilla_audit.change_historytrackingfields %}
+                    {{ history_fields_form.tracking_fields }}
+                {% else %}
+                    {% render_field history_fields_form.tracking_fields disabled="disabled" %}
+                {% endif %}
+                {% if perms.horilla_audit.change_historytrackingfields %}
                     <button class="btn h-[36px]" type="submit">
                         {% trans "Save" %}
                     </button>

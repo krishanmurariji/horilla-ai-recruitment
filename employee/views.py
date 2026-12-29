@@ -119,6 +119,7 @@ from horilla.decorators import (
     employees_of_ids,
     employee_of,
     employee_by_id,
+    handle_no_permission,
     hx_request_required,
     logger,
     login_required,
@@ -1317,7 +1318,7 @@ def employee_profile_update(request):
 
 
 @login_required
-@permission_required("delete_group")
+@permission_required("auth.delete_group")
 @require_http_methods(["POST"])
 def employee_user_group_assign_delete(_, obj_id):
     """
@@ -2609,11 +2610,20 @@ def replace_employee(request, emp_id):
 
 @post_only
 @login_required
-@permission_required("employee.view_employee")
 def get_manager_in(request):
     """
     This method is used to get the manager in records model
+
+    The exit process (``offboarding`` in the address) only lists the records an employee still
+    manages and changes nothing. Without it, this archives or un-archives the employee, which needs
+    the same permission as the other archive actions.
     """
+    offboarding = request.GET.get("offboarding")
+    if not request.user.has_perm(
+        "employee.view_employee" if offboarding else "employee.delete_employee"
+    ):
+        return handle_no_permission(request)
+
     employee_id = request.GET.get("employee_id")
     employee = Employee.objects.filter(id=employee_id).first()
     if not employee:
@@ -2621,11 +2631,25 @@ def get_manager_in(request):
             request, message=_("No Employee found matching the query.")
         )
 
-    offboarding = request.GET.get("offboarding")
     if offboarding:
-        title = _("Change the Designations")
-    else:
-        title = _("Can't Archive")
+        result = employee.get_archive_condition()
+        if not result:
+            return HorillaRedirect(
+                request, message=_("This employee does not manage any records.")
+            )
+        return render(
+            request,
+            "related_models.html",
+            {
+                "employee": employee,
+                "related_models": result.get("related_models"),
+                "related_model_fields": result.get("related_model_fields"),
+                "employee_choices": result.get("employee_choices"),
+                "title": _("Change the Designations"),
+            },
+        )
+
+    title = _("Can't Archive")
     employee.is_active = not employee.is_active
     save = True
     message = "Employee un-archived"
@@ -3945,7 +3969,7 @@ def organisation_chart(request):
 
 
 @login_required
-@permission_required("payroll.add_encashmentgeneralsettings")
+@permission_required("payroll.change_encashmentgeneralsettings")
 def encashment_condition_create(request):
     """
     Handle the creation and updating of encashment general settings.
@@ -3988,7 +4012,7 @@ def encashment_condition_create(request):
 
 
 @login_required
-@permission_required("employee.add_employeegeneralsetting")
+@permission_required("employee.change_employeegeneralsetting")
 def initial_prefix(request):
     """
     This method is used to set the initial prefix using a form.

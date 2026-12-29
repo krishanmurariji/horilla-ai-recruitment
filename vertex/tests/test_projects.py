@@ -19,7 +19,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from employee.models import Employee
-from horilla.horilla_middlewares import _thread_locals, set_selected_company
+from horilla.isolated_testcase import IsolatedTestCase
 from horilla.media_access import may_open
 from vertex import access
 from vertex.models import (
@@ -68,12 +68,7 @@ def join(project, employee, role=ProjectRole.DEVELOPER):
     )
 
 
-class VertexTestBase(TestCase):
-    def setUp(self):
-        # a previous test's request leaks its user/company through context variables
-        _thread_locals.request = None
-        set_selected_company(None)
-
+class VertexTestBase(IsolatedTestCase):
     def login(self, employee):
         client = Client()
         self.assertTrue(

@@ -60,7 +60,7 @@
         var permissionLine = $(".oh-sticky-table__tr");
         $.each(permissionLine, function (index, value) {
             var check = $(value).find("[name=permissions]:checked").length;
-            if (check === 4) {
+            if (check === $(value).find("[name=permissions]").length) {
                 $(value).find(".row-permission").prop("checked", true);
             }
         })

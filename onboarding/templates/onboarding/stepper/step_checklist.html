@@ -16,6 +16,12 @@
     <div class="oh-step__body">
       <div class="oh-field">
         <label>{{ form.templates.label }}</label>
+        {% if not form.templates|length %}
+        <div class="oh-empty-hint">
+          <ion-icon name="information-circle-outline"></ion-icon>
+          <span>{% trans "No task groups exist for this phase yet. Create one under Onboarding > Task Templates, or go on to the next step." %}</span>
+        </div>
+        {% endif %}
         <div class="oh-chip-group">
           {% for choice in form.templates %}
           <label class="oh-chip">
@@ -31,7 +37,7 @@
         hx-target="#taskRowsContainer"
         hx-swap="outerHTML"
         hx-include="input[name=templates]">
-        {% include "onboarding/stepper/_task_rows.html" %}
+        {% if form.templates|length %}{% include "onboarding/stepper/_task_rows.html" %}{% else %}{% include "onboarding/stepper/_task_rows.html" with no_groups_exist=True %}{% endif %}
       </div>
     </div>
     <div class="oh-step__footer">

@@ -4,6 +4,7 @@
     <div class="flex flex-wrap items-center justify-between mb-5">
         <h2 class="text-sm font-semibold">{% trans "Employee" %}</h2>
 
+        {% if may_switch_sign_in %}
         <div class="flex flex-wrap items-center gap-2">
             <span class="text-xs font-medium">{% trans "Dashboard Access" %} :
             </span>
@@ -26,6 +27,7 @@
             </form>
             <div id="responseContainer"></div>
         </div>
+        {% endif %}
     </div>
 
     <div class="text-xs text-dark-200 font-medium mb-1">

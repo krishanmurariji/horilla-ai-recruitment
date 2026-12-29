@@ -36,7 +36,7 @@
             {% endif %}
             <span class="ch-conv__body">
                 <span class="ch-conv__top">
-                    <span class="ch-conv__name">{{ row.title }}{% if row.tag %} <span class="ch-tag ch-tag--accent">{{ row.tag }}</span>{% endif %}</span>
+                    <span class="ch-conv__name"><span class="ch-name-text">{{ row.title }}</span>{% if row.tag %}<span class="ch-tag ch-tag--accent">{{ row.tag }}</span>{% endif %}</span>
                     <span class="ch-conv__time">{{ row.last.created_at|chat_list_time }}</span>
                 </span>
                 <span class="ch-conv__bottom">

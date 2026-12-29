@@ -121,6 +121,7 @@
     </div>
 </div>
 
+{% include "base/auth/permission_save_script.html" %}
 <script>
     function selectAllPermissions(source) {
         const isChecked = $(source).is(":checked");
@@ -131,41 +132,6 @@
             .trigger("change");
     }
 
-    function updateGroupPermissions(elem) {
-        var groupId = elem.attr("data-group-id");
-        var name = elem.attr("data-group-name");
-        var permissions = [];
-        var panel = $(`#groupPanel${groupId}`); // or use a container class/id that wraps your entire permission section
-        panel.find("[type=checkbox][name=permissions]").each(function () {
-            if ($(this).is(":checked")) {
-                var permissionValue = $(this).val();
-                permissions.push(permissionValue);
-            }
-        });
-        $.ajax({
-            type: "post",
-            url: '{% url "update-group-permission" %}',
-            traditional: true,
-            data: {
-                csrfmiddlewaretoken: getCookie("csrftoken"),
-                permissions: permissions,
-                id: groupId,
-                name: name,
-            },
-            success: function (response) {
-                reloadMessage();
-            },
-            error: function (response) {
-                $("#messages").html(
-                    $(`
-            <div class="oh-alert oh-alert--animated oh-alert--danger">
-              Sever error.
-            </div>
-          `),
-                );
-            },
-        });
-    }
     function updateBadge(element = false) {
         var panels = $(".panel");
         $.each(panels, function (indexInArray, valueOfElement) {
@@ -184,7 +150,7 @@
 
         $("tbody tr").each(function () {
             var check = $(this).find("[name=permissions]:checked").length;
-            if (check === 4) {
+            if (check === $(this).find("[name=permissions]").length) {
                 $(this).find(".row-permission").prop("checked", true);
             } else {
                 $(this).find(".row-permission").prop("checked", false);
@@ -200,15 +166,10 @@
     }
     $(document).ready(function () {
         updateBadge();
-        var timeout;
         // Delegated: each group's permission table is fetched when it is first opened.
-    $(document).off("change.groupPerm").on("change.groupPerm", "#permissionContainer [name=permissions]", function (e) {
-            e.preventDefault();
-            clearTimeout(timeout);
-            timeout = setTimeout(function () {
-                updateBadge($(this));
-                updateGroupPermissions($(e.target));
-            }, 100);
+        $(document).off("change.groupPerm").on("change.groupPerm", "#permissionContainer [name=permissions]", function () {
+            const $panel = $(this).closest(".panel[data-group-id]");
+            savePermissionTicks($panel, '{% url "update-group-permission" %}', { id: $panel.data("group-id") });
         });
     });
 </script>

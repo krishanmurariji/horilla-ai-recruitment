@@ -58,9 +58,12 @@ class AzureApi(models.Model):
     last_error_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     def save(self, *args, **kwargs):
+        # exactly one primary mailbox: unticking the only one (or the primary one) keeps it primary while no
+        # other mailbox is, because sending and the Sign in button fall back to the primary mailbox
+        others = AzureApi.objects.exclude(pk=self.pk)
         if self.is_primary:
-            AzureApi.objects.filter(is_primary=True).update(is_primary=False)
-        elif not AzureApi.objects.filter(is_primary=True).first():
+            others.filter(is_primary=True).update(is_primary=False)
+        elif not others.filter(is_primary=True).exists():
             self.is_primary = True
         return super().save(*args, **kwargs)
 

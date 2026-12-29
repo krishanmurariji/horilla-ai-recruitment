@@ -9,12 +9,15 @@ recruitment/tests/test_intake_access_control.py. Password for the
 non-admin test users is "123qwe".
 """
 
+from unittest import mock
+
 from django.contrib.auth.models import Permission
-from django.test import Client, TestCase
+from django.test import Client
 from django.urls import reverse
 
 from base.models import Company, Department, JobPosition
 from employee.models import Employee, EmployeeWorkInformation
+from horilla.isolated_testcase import IsolatedTestCase
 from recruitment.models import Candidate, Recruitment, Stage
 
 PASSWORD = "123qwe"
@@ -73,7 +76,7 @@ def _get(client, name, **kwargs):
     return client.get(reverse(name), **kwargs)
 
 
-class RecruitmentAccessTestBase(TestCase):
+class RecruitmentAccessTestBase(IsolatedTestCase):
     def setUp(self):
         from horilla.horilla_middlewares import set_selected_company
 
@@ -151,14 +154,6 @@ class RecruitmentAccessTestBase(TestCase):
             stage_id=self.stage_b,
         )
 
-    def tearDown(self):
-        # _thread_locals leaks the logged-in user across TestCase instances
-        # (see recruitment/tests/test_ai_scoring.py for the same note).
-        from horilla.horilla_middlewares import _thread_locals
-
-        _thread_locals.request = None
-        super().tearDown()
-
     def login_as(self, employee, company=None):
         client = Client()
         assert client.login(
@@ -169,7 +164,8 @@ class RecruitmentAccessTestBase(TestCase):
 
 
 class PermissionGatingTests(RecruitmentAccessTestBase):
-    GET_URLS = ["recruitment-view", "list-recruitment", "candidate-view", "list-candidate", "pipeline"]
+    # "cbv-pipeline" is the pipeline the menu opens; the old "pipeline" address now redirects to it
+    GET_URLS = ["recruitment-view", "list-recruitment", "candidate-view", "list-candidate", "cbv-pipeline"]
 
     def test_employee_without_perms_is_denied_every_screen(self):
         client = self.login_as(self.emp_a)
@@ -200,6 +196,14 @@ class PermissionGatingTests(RecruitmentAccessTestBase):
         for name in self.GET_URLS:
             response = _get(client, name)
             self.assertEqual(response.status_code, 200, f"Admin should reach {name}")
+
+    def test_old_pipeline_address_redirects_to_the_current_pipeline(self):
+        client = self.login_as(self.hr_a)
+        response = client.get(reverse("pipeline"))
+        self.assertRedirects(response, reverse("cbv-pipeline"), fetch_redirect_response=False)
+        # an employee without access is still turned away, not sent on to the pipeline
+        denied = self.login_as(self.emp_a).get(reverse("pipeline"))
+        self.assertNotEqual(denied.get("Location"), reverse("cbv-pipeline"))
 
     def test_employee_cannot_delete_a_candidate(self):
         client = self.login_as(self.emp_a)
@@ -263,7 +267,7 @@ class PermissionGatingTests(RecruitmentAccessTestBase):
         self.stage_a.stage_managers.add(stage_manager)
         client = self.login_as(stage_manager)
 
-        response = _get(client, "pipeline")
+        response = _get(client, "cbv-pipeline")
         self.assertEqual(response.status_code, 200)
         # The plain permission_required-gated screens are unaffected by
         # this bypass - it's specific to manager_can_enter-gated views.
@@ -366,3 +370,23 @@ class RecruitmentGoldenPathTests(RecruitmentAccessTestBase):
         # HorillaCompanyManager scoping on Candidate/Stage.
         response = _get(client, "list-candidate")
         self.assertIn("Candidate A", response.content.decode())
+
+
+class ProfileStageBadgeTests(RecruitmentAccessTestBase):
+    """Update Status from the candidate's profile redraws the profile, so the header's stage badge follows."""
+
+    def test_update_status_redraws_the_profile(self):
+        interview_stage = Stage.objects.create(
+            recruitment_id=self.recruitment_a, stage="Interview A", stage_type="interview", sequence=3
+        )
+        client = self.login_as(self.admin, self.company_a)
+        with mock.patch("recruitment.views.ai_scoring.kick_off_rescoring"):  # no AI scoring thread from a test
+            response = client.post(
+                reverse("candidate-update-status-form", args=[self.candidate_a.pk]),
+                {"recruitment_id": self.recruitment_a.pk, "stage_id": interview_stage.pk},
+                HTTP_HX_REQUEST="true",
+            )
+        self.assertEqual(response.status_code, 200)
+        self.candidate_a.refresh_from_db()
+        self.assertEqual(self.candidate_a.stage_id_id, interview_stage.pk)
+        self.assertContains(response, "$(`.reload-profile-view`).click();")

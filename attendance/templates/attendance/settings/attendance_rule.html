@@ -57,6 +57,8 @@
                                             hx-include="#companyId{{ setting.id }}"
                                             hx-trigger="change"
                                             hx-on-htmx-after-request="window.location.reload()"
+                                        {% else %}
+                                            disabled
                                         {% endif %}
                                     >
                                     <div class="toggle-switch"></div>
@@ -146,6 +148,7 @@
                                         id="is_enable"
                                         name="is_enable"
                                         style="cursor: pointer"
+                                        {% if not perms.base.change_tracklatecomeearlyout %}disabled{% endif %}
                                         hx-post="{% url 'enable-disable-tracking-late-come-early-out' %}"
                                         hx-target="#objectDetailsModalW25Target"
                                         hx-trigger="change"
@@ -252,6 +255,7 @@
                                     <input
                                         type="checkbox"
                                         name="is_installed"
+                                        {% if not perms.base.add_biometricattendance %}disabled{% endif %}
                                         data-widget="style-widget"
                                         class="toggle-input"
                                         {% if biometric.is_installed %}

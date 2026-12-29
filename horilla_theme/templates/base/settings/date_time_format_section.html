@@ -1,6 +1,6 @@
 {% load i18n %}
 <div class="col-span-12 lg:col-span-6">
-    {% if perms.base.change_company %}
+    {% if perms.base.view_company or perms.base.change_company %}
         <div class="flex space-x-2 pb-1">
             <label>{% trans "Date Format" %}</label>
             <span class="oh-info mr-2" title="{% trans 'Select how dates are displayed across the system.' %}" data-doc-url="{{ DOC_BASE_URL }}/blogs/how-horilla-hrms-empowers-global-teams-with-flexible-date-time-formatting/"></span>
@@ -10,7 +10,7 @@
         </p>
         <div class="flex gap-2 pb-3 items-center">
             <div class="flex-1">
-                <select id="dateFormat" name="dateFormat" class="oh-select oh-select-2">
+                <select id="dateFormat" name="dateFormat" class="oh-select oh-select-2"{% if not perms.base.change_company %} disabled{% endif %}>
                     <option value="">--------------</option>
                     <option value="DD-MM-YYYY">{% trans "Day, Month, Year (e.g., 30-12-2023)" %}</option>
                     <option value="DD.MM.YYYY">{% trans "Day, Month, Year (e.g., 30.12.2023)" %}</option>
@@ -35,12 +35,12 @@
                     </option>
                 </select>
             </div>
-            <button onclick="saveDateFormat()" class="btn h-[35px] flex items-center">{% trans "Save" %}</button>
+            {% if perms.base.change_company %}<button onclick="saveDateFormat()" class="btn h-[35px] flex items-center">{% trans "Save" %}</button>{% endif %}
         </div>
     {% endif %}
 </div>
 <div class="col-span-12 lg:col-span-6">
-    {% if perms.base.change_company %}
+    {% if perms.base.view_company or perms.base.change_company %}
         <div class="flex space-x-2 pb-1">
             <label>{% trans "Time Format" %}</label>
             <span class="oh-info mr-2" title="{% trans 'Select how times are displayed across the system.' %}" data-doc-url="{{ DOC_BASE_URL }}/blogs/how-horilla-hrms-empowers-global-teams-with-flexible-date-time-formatting/"></span>
@@ -50,13 +50,13 @@
         </p>
         <div class="flex gap-2 pb-3 items-center">
             <div class="flex-1">
-                <select id="timeFormat" name="timeFormat" class="oh-select oh-select-2">
+                <select id="timeFormat" name="timeFormat" class="oh-select oh-select-2"{% if not perms.base.change_company %} disabled{% endif %}>
                     <option value="">--------------</option>
                     <option value="hh:mm A">{% trans "12 Hr. (e.g., 06:00 AM or 06:00 PM)" %}</option>
                     <option value="HH:mm">{% trans "24 Hr. (e.g., 06:00 or 18:00)" %}</option>
                 </select>
             </div>
-            <button onclick="saveTimeFormat()" class="btn h-[35px] flex items-center">{% trans "Save" %}</button>
+            {% if perms.base.change_company %}<button onclick="saveTimeFormat()" class="btn h-[35px] flex items-center">{% trans "Save" %}</button>{% endif %}
         </div>
     {% endif %}
 </div>

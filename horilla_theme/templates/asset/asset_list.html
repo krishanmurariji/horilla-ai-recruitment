@@ -86,6 +86,7 @@
                                         <i class="fa-solid fa-clone"></i>
                                     </button>
                                 {% endif %}
+                                {% if perms.asset.add_assetreport %}
                                 {% if asset.assetassignment_set.all %}
                                     <button
                                         class="cursor-pointer px-2 py-1 text-sm bg-primary-300 text-primary-600 rounded-sm w-7 h-7 flex items-center justify-center hover:bg-primary-600 hover:text-white transition duration-300"
@@ -107,6 +108,7 @@
                                     >
                                         <i class="fa-solid fa-file-lines"></i>
                                     </button>
+                                {% endif %}
                                 {% endif %}
                                 {% if perms.asset.delete_asset %}
                                     <form

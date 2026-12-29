@@ -30,7 +30,7 @@ from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.paginator import Paginator
 from django.db.models import ProtectedError
-from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -80,7 +80,15 @@ from onboarding.forms import (
     build_employee_emergency_contact_formset,
     build_employee_experience_formset,
 )
-from onboarding.self_onboarding_steps import STEPS, sidebar_context
+from onboarding.portal_team import team_members
+from onboarding.job_details import copy_job_details
+from onboarding.self_onboarding_steps import (
+    is_step_shown,
+    next_step_url_name,
+    pending_step_url_name,
+    resume_step_url_name,
+    sidebar_context,
+)
 from onboarding.models import (
     CandidateStage,
     CandidateTask,
@@ -1078,6 +1086,8 @@ def email_send(request):
         portal.token = token
         portal.used = False
         portal.count = 0
+        portal.dos_donts_accepted_at = None
+        portal.team_seen_at = None
         portal.profile = None
         portal.save()
 
@@ -1395,13 +1405,24 @@ def _resume_redirect(onboarding_portal, token):
     """
     A candidate returning to their onboarding link (e.g. closed the tab
     mid-way) should land back on whichever step they haven't finished
-    yet, not always the first one - `count` tracks how many steps are
-    done (see sidebar_context/self_onboarding_steps.STEPS for the order).
+    yet, not always the first one (see self_onboarding_steps.STEPS for
+    the order).
     """
-    count = onboarding_portal.count
-    if 0 < count < len(STEPS):
-        return redirect(STEPS[count]["url_name"], token)
-    return None
+    url_name = resume_step_url_name(onboarding_portal)
+    return redirect(url_name, token) if url_name else None
+
+
+def _pending_step_redirect(request, onboarding_portal, step_key, token):
+    """
+    Do's & Don'ts and the Reporting Manager & Buddy step can appear after a candidate has already gone
+    past their place (HR filled them in later). Opening a later page takes the candidate to them first,
+    so the form is never finished without the acknowledgement. Only on opening: a submitted form is
+    always saved.
+    """
+    if request.method != "GET":
+        return None
+    url_name = pending_step_url_name(onboarding_portal, step_key)
+    return redirect(url_name, token) if url_name else None
 
 
 def user_creation(request, token):
@@ -1443,7 +1464,7 @@ def user_creation(request, token):
                 "form": form,
                 "candidate": candidate,
                 "welcome_message": welcome_message,
-                **sidebar_context("account", company, onboarding_portal.count),
+                **sidebar_context("account", company, onboarding_portal),
             },
         )
     except Exception as error:
@@ -1509,7 +1530,7 @@ def profile_view(request, token):
             "form": form,
             "profile": candidate.profile,
             "token": token,
-            **sidebar_context("profile", candidate.recruitment_id.company_id, onboarding_portal.count),
+            **sidebar_context("profile", candidate.recruitment_id.company_id, onboarding_portal),
         },
     )
 
@@ -1536,7 +1557,7 @@ def roles_responsibility(request, token):
         if request.POST.get("accept_roles"):
             onboarding_portal.count = 3
             onboarding_portal.save()
-            return redirect("document-upload", token)
+            return redirect(next_step_url_name(onboarding_portal, "roles"), token)
         messages.error(
             request,
             _("Please accept the Roles & Responsibilities before continuing."),
@@ -1552,9 +1573,92 @@ def roles_responsibility(request, token):
             "candidate": candidate,
             "roles_responsibilities": roles_responsibilities,
             "token": token,
-            **sidebar_context("roles", candidate.recruitment_id.company_id, onboarding_portal.count),
+            **sidebar_context("roles", candidate.recruitment_id.company_id, onboarding_portal),
         },
     )
+
+
+def _finish_optional_step(onboarding_portal, step_key, field, token):
+    """Records when an optional step was done (the first time) and moves on to the next unfinished step."""
+    if getattr(onboarding_portal, field) is None:
+        setattr(onboarding_portal, field, timezone.now())
+        onboarding_portal.save(update_fields=[field])
+    return redirect(
+        resume_step_url_name(onboarding_portal) or next_step_url_name(onboarding_portal, step_key), token
+    )
+
+
+def dos_donts(request, token):
+    """
+    The Do's & Don'ts HR wrote in Configure Onboarding. The candidate has to acknowledge them to go on;
+    with nothing written there is no such step, and the link moves on to the next one.
+    """
+    onboarding_portal = OnboardingPortal.objects.filter(token=token).first()
+    if onboarding_portal is None or onboarding_portal.used:
+        return render(request, "404.html")
+    if not is_step_shown(onboarding_portal, "dos_donts"):
+        return redirect(next_step_url_name(onboarding_portal, "dos_donts"), token)
+    candidate = onboarding_portal.candidate_id
+    if request.method == "POST":
+        if request.POST.get("accept_dos_donts"):
+            return _finish_optional_step(onboarding_portal, "dos_donts", "dos_donts_accepted_at", token)
+        messages.error(request, _("Please acknowledge the Do's & Don'ts before continuing."))
+    detail = candidate.onboarding_detail
+    return render(
+        request,
+        "onboarding/dos_donts.html",
+        {
+            "candidate": candidate,
+            "dos": detail.dos,
+            "donts": detail.donts,
+            "token": token,
+            **sidebar_context("dos_donts", candidate.recruitment_id.company_id, onboarding_portal),
+        },
+    )
+
+
+def onboarding_team(request, token):
+    """
+    The candidate's Reporting Manager and Buddy (name, designation and photo only). There only when at
+    least one of them is assigned; otherwise the link moves on to the next step.
+    """
+    onboarding_portal = OnboardingPortal.objects.filter(token=token).first()
+    if onboarding_portal is None or onboarding_portal.used:
+        return render(request, "404.html")
+    if not is_step_shown(onboarding_portal, "team"):
+        return redirect(next_step_url_name(onboarding_portal, "team"), token)
+    candidate = onboarding_portal.candidate_id
+    if request.method == "POST":
+        return _finish_optional_step(onboarding_portal, "team", "team_seen_at", token)
+    return render(
+        request,
+        "onboarding/onboarding_team.html",
+        {
+            "candidate": candidate,
+            "members": team_members(candidate),
+            "token": token,
+            **sidebar_context("team", candidate.recruitment_id.company_id, onboarding_portal),
+        },
+    )
+
+
+def onboarding_team_photo(request, token, employee_id):
+    """
+    The photo of the candidate's Reporting Manager or Buddy. Employee photos are private media for
+    signed-in users, and the candidate filling in the onboarding form has no sign-in yet.
+    """
+    from recruitment.portal_photos import employee_photo
+    from recruitment.views.portal_photos import _serve
+
+    onboarding_portal = OnboardingPortal.objects.filter(token=token, used=False).first()
+    if onboarding_portal is None:
+        raise Http404
+    for member in team_members(onboarding_portal.candidate_id):
+        if member["employee"].pk == employee_id:
+            photo = employee_photo(member["employee"])
+            if photo:
+                return _serve(photo)
+    raise Http404
 
 
 def _may_use_upload_page(request, candidate):
@@ -1600,11 +1704,13 @@ def document_upload(request, token):
     # row (status="requested") the moment it's created - that row existing is
     # not the same as the candidate having actually uploaded something, so
     # only count rows that carry a real uploaded file.
-    submitted_docs_by_request = {
-        doc.document_request_id_id: doc
-        for doc in CandidateDocument.objects.filter(candidate_id=candidate)
-        if doc.document_request_id_id and doc.document
-    }
+    submitted_docs_by_request = {}
+    placeholder_by_request = {}
+    for doc in CandidateDocument.objects.filter(candidate_id=candidate, document_request_id__isnull=False):
+        if doc.document:
+            submitted_docs_by_request[doc.document_request_id_id] = doc
+        else:
+            placeholder_by_request.setdefault(doc.document_request_id_id, doc)
     if request.method == "POST":
         upload_errors = []
         for doc_request in document_requests:
@@ -1618,7 +1724,11 @@ def document_upload(request, token):
                 # direct POST, since an approved document shouldn't be
                 # swappable by the candidate after the fact.
                 continue
+            # Fill the placeholder row the request made rather than adding a second row next to
+            # it, or HR's request (and the portal) would still show the document as missing.
+            existing_doc = existing_doc or placeholder_by_request.get(doc_request.pk)
             if existing_doc:
+                existing_doc.title = doc_request.title
                 existing_doc.document = uploaded
                 existing_doc.status = "submitted"
                 candidate_document = existing_doc
@@ -1674,7 +1784,7 @@ def document_upload(request, token):
             "candidate": candidate,
             "document_rows": document_rows,
             "token": token,
-            **sidebar_context("documents", candidate.recruitment_id.company_id, onboarding_portal.count),
+            **sidebar_context("documents", candidate.recruitment_id.company_id, onboarding_portal),
         },
     )
 
@@ -1697,9 +1807,15 @@ def employee_creation(request, token):
     onboarding_portal = OnboardingPortal.objects.filter(token=token).first()
     if onboarding_portal is None or onboarding_portal.used:
         return render(request, "404.html")
+    pending = _pending_step_redirect(request, onboarding_portal, "personal", token)
+    if pending:
+        return pending
     candidate = onboarding_portal.candidate_id
+    # "Riya Kapoor" -> first name "Riya", last name "Kapoor"
+    first_name, _space, last_name = (candidate.name or "").strip().partition(" ")
     initial = {
-        "employee_first_name": candidate.name,
+        "employee_first_name": first_name,
+        "employee_last_name": last_name.strip(),
         "phone": candidate.mobile,
         "address": candidate.address,
         "dob": candidate.dob,
@@ -1796,13 +1912,12 @@ def employee_creation(request, token):
             EmployeeWorkInformation.objects.entire().update_or_create(
                 employee_id=employee_personal_info,
                 defaults={
-                    "department_id": candidate.job_position_id.department_id,
-                    "job_position_id": candidate.job_position_id,
                     "company_id": candidate.recruitment_id.company_id,
-                    "date_joining": candidate.joining_date,
                     "email": candidate.email,
                 },
             )
+            # position, joining date, and the manager, role, shift and types HR chose
+            copy_job_details(candidate, employee_personal_info)
 
             # Document requests are uploaded in their own earlier
             # "Document" step, which already blocks the candidate from
@@ -1833,7 +1948,7 @@ def employee_creation(request, token):
         {
             "form": form,
             "emergency_contact_formset": emergency_contact_formset,
-            **sidebar_context("personal", candidate.recruitment_id.company_id, onboarding_portal.count),
+            **sidebar_context("personal", candidate.recruitment_id.company_id, onboarding_portal),
         },
     )
 
@@ -1862,6 +1977,9 @@ def employee_education(request, token):
             request, _("Please complete your personal details first.")
         )
         return redirect("employee-creation", token)
+    pending = _pending_step_redirect(request, onboarding_portal, "education", token)
+    if pending:
+        return pending
 
     if employee.education_set.exists():
         education_initial, education_extra = None, 0
@@ -1900,7 +2018,7 @@ def employee_education(request, token):
         "onboarding/employee_education.html",
         {
             "education_formset": education_formset,
-            **sidebar_context("education", candidate.recruitment_id.company_id, onboarding_portal.count),
+            **sidebar_context("education", candidate.recruitment_id.company_id, onboarding_portal),
         },
     )
 
@@ -1934,6 +2052,9 @@ def employee_experience(request, token):
             request, _("Please complete your personal details first.")
         )
         return redirect("employee-creation", token)
+    pending = _pending_step_redirect(request, onboarding_portal, "experience", token)
+    if pending:
+        return pending
 
     if employee.experience_set.exists():
         experience_initial, experience_extra = None, 0
@@ -1982,7 +2103,7 @@ def employee_experience(request, token):
         "onboarding/employee_experience.html",
         {
             "experience_formset": experience_formset,
-            **sidebar_context("experience", candidate.recruitment_id.company_id, onboarding_portal.count),
+            **sidebar_context("experience", candidate.recruitment_id.company_id, onboarding_portal),
         },
     )
 

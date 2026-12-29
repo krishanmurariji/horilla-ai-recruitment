@@ -1,7 +1,7 @@
 {% load i18n %}
 <div class="" onclick="event.stopPropagation()">
     <div class="oh-btn-group">
-        {% if perms.payroll.change_loanaccount or request.user %}
+        {% if perms.payroll.change_loanaccount %}
             <a class="oh-btn oh-btn--light-bkg w-100" hx-get="{% url 'loan-edit-form' instance.id %}?instance_ids={{instance.ordered_ids}}" hx-target="#genericModalBody" data-toggle="oh-modal-toggle" data-target="#genericModal" title='{% trans "Edit" %}'>
                 <ion-icon class="text-dark" name="create-outline"></ion-icon></a>
         {% endif %}

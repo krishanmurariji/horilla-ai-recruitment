@@ -1,5 +1,6 @@
-{% load i18n %}
+{% load basefilters i18n %}
 <div class="oh-btn-group" onclick="event.stopPropagation()">
+    {% if perms.pms.change_keyresult or request.user|is_reportingmanager %}
     <a
         onclick="event.stopPropagation()"
         class="oh-btn oh-btn--light-bkg"
@@ -17,6 +18,7 @@
             aria-label="create outline"
         ></ion-icon>
     </a>
+    {% endif %}
 
     {% if not instance.is_active %}
         <a

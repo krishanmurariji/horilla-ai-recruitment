@@ -30,7 +30,7 @@ import horilla_audit.context_processors
 import horilla_audit.views
 import horilla_crumbs.context_processors
 import leave.urls
-from horilla.test_access_control import HX, AccessTestCase, make_employee
+from horilla.test_access_control import HX, AccessTestCase, grant, make_employee
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 URL_MODULES = (horilla.urls, base.urls, leave.urls, attendance.urls)
@@ -193,6 +193,7 @@ class StartUpRouteTests(AccessTestCase):
         self.assertIs(
             resolve("/horilla-audit-log").func, horilla_audit.views.dynamic_tag
         )
+        grant(self.hr_user, "employee", "change_employee")
         response = self.client_for(self.hr_user).post(
             "/horilla-audit-log", {"title": "Checked"}
         )

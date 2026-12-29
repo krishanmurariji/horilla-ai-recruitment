@@ -28,10 +28,13 @@ def system_preferences_accessibility(request, submenu, user_perms, *args, **kwar
             "base.change_announcementexpire",
             "base.view_dynamicpagination",
             "horilla_audit.view_accountblockunblock",
+            "horilla_audit.change_accountblockunblock",
             "employee.change_employeegeneralsetting",
-            "base.view_historytrackingfields",
+            "horilla_audit.view_historytrackingfields",
+            "horilla_audit.change_historytrackingfields",
             "payroll.view_payrollsettings",
             "base.view_company",
+            "base.change_company",
         ]
     )
 
@@ -44,6 +47,12 @@ def general_settings_accessibility(request, submenu, user_perms, *args, **kwargs
 
 def employee_permission_accessibility(request, submenu, user_perms, *args, **kwargs):
     return request.user.has_perm("auth.view_permission")
+
+
+def accessibility_restriction_accessibility(
+    request, submenu, user_perms, *args, **kwargs
+):
+    return request.user.has_perm("auth.change_permission")
 
 
 def user_group_accessibility(request, submenu, user_perms, *args, **kwargs):
@@ -106,9 +115,9 @@ def manager_of_manager_accessibility(request, submenu, user_perms, *args, **kwar
 
 
 def outlook_mail_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm(
-        "base.view_dynamicemailconfiguration"
-    ) and apps.is_installed("outlook_auth")
+    return apps.is_installed("outlook_auth") and request.user.has_perm(
+        "outlook_auth.view_azureapi"
+    )
 
 
 def entra_id_accessibility(request, submenu, user_perms, *args, **kwargs):
@@ -118,9 +127,9 @@ def entra_id_accessibility(request, submenu, user_perms, *args, **kwargs):
 
 
 def gmail_mail_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm(
-        "base.view_dynamicemailconfiguration"
-    ) and apps.is_installed("gmail_auth")
+    return apps.is_installed("gmail_auth") and request.user.has_perm(
+        "gmail_auth.view_googleapi"
+    )
 
 
 def department_accessibility(request, submenu, user_perms, *args, **kwargs):
@@ -154,7 +163,7 @@ def color_theme_accessibility(request, submenu, user_perms, *args, **kwargs):
 
 
 def gdrive_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return request.user.has_perm("horilla_backup.view_googledrivebackup")
+    return request.user.has_perm("horilla_backup.add_googledrivebackup")
 
 
 def linkedin_accessibility(request, submenu, user_perms, *args, **kwargs):
@@ -162,9 +171,8 @@ def linkedin_accessibility(request, submenu, user_perms, *args, **kwargs):
 
 
 def ldap_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return apps.is_installed("horilla_ldap") and any(
-        request.user.has_perm(p)
-        for p in ["horilla_ldap.add_ldapsettings", "horilla_ldap.update_ldapsettings"]
+    return apps.is_installed("horilla_ldap") and request.user.has_perm(
+        "horilla_ldap.change_ldapsettings"
     )
 
 
@@ -176,7 +184,7 @@ def google_meet_accessibility(request, submenu, user_perms, *args, **kwargs):
 
 def whatsapp_accessibility(request, submenu, user_perms, *args, **kwargs):
     return apps.is_installed("whatsapp") and request.user.has_perm(
-        "whatsapp.add_whatsappcredentials"
+        "whatsapp.view_whatsappcredientials"
     )
 
 
@@ -209,7 +217,7 @@ class GeneralSettings:
         {
             "label": _("Accessibility Restriction"),
             "url": reverse_lazy("user-accessibility"),
-            "accessibility": employee_permission_accessibility,
+            "accessibility": accessibility_restriction_accessibility,
         },
         {
             "label": _("User Group"),

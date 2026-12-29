@@ -1,8 +1,7 @@
 {% load basefilters %}
-{% include "base/auth/permission_table.html" %}
+{% include "base/auth/permission_table.html" with held_permissions=group.permissions.all|user_perms %}
 <script>
   (function () {
-    checkSelected(`{{group.permissions.all|user_perms|safe}}`, "#panel{{group.id}}", true);
     updateBadge();
     // The themed accordion fixes the panel height when it opens, before this table arrived.
     setTimeout(function () {

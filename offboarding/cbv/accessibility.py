@@ -66,7 +66,11 @@ def archive_employee_accessibility(
     request, instance: object = None, user_perms: PermWrapper = [], *args, **kwargs
 ):
     stage_type = instance.stage_id.type
-    if stage_type == "archived" and add_employee_accessibility(request):
+    if (
+        stage_type == "archived"
+        and request.user.has_perm("employee.delete_employee")
+        and add_employee_accessibility(request)
+    ):
         return True
 
     return False
@@ -87,6 +91,7 @@ def managing_records_accessibility(
 ):
     if (
         instance.employee_id
+        and request.user.has_perm("employee.view_employee")
         and instance.employee_id.get_archive_condition()
         and add_employee_accessibility(request)
     ):

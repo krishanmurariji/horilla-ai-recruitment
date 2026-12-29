@@ -793,6 +793,7 @@ APPS = [
     "employee",
     "horilla_documents",
     "horilla_automations",
+    "horilla_audit",
 ]
 
 # ========================================

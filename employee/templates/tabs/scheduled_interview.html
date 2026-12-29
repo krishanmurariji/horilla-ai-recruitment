@@ -85,7 +85,7 @@
                             aria-label="close outline"
                         ></ion-icon>
                     </span>
-                    {% if perms.recruitment.add_interview or request.user|is_stagemanager %}
+                    {% if perms.recruitment.change_interviewschedule or request.user|is_stagemanager %}
                         <span
                             class="float-end"
                             title="{% trans 'edit' %}"

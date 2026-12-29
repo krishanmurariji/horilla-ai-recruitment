@@ -105,14 +105,19 @@ def mailbox_status(account):
 
 
 def mailbox_card(account, *, display_name, email, company, user, perm_prefix, model_label,
-                 login_url, refresh_url, edit_url, test_url=None):
-    """One account card for the shared page, from an Outlook or Gmail mailbox row."""
+                 login_url, refresh_url, edit_url, test_url=None, describe_error=None):
+    """
+    One account card for the shared page, from an Outlook or Gmail mailbox row.
+    describe_error turns the stored sign-in error into plain words; the raw error is kept for the card's tooltip.
+    """
     from django.urls import reverse
     from django.utils import timezone
     from django.utils.formats import date_format
     from django.utils.translation import gettext as _
 
     status, status_label = mailbox_status(account)
+    # the last sign-in error, while the mailbox is not connected
+    last_error = (getattr(account, "last_error", "") or "") if status != STATUS_OK else ""
     facts = [("business-outline", str(company))] if company else []
     if account.last_refreshed:
         facts.append((
@@ -142,7 +147,8 @@ def mailbox_card(account, *, display_name, email, company, user, perm_prefix, mo
         "status": status,
         "status_label": status_label,
         "facts": facts,
-        "note": getattr(account, "last_error", "") if status == STATUS_BAD else "",
+        "note": describe_error(last_error) if describe_error and last_error else last_error,
+        "note_detail": last_error if describe_error else "",
         "actions": actions,
     }
 

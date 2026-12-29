@@ -287,10 +287,25 @@ class OnboardingPortal(HorillaModel):
     used = models.BooleanField(default=False)
     count = models.IntegerField(default=0)
     profile = models.ImageField(upload_to=upload_path, null=True, blank=True)
+    # The two steps that are only there for some candidates keep their own record: `count` numbers the
+    # steps everyone has, so HR adding or removing one of these never shifts a candidate's progress.
+    dos_donts_accepted_at = models.DateTimeField(
+        null=True, blank=True, verbose_name=_("Do's & Don'ts Accepted At")
+    )
+    team_seen_at = models.DateTimeField(
+        null=True, blank=True, verbose_name=_("Onboarding Team Seen At")
+    )
     objects = HorillaCompanyManager("candidate_id__recruitment_id__company_id")
 
     def __str__(self):
         return f"{self.candidate_id} | {self.token}"
+
+    def progress_label(self):
+        """Steps done out of the steps this candidate has, e.g. "3 / 9"."""
+        from onboarding.self_onboarding_steps import portal_steps
+
+        steps = portal_steps(self)
+        return f"{sum(step['done'] for step in steps)} / {len(steps)}"
 
 
 def validate_proof_file(value):
@@ -646,6 +661,9 @@ class OnboardingCandidateDetail(HorillaModel):
     roles_responsibilities = models.TextField(
         blank=True, null=True, verbose_name=_("Roles & Responsibilities")
     )
+    # Optional: the candidate's onboarding portal has a Do's & Don'ts step only when one of these is filled
+    dos = models.TextField(blank=True, null=True, verbose_name=_("Do's"))
+    donts = models.TextField(blank=True, null=True, verbose_name=_("Don'ts"))
     background_verification_notes = models.TextField(
         blank=True, null=True, verbose_name=_("Background Verification Notes")
     )

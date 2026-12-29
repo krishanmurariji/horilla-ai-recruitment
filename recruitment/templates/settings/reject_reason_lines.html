@@ -5,7 +5,7 @@
 			<div class="oh-sticky-table__tr">
 				<div class="oh-sticky-table__th">{% trans "Reject Reasons" %}</div>
 				<div class="oh-sticky-table__th">{% trans "Description" %}</div>
-				{% if perms.base.change_department or perms.base.delete_department %}
+				{% if perms.recruitment.add_rejectreason or perms.recruitment.delete_rejectreason %}
 					<div class="oh-sticky-table__th">{% trans "Actions" %}</div>
 				{% endif %}
 			</div>
@@ -15,10 +15,10 @@
 			<div class="oh-sticky-table__tr" draggable="true">
 				<div class="oh-sticky-table__td">{{reason.title}}</div>
 				<div class="oh-sticky-table__td">{{reason.description}}</div>
-				{% if perms.base.change_department or perms.base.delete_department %}
+				{% if perms.recruitment.add_rejectreason or perms.recruitment.delete_rejectreason %}
 					<div class="oh-sticky-table__td">
 						<div class="oh-btn-group">
-							{% if perms.base.change_department %}
+							{% if perms.recruitment.add_rejectreason %}
 							<a
                                 data-toggle="oh-modal-toggle"
                                 data-target="#rejectReasonModal"
@@ -31,7 +31,7 @@
 								<ion-icon name="create-outline"></ion-icon
 							></a>
 							{% endif %}
-							{% if perms.base.delete_deaprtment %}
+							{% if perms.recruitment.delete_rejectreason %}
                             <a data-post-link onclick="return confirm('{% trans "Are you sure want to delete this reason?" %}')"
                                 href="{% url 'delete-reject-reasons' %}?ids={{reason.id}}"
                                 class="oh-btn oh-btn--danger-outline oh-btn--light-bkg w-50"

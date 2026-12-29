@@ -1,0 +1,80 @@
+{% load i18n recruitmentfilters %}
+{# The candidate's profile card on the portal: photo (initials until they add one), name, status, email and phone. #}
+<section class="cp-card cp-profile cp-span-4" id="cpProfile" aria-label="{% trans 'Your profile' %}">
+    <div class="cp-profile__band" aria-hidden="true"></div>
+    <div class="cp-profile__main">
+        <div class="cp-photo">
+            <span class="cp-avatar cp-avatar--xl cp-avatar--me">
+                {% if profile_photo_url %}<img src="{{ profile_photo_url }}" alt="{% trans 'Your photo' %}" />{% else %}<span aria-hidden="true">{{ candidate.get_full_name|initials }}</span>{% endif %}
+            </span>
+            {% if is_candidate_session %}
+            <form
+                id="cpPhotoForm"
+                class="cp-photo__form"
+                method="post"
+                action="{% url 'candidate-portal-photo' %}"
+                enctype="multipart/form-data"
+                hx-post="{% url 'candidate-portal-photo' %}"
+                hx-encoding="multipart/form-data"
+                hx-target="#cpProfile"
+                hx-select="#cpProfile"
+                hx-swap="outerHTML"
+                hx-select-oob="#reloadMessages"
+                data-too-big="{% trans 'The picture is too big. Choose one under 5 MB.' %}"
+                data-failed="{% trans 'That picture could not be uploaded. Choose a JPG, PNG, GIF or WEBP picture under 5 MB.' %}"
+            >
+                {% csrf_token %}
+                <label class="cp-photo__btn" for="cpPhotoInput" title="{% if profile_photo_url %}{% trans 'Change photo' %}{% else %}{% trans 'Add a photo' %}{% endif %}">
+                    <i class="fas fa-camera" aria-hidden="true"></i>
+                </label>
+                <input
+                    type="file"
+                    id="cpPhotoInput"
+                    class="cp-photo__input"
+                    name="photo"
+                    accept="image/jpeg,image/png,image/gif,image/webp"
+                    aria-label="{% if profile_photo_url %}{% trans 'Change photo' %}{% else %}{% trans 'Add a photo' %}{% endif %}"
+                />
+                <noscript><button type="submit" class="cp-btn cp-btn--sm">{% trans "Save photo" %}</button></noscript>
+            </form>
+            <span class="cp-photo__busy" aria-hidden="true"><span class="cp-spinner"></span></span>
+            {% endif %}
+        </div>
+        <div class="cp-profile__who">
+            <h1 class="cp-profile__name">{{ candidate.get_full_name|title }}</h1>
+            <span class="cp-pill cp-pill--{{ candidate_status.tone }}">{{ candidate_status.label }}</span>
+            {% if is_candidate_session %}
+            <label for="cpPhotoInput" class="cp-profile__photo-link">
+                <i class="fas fa-{% if profile_photo_url %}pen{% else %}plus{% endif %}" aria-hidden="true"></i>{% if profile_photo_url %}{% trans "Change photo" %}{% else %}{% trans "Add a photo" %}{% endif %}
+            </label>
+            {% endif %}
+            <p class="cp-profile__error" role="alert"{% if not photo_error %} hidden{% endif %}><i class="fas fa-circle-exclamation" aria-hidden="true"></i><span>{{ photo_error|default:"" }}</span></p>
+        </div>
+    </div>
+    {% if journey %}
+    <ol class="cp-journey" aria-label="{% trans 'Your progress' %}">
+        {% for step in journey %}
+        <li class="cp-journey__step is-{{ step.state }}"{% if step.state == "current" %} aria-current="step"{% endif %}>
+            <span class="cp-journey__dot">{% if step.state == "done" %}<i class="fas fa-check" aria-hidden="true"></i>{% endif %}</span>
+            <span class="cp-journey__label">{{ step.label }}</span>
+        </li>
+        {% endfor %}
+    </ol>
+    {% endif %}
+    {% if candidate.email or candidate.mobile %}
+    <ul class="cp-contact">
+        {% if candidate.email %}
+        <li>
+            <span class="cp-contact__icon"><i class="fas fa-envelope" aria-hidden="true"></i></span>
+            <span class="cp-contact__text"><small>{% trans "Email" %}</small><a href="mailto:{{ candidate.email }}">{{ candidate.email }}</a></span>
+        </li>
+        {% endif %}
+        {% if candidate.mobile %}
+        <li>
+            <span class="cp-contact__icon"><i class="fas fa-phone" aria-hidden="true"></i></span>
+            <span class="cp-contact__text"><small>{% trans "Phone" %}</small><a href="tel:{{ candidate.mobile }}">{{ candidate.mobile }}</a></span>
+        </li>
+        {% endif %}
+    </ul>
+    {% endif %}
+</section>

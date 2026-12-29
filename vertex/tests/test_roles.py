@@ -118,43 +118,49 @@ class ScreenAccessTests(RoleMatrixBase):
         self.check_matrix("project page", self.project.get_absolute_url(), everyone_with_view - {"acct", "desk"})
         # members only: HR and leadership see every project, the others only their own
         self.check_matrix("other project", self.other.get_absolute_url(), {"hr", "boss", "ceo", "pm"})
-        self.check_matrix("new project", reverse("vertex-project-new"), {"hr"}, hx=True, marker="vm__head")
+        # the PM creates projects (use case study UC-01); HR only views them
+        self.check_matrix("new project", reverse("vertex-project-new"), {"pm"}, hx=True, marker="vm__head")
         self.check_matrix(
-            "edit project", reverse("vertex-project-edit", args=[self.project.pk]), {"hr", "pm"},
+            "edit project", reverse("vertex-project-edit", args=[self.project.pk]), {"pm"},
             hx=True, marker="vm__head",
         )
         self.check_matrix(
-            "edit other project", reverse("vertex-project-edit", args=[self.other.pk]), {"hr", "pm"},
+            "edit other project", reverse("vertex-project-edit", args=[self.other.pk]), {"pm"},
             hx=True, marker="vm__head",
         )
 
     def test_workspace_modals(self):
         pk = self.project.pk
-        self.check_matrix("add member", reverse("vertex-member-add", args=[pk]), {"hr", "pm"}, hx=True, marker="vm__head")
+        self.check_matrix("add member", reverse("vertex-member-add", args=[pk]), {"pm"}, hx=True, marker="vm__head")
         self.check_matrix(
-            "add document", reverse("vertex-document-add", args=[pk]), {"hr", "pm", "lead", "dev", "dev2"},
+            "add document", reverse("vertex-document-add", args=[pk]), {"pm", "lead", "dev", "dev2"},
             hx=True, marker="vm__head",
         )
-        self.check_matrix("schedule call", reverse("vertex-call-add", args=[pk]), {"hr", "pm"}, hx=True, marker="vm__head")
+        self.check_matrix("schedule call", reverse("vertex-call-add", args=[pk]), {"pm"}, hx=True, marker="vm__head")
 
     def test_status_updates_hiring_and_resources(self):
         self.check_matrix("status list", reverse("vertex-status-list"), ALL - {"none", "acct", "desk"}, hx=True)
         self.check_matrix(
             "new status update", reverse("vertex-status-new"), {"pm", "lead", "dev", "dev2"}, hx=True, marker="vm__head"
         )
-        self.check_matrix("hiring list", reverse("vertex-hiring-list"), {"hr", "pm"}, hx=True)
-        self.check_matrix("raise request", reverse("vertex-hiring-new"), {"hr", "pm"}, hx=True, marker="vm__head")
+        self.check_matrix("hiring list", reverse("vertex-hiring-list"), {"hr", "pm", "boss", "ceo"}, hx=True)
+        # HR manages hiring requests but does not raise them
+        self.check_matrix("raise request", reverse("vertex-hiring-new"), {"pm"}, hx=True, marker="vm__head")
         self.check_matrix("resource visibility", reverse("vertex-resources"), {"hr", "pm", "boss", "ceo"})
 
     def test_reviews_and_minutes(self):
-        self.check_matrix("review list", reverse("vertex-review-list"), {"hr", "pm", "lead", "dev", "dev2", "boss"}, hx=True)
-        self.check_matrix("request review", reverse("vertex-review-new"), {"hr"}, hx=True, marker="vm__head")
+        self.check_matrix(
+            "review list", reverse("vertex-review-list"), {"hr", "pm", "lead", "dev", "dev2", "boss", "ceo"}, hx=True
+        )
+        self.check_matrix("request review", reverse("vertex-review-new"), {"hr", "pm", "ceo"}, hx=True, marker="vm__head")
         self.check_matrix("minutes list", reverse("vertex-minutes-list"), {"hr", "pm"}, hx=True)
         self.check_matrix("new minutes", reverse("vertex-minute-new"), {"hr", "pm"}, hx=True, marker="vm__head")
 
     def test_performance(self):
-        self.check_matrix("feedback list", reverse("vertex-feedback-list"), {"hr", "pm", "lead"}, hx=True)
-        self.check_matrix("new feedback", reverse("vertex-feedback-new"), {"hr", "pm", "lead"}, hx=True, marker="vm__head")
+        self.check_matrix("feedback list", reverse("vertex-feedback-list"), {"hr", "pm", "lead", "ceo"}, hx=True)
+        self.check_matrix(
+            "new feedback", reverse("vertex-feedback-new"), {"hr", "pm", "lead", "ceo"}, hx=True, marker="vm__head"
+        )
         self.check_matrix("report list", reverse("vertex-performance-list"), {"hr"}, hx=True)
         self.check_matrix("generate report", reverse("vertex-performance-generate"), {"hr"}, hx=True, marker="vm__head")
         self.check_matrix("pip list", reverse("vertex-pip-list"), {"hr"}, hx=True)
@@ -285,13 +291,13 @@ class WorkflowAsEachUserTests(RoleMatrixBase):
                   {"title": "Nope", "call_type": "customer", "scheduled_at": "2026-12-01T10:00", "duration_minutes": 30}, hx=True)
         self.assertFalse(ProjectCall.objects.filter(title="Nope").exists())
 
-    def test_the_pm_cannot_manage_a_project_they_do_not_lead_but_hr_can(self):
+    def test_the_pm_cannot_manage_a_project_they_do_not_lead_and_hr_only_views_projects(self):
         mine = ProjectMember.objects.get(project=self.other, employee=self.people["pm"])
         mine.role_on_project = "developer"
         mine.save()
         url = reverse("vertex-project-edit", args=[self.other.pk])
         self.assertFalse(self.can_open("pm", url, hx=True, marker="vm__head"))
-        self.assertTrue(self.can_open("hr", url, hx=True, marker="vm__head"))
+        self.assertFalse(self.can_open("hr", url, hx=True, marker="vm__head"))
 
     def test_business_person_never_sees_internal_documents_or_internal_status_detail(self):
         ProjectDocument.objects.create(project=self.project, title="Secret spec", visibility=Visibility.INTERNAL,
@@ -373,11 +379,17 @@ class WorkflowAsEachUserTests(RoleMatrixBase):
                    "assigned_to": self.people["lead"].pk, "notes": "Q4"}, hx=True)
         review = ReviewRequest.objects.get()
         url = review.get_absolute_url()
-        for who, expected in (("hr", 200), ("lead", 200), ("dev", 200), ("boss", 200), ("pm", 404), ("dev2", 404)):
+        # the PM requests reviews too, so sees every request (as in Vertex)
+        for who, expected in (("hr", 200), ("lead", 200), ("dev", 200), ("boss", 200), ("pm", 200), ("dev2", 404)):
             self.assertEqual(self.get(who, url).status_code, expected, who)
         self.assertEqual(self.get("biz", url).status_code in (302, 403, 404), True)
         # the reviewed person answers the invitation once it is scheduled; nobody else may
+        # HR requests, the project's PM schedules (HR may not)
         self.post("hr", reverse("vertex-review-schedule", args=[review.pk]),
+                  {"title": "Review", "scheduled_at": "2026-12-01T10:00", "duration_minutes": 30})
+        review.refresh_from_db()
+        self.assertEqual(review.status, "open")
+        self.post("pm", reverse("vertex-review-schedule", args=[review.pk]),
                   {"title": "Review", "scheduled_at": "2026-12-01T10:00", "duration_minutes": 30})
         review.refresh_from_db()
         self.assertEqual(review.status, "scheduled")

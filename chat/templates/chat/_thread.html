@@ -10,7 +10,7 @@
             <span class="ch-avatar">{{ title|chat_initials }}</span>
         {% endif %}
         <div class="ch-thread__who"{% if conversation.kind == "group" %} data-ch-info="{{ conversation.pk }}" role="button" tabindex="0"{% endif %}>
-            <div class="ch-thread__name">{{ title }}{% if tag %} <span class="ch-tag ch-tag--accent">{{ tag }}</span>{% endif %}</div>
+            <div class="ch-thread__name"><span class="ch-name-text">{{ title }}</span>{% if tag %}<span class="ch-tag ch-tag--accent">{{ tag }}</span>{% endif %}</div>
             <div class="ch-thread__sub" id="chThreadSub" data-default="{% if conversation.kind == 'group' %}{% blocktrans count n=members|length %}{{ n }} member{% plural %}{{ n }} members{% endblocktrans %}{% elif other_gone %}{% trans 'No longer available' %}{% else %}{{ other.subtitle }}{% endif %}">
                 {% if conversation.kind == "group" %}{% blocktrans count n=members|length %}{{ n }} member{% plural %}{{ n }} members{% endblocktrans %}{% elif other_gone %}{% trans "No longer available" %}{% else %}{{ other.subtitle }}{% endif %}
             </div>
