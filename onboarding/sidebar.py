@@ -47,17 +47,17 @@ def menu_accessibilty(
     request, _menu: str = "", user_perms: PermWrapper = [], *args, **kwargs
 ) -> bool:
     return (
-        is_taskmanager(request.user)
-        or "recruitment" in user_perms
+        "recruitment" in user_perms
         or "onboarding" in user_perms
+        or is_taskmanager(request.user)
     )
 
 
 def onboarding_view_accessibility(
     request, _submenu: dict = {}, user_perms: PermWrapper = [], *args, **kwargs
 ) -> bool:
-    return is_taskmanager(request.user) or request.user.has_perm(
-        "onboarding.view_onboardingstage"
+    return request.user.has_perm("onboarding.view_onboardingstage") or is_taskmanager(
+        request.user
     )
 
 

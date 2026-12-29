@@ -100,13 +100,12 @@ def tracking_accessibility(request, submenu, user_perms, *args, **kwargs):
     """
     Determine if late come/early out tracking is enabled and user has access.
     """
-    tracking_enabled = enable_late_come_early_out_tracking(None).get("tracking")
     has_access = (
         request.user.is_superuser
         or request.user.has_perm("attendance.view_attendancelatecomeearlyout")
         or is_reportingmanager(request.user)
     )
-    return tracking_enabled and has_access
+    return has_access and enable_late_come_early_out_tracking(None).get("tracking")
 
 
 # ---------------------------------------------------------------------------

@@ -7,6 +7,7 @@ from base.html_sanitizer import sanitize_html as _sanitize_html
 from base.methods import get_pagination, with_permission_keys
 from base.models import MultipleApprovalManagers
 from employee.models import Employee, EmployeeWorkInformation
+from horilla.config import once_per_menu
 from horilla.menu.settings_menu import get_settings_menu
 
 register = template.Library()
@@ -41,6 +42,7 @@ def is_manager_of(user, instance, field_name="employee_id"):
 
 
 @register.filter(name="is_reportingmanager")
+@once_per_menu
 def is_reportingmanager(user):
     """
 

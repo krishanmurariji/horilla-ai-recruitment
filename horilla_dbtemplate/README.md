@@ -27,14 +27,14 @@ Add the loader class to the Django template engine’s `OPTIONS["loaders"]`. The
 
 `horilla_dbtemplate.loaders.Loader`
 
-Place it according to product rules: usually **first among custom loaders** so active DB templates override packaged files. Exact `TEMPLATES` structure depends on your Horilla project; search the repo for `Loader` or `horilla_dbtemplate.loaders`.
+Place it according to product rules: usually **first among custom loaders** so active DB templates override packaged files. Keep it **outside** `django.template.loaders.cached.Loader` (which wraps the file loaders in `horilla/settings/base.py`); inside it, a DB edit would show only after a restart. Exact `TEMPLATES` structure depends on your Horilla project; search the repo for `Loader` or `horilla_dbtemplate.loaders`.
 
 ---
 
 ## High-level behaviour
 
 1. **Site resolution** (`utils/site.py`): from the current request host (and optionally `X-Forwarded-Host` / port), find a `Site` whose `domain` matches. If none match, resolved site is **`None`** → loader will not use site-scoped DB rows for that request; only global DB rows and then other loaders apply.
-2. **Loader** (`loaders.py`): tries **cache** → **“not found” sentinel** → DB queries (site-specific then global, language-specific then language-agnostic) → raises `TemplateDoesNotExist` so the engine tries the next loader (e.g. filesystem).
+2. **Loader** (`loaders.py`): reads the **names** the database serves right now (active, within schedule) with one small query per request; any other name goes straight to the next loader. For those names it tries **cache** and **“not found” sentinel** (one query for both) → DB queries (site-specific then global, language-specific then language-agnostic) → raises `TemplateDoesNotExist` so the engine tries the next loader (e.g. filesystem).
 3. **Serving rules**: only **`state=active`** templates are returned; `active_from` / `active_until` must include “now” (`is_schedulable_active`).
 4. **Cache** (`utils/cache.py`): keys are `horilla_dbtemplate::<slugified_name>::<site_pk|global>::<slugified_lang>`. Invalidation must cover **all locale variants** in `LANGUAGES` plus `LANGUAGE_CODE`, because the loader uses `get_language()` while many rows use blank `language`.
 5. **Signals** (`signals.py`): on **`post_save`** and **`m2m_changed`** (`Template.sites`), caches are cleared immediately; **warming** runs inside **`transaction.on_commit`** so M2M matches the DB after admin `ModelForm` saves.
@@ -46,6 +46,7 @@ flowchart LR
         M[Middleware sets thread_local.request]
     end
     subgraph loader["loaders.Loader"]
+        S[Names served now, read once per request]
         C[Cache get]
         N[Not-found sentinel]
         DB[(Template ORM)]
@@ -57,7 +58,9 @@ flowchart LR
         OC[on_commit warm]
     end
     R --> M
-    M --> C
+    M --> S
+    S -->|name not served| TDNE
+    S -->|name served| C
     C -->|miss| N
     N --> DB
     DB -->|miss| TDNE
@@ -81,7 +84,7 @@ Paths are relative to **`horilla_dbtemplate/`**.
 | **`signals.py`** | Connects **`post_save`**, **`pre_delete`**, **`m2m_changed`** on `Template.sites`: invalidate wide, then **`on_commit`** refresh cache for the saved row’s **current** sites/languages. |
 | **`loaders.py`** | Django **`BaseLoader`** subclass: thread-local request, site + language, cache layer, DB query order, analytics update on successful DB read, `TemplateDoesNotExist` fallback. |
 | **`conf.py`** | `HORILLA_DBTEMPLATE_*` settings → cache backend name, `AUTO_POPULATE_CONTENT`, **`get_cache()`**. |
-| **`utils/cache.py`** | Cache key helpers, **`remove_cached_template`** (all sites × all request languages), **`warm_template_cache`**, **`add_template_to_cache`**, `set_and_return` for loader; optional `request_finished` → **`cache.close`** for locmem-style backends. |
+| **`utils/cache.py`** | Cache key helpers, **`once_per_request`** (what the loader remembers on the current request; `remove_cached_template` forgets it), **`remove_cached_template`** (all sites × all request languages), **`warm_template_cache`**, **`add_template_to_cache`**, `set_and_return` for loader; optional `request_finished` → **`cache.close`** for locmem-style backends. |
 | **`utils/site.py`** | **`get_request_host`**, **`get_site_for_request`** (proxy-aware). |
 | **`utils/template.py`** | **`check_template_syntax`** for admin bulk action. |
 | **`utils/__init__.py`** | Package marker for utilities. |
@@ -113,7 +116,7 @@ Paths are relative to **`horilla_dbtemplate/`**.
 
 - **Key shape**: `horilla_dbtemplate::{slugify(template_name)}::{site_id|global}::{slugify(language_or_all)}`.
 - **Why many languages on delete**: Loader uses `get_language()` (e.g. `en`), not only the model’s `language` field. Invalidation iterates **`_iter_request_language_codes()`** so stale `::en` keys are cleared when `language` on the row is blank.
-- **Warming**: After invalidation, **`warm_template_cache`** repopulates keys for the template’s **current** `sites` only (or global keys if no sites). **Double `on_commit`**: saving in admin can schedule two warms; both should be idempotent (re-set same keys).
+- **Warming**: After invalidation, **`warm_template_cache`** repopulates keys for the template’s **current** `sites` only (or global keys if no sites), and only when the loader is sure to serve it: active, within its schedule and the only row of its name. A draft never reaches the cache. **Double `on_commit`**: saving in admin can schedule two warms; both should be idempotent (re-set same keys).
 
 If you add a new dimension to cache keys (e.g. theme), extend **`get_cache_key`**, **`remove_cached_template`**, and the loader in one pass.
 

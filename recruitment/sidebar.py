@@ -81,15 +81,15 @@ SUBMENUS = [
 def menu_accessibilty(
     request, _menu: str = "", user_perms: PermWrapper = [], *args, **kwargs
 ) -> bool:
-    return is_stagemanager(request.user) or "recruitment" in user_perms
+    return "recruitment" in user_perms or is_stagemanager(request.user)
 
 
 def pipeline_accessibility(
     request, _submenu: dict = {}, user_perms: PermWrapper = [], *args, **kwargs
 ) -> bool:
     _submenu["redirect"] = _submenu["redirect"] + "?closed=false"
-    return is_stagemanager(request.user) or request.user.has_perm(
-        "recruitment.view_recruitment"
+    return request.user.has_perm("recruitment.view_recruitment") or is_stagemanager(
+        request.user
     )
 
 
@@ -103,9 +103,9 @@ def survey_accessibility(
     request, _submenu: dict = {}, user_perms: PermWrapper = [], *args, **kwargs
 ) -> bool:
     _submenu["redirect"] = _submenu["redirect"] + "?closed=false"
-    return is_recruitmentmangers(request.user) or request.user.has_perm(
+    return request.user.has_perm(
         "recruitment.view_recruitmentsurvey"
-    )
+    ) or is_recruitmentmangers(request.user)
 
 
 def recruitment_accessibility(
@@ -120,7 +120,9 @@ def interview_accessibility(
     if request.user.has_perm("recruitment.view_interviewschedule"):
         return True
     employee = getattr(request.user, "employee_get", None)
-    return bool(employee and InterviewSchedule.objects.filter(employee_id=employee).exists())
+    return bool(
+        employee and InterviewSchedule.objects.filter(employee_id=employee).exists()
+    )
 
 
 def stage_accessibility(
@@ -132,13 +134,13 @@ def stage_accessibility(
 def skill_zone_accessibility(
     request, _submenu: dict = {}, user_perms: PermWrapper = [], *args, **kwargs
 ) -> bool:
-    return is_stagemanager(request.user) or request.user.has_perm(
-        "recruitment.view_skillzone"
+    return request.user.has_perm("recruitment.view_skillzone") or is_stagemanager(
+        request.user
     )
 
 
 def dashboard_accessibility(request, submenu, user_perms, *args, **kwargs):
-    return is_stagemanager(request.user) or "recruitment" in user_perms
+    return "recruitment" in user_perms or is_stagemanager(request.user)
 
 
 # ---------------------------------------------------------------------------

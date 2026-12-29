@@ -17,6 +17,7 @@ Like exit_service.py this module knows nothing about screens.
 from datetime import date, timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
@@ -400,16 +401,28 @@ def tasks_state(case):
     return "doing" if started else "todo"
 
 
+def _to_do(employee):
+    return Q(owner_id=employee, status="pending")
+
+
+def _to_approve(employee):
+    return Q(approver_id=employee, status="review")
+
+
 def my_tasks(employee):
     """What is waiting on this person: tasks to do and tasks to approve."""
     base = ExitTask.objects.entire().filter(
         case_id__status="in_progress"
     ).select_related("case_id__employee_id", "owner_id", "approver_id")
-    to_do = base.filter(owner_id=employee, status="pending")
-    to_approve = base.filter(approver_id=employee, status="review")
+    to_do = base.filter(_to_do(employee))
+    to_approve = base.filter(_to_approve(employee))
     return list(to_do.order_by("due_date")), list(to_approve.order_by("due_date"))
 
 
 def has_work(employee):
-    todo, approve = my_tasks(employee)
-    return bool(todo or approve)
+    """Is anything in my_tasks()? Asked for the menu of every page, so without loading it."""
+    return (
+        ExitTask.objects.entire()
+        .filter(_to_do(employee) | _to_approve(employee), case_id__status="in_progress")
+        .exists()
+    )

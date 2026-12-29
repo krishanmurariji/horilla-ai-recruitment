@@ -7,6 +7,7 @@ This page is used to write custom template filters.
 from django import template
 from django.template.defaultfilters import register
 
+from horilla.config import once_per_menu
 from onboarding.models import OnboardingStage
 
 # from django.forms.boundfield
@@ -15,6 +16,7 @@ register = template.Library()
 
 
 @register.filter(name="is_taskmanager")
+@once_per_menu
 def is_taskmanager(user):
     """
     Method to check the user is task manager
