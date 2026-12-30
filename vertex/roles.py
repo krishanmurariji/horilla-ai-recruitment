@@ -77,7 +77,8 @@ ROLES = {
         "view_statusupdate", "add_statusupdate",
         "view_reviewrequest",
         "view_myperformance", "view_selffeedback", "add_selffeedback",
-        "view_appraisal", "view_goal", "view_trainingrecommendation",
+        "view_appraisal", "view_goal", "add_selfgoal", "change_selfgoal", "delete_selfgoal",
+        "view_trainingrecommendation",
     ],
     "Vertex - Business Person": [
         *PROJECTS_VIEW, "view_statusupdate",

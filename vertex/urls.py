@@ -221,6 +221,7 @@ urlpatterns = [
     path("my-appraisals/list/", cbv_mine.MyAppraisalsList.as_view(), name="vertex-my-appraisal-list"),
     path("my-goals/", cbv_mine.MyGoalsView.as_view(), name="vertex-my-goals"),
     path("my-goals/nav/", cbv_mine.MyGoalsNavView.as_view(), name="vertex-my-goal-nav"),
+    path("my-goals/new/", cbv_mine.MyGoalFormView.as_view(), name="vertex-my-goal-new"),
     path("my-goals/list/", cbv_mine.MyGoalsList.as_view(), name="vertex-my-goal-list"),
     path("my-learning/", cbv_mine.MyTrainingView.as_view(), name="vertex-my-training"),
     path("my-learning/nav/", cbv_mine.MyTrainingNavView.as_view(), name="vertex-my-training-nav"),

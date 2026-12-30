@@ -93,7 +93,7 @@
             <div class="vx-hrow__title"><span class="vx-hrow__name">{{ row.name }}</span><span class="vx-code vx-hrow__fullcode">{{ row.code }}</span></div>
             <div class="vx-hrow__sub">{% if row.status != "active" %}{{ row.status_label }}{% elif row.missing %}{{ row.missing }} {% if row.missing == 1 %}{% trans "missing update today" %}{% else %}{% trans "missing updates today" %}{% endif %}{% else %}{% trans "All updates in" %}{% endif %}</div>
           </div>
-          <span class="vx-hpill vx-hpill--{{ row.health }}">{{ row.health_label }}</span>
+          <span class="vx-hpill vx-hpill--{{ row.health }}" title="{{ row.health_hint }}" style="cursor:help">{{ row.health_label }}</span>
         </div>
       {% empty %}
         <div style="padding:0 1.1rem 1rem"><p class="vx-empty">{% trans "No projects to show. Projects you can access will appear here." %}</p></div>

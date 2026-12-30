@@ -68,7 +68,7 @@ class PromotionBase(VertexTestBase):
 
     def data(self, **extra):
         data = {
-            "employee": self.dev.pk, "proposed_position": self.senior.pk, "proposed_salary": "120000",
+            "employee": self.dev.pk, "proposed_position": self.senior.pk, "hike_percent": "12.5",
             "justification": "Consistently delivers and mentors others.",
         }
         data.update(extra)
@@ -100,11 +100,32 @@ class RecommendTests(PromotionBase):
         self.assertEqual(self.count(self.hr), 1)
         self.assertEqual(self.count(self.dev), 0)
 
-    def test_a_manager_can_only_recommend_their_own_reports_but_hr_anyone(self):
+    def test_everyone_hr_and_admins_too_can_only_recommend_their_own_reports(self):
         self.recommend(employee=self.other.pk)
-        self.assertFalse(Promotion.objects.exists())
         self.recommend(who=self.hr, employee=self.other.pk)
-        self.assertEqual(Promotion.objects.get().employee, self.other)
+        self.recommend(who=self.hr, employee=self.dev.pk)  # reports to the manager, who reports to HR
+        self.assertFalse(Promotion.objects.exists())
+        self.recommend(who=self.hr, employee=self.manager.pk)
+        self.assertEqual(Promotion.objects.get().employee, self.manager)
+
+    def test_the_employee_dropdown_lists_only_the_persons_own_reports(self):
+        listed = lambda who: list(access.recommendable_employees(who.employee_user_id))
+        self.assertEqual(listed(self.manager), [self.dev])
+        self.assertEqual(listed(self.hr), [self.manager])
+        page = self.login(self.manager).get(reverse("vertex-promotion-new"), **HX)
+        self.assertContains(page, f'<option value="{self.dev.pk}"')
+        self.assertNotContains(page, f'<option value="{self.other.pk}"')
+        user = self.other.employee_user_id  # an admin nobody reports to
+        user.is_superuser = True
+        user.save()
+        self.assertContains(self.login(self.other).get(reverse("vertex-promotion-new"), **HX), DENIED)
+        self.assertNotContains(self.login(self.other).get(reverse("vertex-promotion-nav"), **HX), "Recommend promotion")
+
+    def test_the_hike_is_kept_as_a_percentage(self):
+        self.recommend(recommendation_type="hike", hike_percent="12.5")
+        promotion = Promotion.objects.get()
+        self.assertEqual((promotion.hike_percent, promotion.proposed_salary), (Decimal("12.50"), None))
+        self.assertContains(self.login(self.manager).get(promotion.get_absolute_url()), "12.50%")
 
     def test_a_developer_cannot_recommend(self):
         self.assertContains(self.login(self.dev).get(reverse("vertex-promotion-new"), **HX), DENIED)
@@ -128,14 +149,16 @@ class RecommendTests(PromotionBase):
 
     def test_the_same_designation_salary_and_text_are_checked(self):
         self.recommend(proposed_position=self.developer.pk)
-        self.recommend(proposed_salary="0")
+        self.recommend(hike_percent="0")
+        self.recommend(hike_percent="-5")
+        self.recommend(hike_percent="120000")  # an amount typed out of habit
         self.recommend(justification="   ")
         self.recommend(justification="j" * 1001)
         self.assertFalse(Promotion.objects.exists())
         page = self.login(self.manager).get(reverse("vertex-promotion-new"), **HX)
         self.assertContains(page, 'maxlength="1000"')
-        self.recommend(justification="j" * 1000, proposed_salary="")
-        self.assertEqual(Promotion.objects.get().proposed_salary, None)
+        self.recommend(justification="j" * 1000, hike_percent="")
+        self.assertEqual(Promotion.objects.get().hike_percent, None)
 
 
 class WorkflowTests(PromotionBase):
@@ -272,6 +295,9 @@ class VisibilityTests(PromotionBase):
         # the reporting manager sees the request but not the figure, since HR recommended it
         self.assertEqual(self.login(self.manager).get(promotion.get_absolute_url()).status_code, 200)
         self.assertFalse(shows(self.manager))
+        Promotion.objects.filter(pk=promotion.pk).update(hike_percent=Decimal("17.25"))
+        self.assertContains(self.login(self.hr).get(promotion.get_absolute_url()), "17.25%")
+        self.assertNotContains(self.login(self.manager).get(promotion.get_absolute_url()), "17.25%")
         mine = self.make(employee=self.manager, proposed_salary=Decimal("43210"))
         self.assertIn("43,210", self.login(self.manager).get(mine.get_absolute_url()).content.decode())
 
@@ -293,6 +319,7 @@ class PagesTests(PromotionBase):
         user = admin.employee_user_id
         user.is_superuser = True
         user.save()
+        report_to(self.other, admin, self.developer)  # recommending needs someone who reports to you, for admins too
         promotion = self.make()
         training = TrainingRecommendation.objects.create(employee=self.dev, skill_gap="g", recommended_training="t")
         client = self.login(admin)
@@ -412,6 +439,12 @@ class SuggestionTests(PromotionBase):
         self.assertEqual(learning.suggest(self.dev, self.manager), [])
         self.assertFalse(TrainingRecommendation.objects.exists())
         self.assertEqual(learning.suggest(self.other, self.manager), [])  # no goals at all
+
+    def test_a_goal_with_several_categories_counts_in_each(self):
+        self.goal("Leadership; Collaboration", 20)
+        self.goal("Leadership", 100)  # Leadership is on 60 on average: no gap
+        created = learning.suggest(self.dev, self.manager)
+        self.assertEqual([t.recommended_training for t in created], ["Stakeholder Communication Program"])
 
     def test_cancelled_and_uncategorised_goals_are_ignored(self):
         self.goal("Leadership", 0, status=GoalStatus.CANCELLED)

@@ -295,6 +295,13 @@ class PayrollExportTests(DashboardBase):
         self.assertEqual(dev_row[6], "12.5")
         self.assertEqual(by_name[self.ann.get_full_name()][6], "")
 
+    def test_the_hike_asked_for_as_a_percentage(self):
+        self.complete(self.dev, 100000, None, hike_percent=Decimal("12.50"))
+        self.complete(self.ann, None, None, hike_percent=Decimal("8.00"))
+        by_name = {row[1]: row for row in self.rows(self.login(self.hr).get(reverse("vertex-payroll-export")))}
+        self.assertEqual(by_name[self.dev.get_full_name()][4:7], ["100000.00", "112500.00", "12.50"])
+        self.assertEqual(by_name[self.ann.get_full_name()][4:7], ["", "", "8.00"])
+
     def test_increment_percent_rounding_and_empty_cases(self):
         self.assertEqual(analytics.increment_percent(Decimal("30000"), Decimal("33333")), Decimal("11.1"))
         self.assertIsNone(analytics.increment_percent(None, Decimal("1")))

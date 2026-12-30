@@ -7,6 +7,7 @@ from django.utils.translation import gettext_lazy as _
 
 from employee.models import Employee
 from vertex.forms import CALL_AGENDA_LIMIT, CALL_TITLE_LIMIT, ModelForm, cap_text, clean_email_list
+from vertex.minutes import split_emails
 from vertex.widgets import StarRatingWidget
 from vertex.models import (
     CodeReview,
@@ -151,6 +152,57 @@ class CodeReviewForm(_RatingsMixin, forms.ModelForm):
         }
 
 
+class AttendeesSelect(forms.SelectMultiple):
+    """
+    Chips over a plain text field of e-mail addresses: typing finds people of the application by name, badge id or
+    e-mail (the select2 of vertex/modal_form.html for ``data-vm-people``), and with ``data-vm-emails`` any other
+    address can be typed. The value going in and out is the comma separated text the field stores.
+    """
+
+    def __init__(self, attrs=None):
+        super().__init__({
+            "data-vm-people": "", "data-vm-emails": "", "class": "w-100",  # not .oh-select: the app would set that up again
+            "data-placeholder": _("Name or e-mail"), **(attrs or {}),
+        })
+        self.emails_of = {}
+
+    def offer(self, people):
+        """The people to choose from: the option's value is the work address, or the person's own without one."""
+        self.emails_of, choices = {}, []
+        for person in people:
+            work = getattr(person, "employee_work_info", None)
+            mails = [(m or "").strip().lower() for m in (getattr(work, "email", ""), person.email)]
+            mails = list(dict.fromkeys(m for m in mails if m))
+            if mails and mails[0] not in self.emails_of:
+                self.emails_of[mails[0]] = mails
+                choices.append((mails[0], str(person).strip()))
+        self.choices = choices
+
+    def format_value(self, value):
+        return value if isinstance(value, (list, tuple)) else split_emails(value)
+
+    def optgroups(self, name, value, attrs=None):
+        # an address stored as the person's other one still shows the person; one of nobody here is its own chip
+        main = {mail: first for first, mails in self.emails_of.items() for mail in reversed(mails)}
+        value = [main.get(mail, mail) for mail in value]
+        known = self.choices
+        self.choices = [*known, *((mail, mail) for mail in value if mail not in self.emails_of)]
+        try:
+            return super().optgroups(name, value, attrs)
+        finally:
+            self.choices = known
+
+    def create_option(self, name, value, *args, **kwargs):
+        option = super().create_option(name, value, *args, **kwargs)
+        if value in self.emails_of:
+            option["attrs"]["data-email"] = " ".join(self.emails_of[value])
+        return option
+
+    def value_from_datadict(self, data, files, name):
+        value = data.getlist(name) if hasattr(data, "getlist") else data.get(name)
+        return ", ".join(value) if isinstance(value, (list, tuple)) else value
+
+
 class MinutesForm(ModelForm):
     vm_icon = "document-text-outline"
     vm_hint = "Capture the notes now; generate the minutes on the next page."
@@ -162,7 +214,7 @@ class MinutesForm(ModelForm):
         fields = ["title", "meeting_date", "location", "attendees", "raw_notes", "minutes_text"]
         widgets = {
             "meeting_date": _DATETIME,
-            "attendees": forms.Textarea(attrs={"rows": 2}),
+            "attendees": AttendeesSelect(),
             "raw_notes": forms.Textarea(attrs={"rows": 8, "style": "min-height:190px"}),
             "minutes_text": forms.Textarea(attrs={"rows": 14, "style": "min-height:280px"}),
         }
@@ -170,6 +222,14 @@ class MinutesForm(ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["raw_notes"].required = True
+        self.fields["attendees"].widget.offer(_people().select_related("employee_work_info"))
+        self.fields["attendees"].help_text = _("Pick people from the list, or type any e-mail address and press Enter.")
         self.fields["minutes_text"].required = False
         if not (self.instance.pk and self.instance.minutes_text):
             del self.fields["minutes_text"]  # nothing to correct before the first generate
+
+    def clean_attendees(self):
+        mails = split_emails(self.cleaned_data["attendees"])
+        stored = split_emails(self.instance.attendees)  # older minutes may hold something else: it does not block a save
+        clean_email_list(", ".join(mail for mail in mails if mail not in stored), limit=len(mails))
+        return ", ".join(mails)

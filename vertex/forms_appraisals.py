@@ -208,7 +208,7 @@ class GoalForm(ModelForm):
     vm_hint = "A goal or KRA with a weight. The weights of one person's active goals in a cycle add up to at most 100."
     vm_add_another = False
     cols = {
-        "employee": 6, "cycle": 6, "title": 12, "category": 6, "weightage": 3, "target_date": 3, "description": 12,
+        "employee": 6, "cycle": 6, "title": 12, "category": 12, "weightage": 6, "target_date": 6, "description": 12,
     }
 
     class Meta:
@@ -227,19 +227,27 @@ class GoalForm(ModelForm):
             cycles = AppraisalCycle.objects.filter(pk=self.instance.cycle_id) | cycles
         self.fields["cycle"].queryset = cycles.distinct()
         self.fields["cycle"].empty_label = _("No cycle")
-        # the category is picked, not typed: the names are the ones Suggest training knows, so a match is guaranteed
+        # categories are picked, not typed: the names are the ones Suggest training knows, so a match is guaranteed
         names = sorted(learning.mapping()["goal"])
-        current = (self.instance.category or "").strip()
-        if current and current not in names:
-            names.append(current)  # an older goal keeps its own wording instead of silently losing it
-        self.fields["category"] = forms.ChoiceField(
-            required=False, label=_("Category (KRA)"), initial=current,
-            choices=[("", _("No category"))] + [(name, name) for name in names],
-            widget=forms.Select(attrs={"class": "oh-select oh-select-2 select2-hidden-accessible"}),
+        current = self.instance.categories
+        names += [name for name in current if name not in names]  # an older goal keeps its own wording
+        self.fields["category"] = forms.MultipleChoiceField(
+            required=False, label=_("Categories (KRA)"), choices=[(name, name) for name in names],
+            widget=forms.SelectMultiple(
+                attrs={"class": "w-100", "data-vm-people": "", "data-placeholder": _("Choose one or more")}
+            ),
             help_text=_("Used to suggest training when the progress of a category stays low."),
         )
+        self.initial["category"] = current  # form.initial wins over field.initial
         if self.instance.pk:
+            self.fields["employee"].queryset = Employee.objects.filter(pk=self.instance.employee_id)
             self.fields["employee"].disabled = True
+
+    def clean_category(self):
+        value = Goal.CATEGORY_SEPARATOR.join(self.cleaned_data["category"])
+        if len(value) > Goal._meta.get_field("category").max_length:
+            raise forms.ValidationError(_("Choose fewer categories."))
+        return value
 
     def clean_title(self):
         value = self.cleaned_data["title"].strip()
@@ -256,7 +264,7 @@ class GoalForm(ModelForm):
 
     def clean(self):
         data = super().clean()
-        employee = self.instance.employee if self.instance.pk else data.get("employee")
+        employee = self.instance.employee if self.instance.employee_id else data.get("employee")
         weight = data.get("weightage")
         if employee is not None and weight:
             used = access.weight_used(employee, data.get("cycle"), exclude_pk=self.instance.pk)
@@ -267,6 +275,18 @@ class GoalForm(ModelForm):
                     % {"name": employee.get_full_name(), "used": used, "left": max(0, 100 - used)},
                 )
         return data
+
+
+class MyGoalForm(GoalForm):
+    """A goal someone sets for themselves: there is nobody to choose, the view gives the person."""
+
+    vm_hint = "A goal for yourself. Your reporting manager sees it too. The weights of your active goals in a cycle add up to at most 100."
+    cols = {**GoalForm.cols, "cycle": 12}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        del self.fields["employee"]
+        self.instance.employee = access.employee_of(_request_user())
 
 
 class GoalProgressForm(ModelForm):

@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from notifications.models import Notification
 
+from employee.models import Employee
 from vertex import access
 from vertex.models import (
     ProjectMember,
@@ -305,6 +306,24 @@ class ResourceVisibilityTests(VertexTestBase):
         self.assertEqual(
             self.login(self.viewer).get(reverse("vertex-resources"), {"availability": "x"}).status_code, 200
         )
+
+    def test_the_list_is_split_into_pages_that_keep_the_filters(self):
+        Employee.objects.bulk_create(
+            Employee(employee_first_name=f"Bench{n:02}", email=f"b{n}@example.com", phone=f"96000000{n:02}") for n in range(25)
+        )
+        client, url = self.login(self.viewer), reverse("vertex-resources")
+        first = client.get(url, {"search": "bench"})
+        self.assertEqual(len(first.context["rows"]), 20)
+        self.assertContains(first, "Showing 1 to 20 of 25 people")
+        self.assertContains(first, "?search=bench&amp;availability=&amp;page=2")
+        self.assertEqual(first.context["buckets"][0]["count"], 25)  # the cards count everyone, not one page
+        second = client.get(url, {"search": "bench", "page": "2"})
+        self.assertEqual(len(second.context["rows"]), 5)
+        shown = {r["employee"].pk for r in first.context["rows"]} | {r["employee"].pk for r in second.context["rows"]}
+        self.assertEqual(len(shown), 25)
+        for odd in ("0", "99", "abc", ""):
+            self.assertEqual(client.get(url, {"page": odd}).status_code, 200)
+        self.assertNotContains(client.get(url, {"search": "paul"}), "Showing 1 to")  # one page: nothing to turn
 
     def test_inactive_employees_are_not_listed(self):
         self.free.is_active = False

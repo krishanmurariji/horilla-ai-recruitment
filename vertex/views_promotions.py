@@ -39,7 +39,7 @@ def promotion_detail(request, pk):
             "can_complete": access.can_complete(request.user, promotion),
             "can_reject": access.can_reject(request.user, promotion),
             "payroll_note": promotion.stage == PromotionStage.COMPLETED
-            and promotion.proposed_salary is not None
+            and (promotion.hike_percent is not None or promotion.proposed_salary is not None)
             and access.can_validate_promotions(request.user),
         },
     )

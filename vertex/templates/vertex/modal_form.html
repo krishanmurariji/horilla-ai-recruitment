@@ -179,12 +179,40 @@
     }
 
     // data-vm-people: pick several people as chips; the search matches the name, badge id or e-mail
-    // (each option's data-email), and the list shows the e-mail under the name
+    // (each option's data-email), and the list shows the e-mail under the name.
+    // data-vm-emails: an address of somebody who is not in the list can be typed as well
+    var validEmail = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
     $(".vm select[data-vm-people]").each(function () {
       var email = function (data) { return data.element ? ($(data.element).attr("data-email") || "") : ""; };
-      $(this).select2({
+      var select = $(this);
+      var typed = function (term) { return String(term || "").trim().toLowerCase(); };
+      var optionOf = function (mail) {
+        return select.find("option").filter(function () {
+          return this.value === mail || ($(this).attr("data-email") || "").split(" ").indexOf(mail) > -1;
+        })[0];
+      };
+      var emails = select.is("[data-vm-emails]");
+      if (emails) {
+        // leaving the field with a whole address typed keeps it, without Enter
+        select.on("select2:closing", function () {
+          var data = select.data("select2");
+          var mail = typed(data && data.$container.find(".select2-search__field").val());
+          if (!validEmail.test(mail)) return;
+          var option = optionOf(mail) || select.append(new Option(mail, mail)).find("option").last()[0];
+          if (option.selected) return;
+          option.selected = true;
+          select.trigger("change");
+        });
+      }
+      select.select2({
         width: "100%",
-        placeholder: $(this).attr("data-placeholder") || "",
+        tags: emails,
+        tokenSeparators: emails ? [",", ";"] : [],
+        createTag: function (params) {  // an address of someone in the list shows that person instead
+          var mail = typed(params.term);
+          return validEmail.test(mail) && !optionOf(mail) ? { id: mail, text: mail } : null;
+        },
+        placeholder: select.attr("data-placeholder") || "",
         closeOnSelect: false,
         matcher: function (params, data) {
           var term = String(params.term || "").trim().toLowerCase();
@@ -199,6 +227,14 @@
           return row;
         },
         templateSelection: function (data) { return data.text; },
+      });
+      // the list stays open for the next choice: start it with an empty search
+      // (on "change": htmxSelect2.js takes every "select2:select" handler off again)
+      select.on("change", function () {
+        var data = select.data("select2");
+        if (!data || !data.isOpen()) return;
+        data.$container.find(".select2-search__field").val("");
+        data.trigger("query", { term: "" });
       });
     });
   });

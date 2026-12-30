@@ -341,8 +341,7 @@ class GoalTests(AppraisalBase):
 
         form = GoalForm()
         values = [value for value, _label in form.fields["category"].choices]
-        self.assertEqual(values[0], "")
-        self.assertEqual(sorted(values[1:]), sorted(learning.mapping()["goal"]))
+        self.assertEqual(values, sorted(learning.mapping()["goal"]))
 
     def test_a_new_goal_cannot_have_a_target_date_in_the_past(self):
         from datetime import timedelta

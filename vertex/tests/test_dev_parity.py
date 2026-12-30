@@ -222,22 +222,22 @@ class PromotionOrHikeTests(PromotionBase):
         self.recommend()
         self.assertEqual(Promotion.objects.get().recommendation_type, "promotion")
 
-    def test_a_hike_needs_the_salary_and_ignores_any_designation_chosen(self):
-        self.recommend(recommendation_type="hike", proposed_salary="")
+    def test_a_hike_needs_the_percentage_and_ignores_any_designation_chosen(self):
+        self.recommend(recommendation_type="hike", hike_percent="")
         self.assertFalse(Promotion.objects.exists())
-        self.recommend(recommendation_type="hike", proposed_salary="115000")  # a designation is still posted
+        self.recommend(recommendation_type="hike", hike_percent="15")  # a designation is still posted
         hike = Promotion.objects.get()
-        self.assertEqual((hike.recommendation_type, hike.proposed_position, hike.proposed_salary), ("hike", None, Decimal("115000.00")))
+        self.assertEqual((hike.recommendation_type, hike.proposed_position, hike.hike_percent), ("hike", None, Decimal("15.00")))
 
     def test_a_promotion_still_needs_a_designation(self):
         self.recommend(recommendation_type="promotion", proposed_position="")
         self.assertFalse(Promotion.objects.exists())
 
     def test_a_promotion_with_a_hike_needs_both(self):
-        self.recommend(recommendation_type="both", proposed_position="", proposed_salary="130000")
-        self.recommend(recommendation_type="both", proposed_salary="")
+        self.recommend(recommendation_type="both", proposed_position="", hike_percent="10")
+        self.recommend(recommendation_type="both", hike_percent="")
         self.assertFalse(Promotion.objects.exists())
-        self.recommend(recommendation_type="both", proposed_salary="130000")
+        self.recommend(recommendation_type="both", hike_percent="10")
         self.assertEqual(Promotion.objects.get().recommendation_type, "both")
 
     def test_an_unknown_type_is_refused(self):
@@ -245,7 +245,7 @@ class PromotionOrHikeTests(PromotionBase):
         self.assertFalse(Promotion.objects.exists())
 
     def test_the_same_designation_check_only_applies_when_a_designation_changes(self):
-        self.recommend(recommendation_type="hike", proposed_position=self.developer.pk, proposed_salary="110000")
+        self.recommend(recommendation_type="hike", proposed_position=self.developer.pk, hike_percent="10")
         self.assertEqual(Promotion.objects.get().recommendation_type, "hike")  # not "already holds this designation"
 
     def test_completing_a_hike_keeps_the_designation_and_the_employee_hears_about_the_salary(self):

@@ -266,6 +266,8 @@ class AppraisalFilter(HorillaFilterSet):
 
 class GoalFilter(HorillaFilterSet):
     search = django_filters.CharFilter(method="filter_search")
+    # a goal can have several categories, so one of them is enough to match
+    category = django_filters.CharFilter(lookup_expr="icontains", label=_("Category"))
 
     class Meta:
         model = Goal

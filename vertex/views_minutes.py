@@ -7,6 +7,8 @@ them (the same ownership rule as ArielVertex, which also applies to admins).
 """
 
 from django.contrib import messages
+from django.db.models import Q
+from django.db.models.functions import Lower
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -104,7 +106,9 @@ def minutes_send(request, pk):
         subject = f"Minutes of meeting — {minute.title}"
         body = f"Please find the minutes of '{minute.title}' below.\n\n{minute.minutes_text}"
         me = access.employee_of(request.user)
-        internal = Employee.objects.filter(email__in=emails, is_active=True)
+        internal = Employee.objects.filter(is_active=True).annotate(
+            own_mail=Lower("email"), work_mail=Lower("employee_work_info__email")
+        ).filter(Q(own_mail__in=emails) | Q(work_mail__in=emails))
         notify_employees(me, internal, subject, "/vertex/minutes/", email=False)  # the minutes mail below carries the text
         emailed = send_plain_email(emails, subject, body, tag=_("Meeting minutes"), minutes=True)
         minute.status = MinuteStatus.SENT

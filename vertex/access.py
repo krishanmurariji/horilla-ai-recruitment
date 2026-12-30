@@ -667,7 +667,19 @@ def assignable_employees(user):
     return reports_of(user)
 
 
+def can_set_own_goal(user):
+    return user.has_perm("vertex.add_selfgoal") and employee_of(user) is not None
+
+
+def set_by_self(user, goal):
+    """A goal this person set for themselves; one their manager gave them is the manager's to change."""
+    me = employee_of(user)
+    return me is not None and goal.employee_id == me.pk and goal.assigned_by_id == me.pk
+
+
 def can_edit_goal(user, goal):
+    if user.has_perm("vertex.change_selfgoal") and set_by_self(user, goal):
+        return True
     return user.has_perm("vertex.change_goal") and (
         sees_all_goals(user) or is_manager_of(user, goal.employee)
     )
@@ -680,6 +692,8 @@ def can_update_goal_progress(user, goal):
 
 
 def can_delete_goal(user, goal):
+    if user.has_perm("vertex.delete_selfgoal") and set_by_self(user, goal):
+        return True
     return user.has_perm("vertex.delete_goal") and (
         sees_all_goals(user) or is_manager_of(user, goal.employee)
     )
@@ -746,13 +760,11 @@ def can_see_salary(user, promotion):
 
 
 def recommendable_employees(user):
-    """Who may be put forward: anyone for HR / leadership, otherwise the people who report to you."""
+    """Who may be put forward: the people who report to you, for everyone (HR, leadership and admins too)."""
     from employee.models import Employee
 
     if not user.has_perm("vertex.add_promotion"):
         return Employee.objects.none()
-    if sees_all_promotions(user):
-        return Employee.objects.filter(is_active=True)
     return reports_of(user)
 
 

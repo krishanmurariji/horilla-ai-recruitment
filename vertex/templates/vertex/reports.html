@@ -54,7 +54,7 @@
       <tbody>
         {% for row in projects %}
           <tr><td><b>{{ row.project.code }}</b></td><td><a href="{{ row.project.get_absolute_url }}">{{ row.project.name }}</a></td><td>{{ row.project.client_name|default:"-" }}</td><td>{{ row.project.get_status_display }}</td>
-            <td><span class="vx-dot" style="background:{% if row.project.health == 'green' %}var(--vx-ok){% elif row.project.health == 'amber' %}var(--vx-warn){% else %}var(--vx-bad){% endif %}"></span>{{ row.project.get_health_display }}</td><td>{{ row.members }}</td></tr>
+            <td>{{ row.project.get_health_html }}</td><td>{{ row.members }}</td></tr>
         {% empty %}<tr><td colspan="6" class="vx-empty">{% trans "No projects yet." %}</td></tr>{% endfor %}
       </tbody>
     </table>

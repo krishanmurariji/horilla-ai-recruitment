@@ -85,7 +85,6 @@ def cycle_close(request, pk):
 
 
 @login_required
-@permission_required("vertex.delete_goal")
 @post_only
 def goal_delete(request, pk):
     goal = access.visible_goals(request.user).filter(pk=pk).first()
@@ -93,9 +92,10 @@ def goal_delete(request, pk):
         raise Http404
     if not access.can_delete_goal(request.user, goal):
         return handle_no_permission(request)
+    page = "vertex-my-goals" if access.set_by_self(request.user, goal) else "vertex-goals"
     goal.delete()
     messages.success(request, _("Goal deleted."))
-    return redirect("vertex-goals")
+    return redirect(page)
 
 
 # ---------------------------------------------------------------------------

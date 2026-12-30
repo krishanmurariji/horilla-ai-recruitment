@@ -27,19 +27,22 @@ class PromotionForm(ModelForm):
     vm_icon = "trending-up-outline"
     vm_hint = "Put someone forward for a promotion, a hike or both. HR validates it, leadership approves it, then HR completes it."
     vm_add_another = False
-    cols = {"employee": 6, "recommendation_type": 6, "proposed_position": 6, "proposed_salary": 6, "justification": 12}
+    cols = {"employee": 6, "recommendation_type": 6, "proposed_position": 6, "hike_percent": 6, "justification": 12}
 
     class Meta:
         model = Promotion
-        fields = ["employee", "recommendation_type", "proposed_position", "proposed_salary", "justification"]
-        widgets = {"justification": forms.Textarea(attrs={"rows": 4})}
+        fields = ["employee", "recommendation_type", "proposed_position", "hike_percent", "justification"]
+        widgets = {
+            "justification": forms.Textarea(attrs={"rows": 4}),
+            "hike_percent": forms.NumberInput(attrs={"min": "0.01", "max": "999.99", "step": "0.01"}),
+        }
         labels = {
             "recommendation_type": _("Type"), "proposed_position": _("Proposed designation"),
-            "proposed_salary": _("Proposed salary"), "justification": _("Why this recommendation?"),
+            "hike_percent": _("Salary hike (%)"), "justification": _("Why this recommendation?"),
         }
         help_texts = {
             "proposed_position": _("Needed for a promotion; leave empty for a hike on its own."),
-            "proposed_salary": _("Needed for a hike; optional for a promotion."),
+            "hike_percent": _("Percentage of the current salary, for example 10. Needed for a hike; optional for a promotion."),
         }
 
     def __init__(self, *args, **kwargs):
@@ -48,6 +51,10 @@ class PromotionForm(ModelForm):
         self.fields["proposed_position"].queryset = JobPosition.objects.order_by("job_position")
         self.fields["proposed_position"].required = False
         self.fields["recommendation_type"].required = False  # left out, it is a promotion (as before this field existed)
+        self.fields["hike_percent"].error_messages.update(
+            {code: _("Enter a percentage such as 10 or 12.5, not an amount.")
+             for code in ("max_digits", "max_whole_digits", "max_decimal_places")}
+        )
         cap_text(self, "justification", JUSTIFICATION_LIMIT)
 
     def clean_recommendation_type(self):
@@ -59,10 +66,10 @@ class PromotionForm(ModelForm):
             raise forms.ValidationError(_("Say why this person is being put forward."))
         return value
 
-    def clean_proposed_salary(self):
-        value = self.cleaned_data["proposed_salary"]
+    def clean_hike_percent(self):
+        value = self.cleaned_data["hike_percent"]
         if value is not None and value <= 0:
-            raise forms.ValidationError(_("The proposed salary must be above zero."))
+            raise forms.ValidationError(_("The salary hike must be above zero."))
         return value
 
     def clean(self):
@@ -71,12 +78,12 @@ class PromotionForm(ModelForm):
         kind = data.get("recommendation_type")
         if kind == RecommendationType.HIKE:
             data["proposed_position"] = position = None
-            if data.get("proposed_salary") is None and "proposed_salary" not in self.errors:
-                self.add_error("proposed_salary", _("A hike needs the proposed salary."))
+            if data.get("hike_percent") is None and "hike_percent" not in self.errors:
+                self.add_error("hike_percent", _("A hike needs the hike percentage."))
         elif kind in (RecommendationType.PROMOTION, RecommendationType.BOTH) and position is None:
             self.add_error("proposed_position", _("Choose the designation the person is promoted to."))
-        if kind == RecommendationType.BOTH and data.get("proposed_salary") is None and "proposed_salary" not in self.errors:
-            self.add_error("proposed_salary", _("A promotion with a hike needs the proposed salary."))
+        if kind == RecommendationType.BOTH and data.get("hike_percent") is None and "hike_percent" not in self.errors:
+            self.add_error("hike_percent", _("A promotion with a hike needs the hike percentage."))
         if employee is not None:
             if Promotion.objects.filter(employee=employee, stage__in=OPEN_PROMOTION_STAGES).exists():
                 self.add_error("employee", _("%(name)s already has a promotion being decided.") % {"name": employee.get_full_name()})

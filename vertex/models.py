@@ -52,6 +52,10 @@ class ProjectHealth(models.TextChoices):
     RED = "red", _("Red")
 
 
+# the tooltip wherever a project's health is shown, and the hint under the field where it is chosen
+HEALTH_HINT = _("Green: on track. Amber: some risk, needs attention. Red: off track, needs action now.")
+
+
 class Priority(models.IntegerChoices):
     LOW = 0, _("Low")
     MEDIUM = 1, _("Medium")
@@ -164,8 +168,9 @@ class Project(models.Model):
 
         colour = {"green": "#16a34a", "amber": "#f59e0b", "red": "#dc2626"}.get(self.health, "#6b7280")
         return format_html(
-            '<span style="display:inline-flex;align-items:center;gap:6px">'
+            '<span title="{}" style="display:inline-flex;align-items:center;gap:6px;cursor:help">'
             '<span style="width:9px;height:9px;border-radius:50%;background:{}"></span>{}</span>',
+            HEALTH_HINT,
             colour,
             self.get_health_display(),
         )
@@ -1539,6 +1544,8 @@ class VertexSetting(models.Model):
 # * change_appraisalrelease  release the final rating    (proxy "Appraisal release")
 # * view_goal / add_goal / change_goal / delete_goal     goals and KRAs
 # * view_allgoals       every goal                       (proxy "Goals - all")
+# * add_selfgoal        set a goal for yourself on My Goals              (proxy "Own goals")
+# * change_selfgoal / delete_selfgoal   edit / delete the goals you set for yourself
 # ---------------------------------------------------------------------------
 
 
@@ -1799,6 +1806,8 @@ class GoalStatus(models.TextChoices):
 class Goal(models.Model):
     """A goal / KRA for one employee with a weight (share of the whole) and a progress percentage."""
 
+    CATEGORY_SEPARATOR = "; "
+
     employee = models.ForeignKey(
         "employee.Employee", on_delete=models.CASCADE, related_name="vertex_goals"
     )
@@ -1810,7 +1819,8 @@ class Goal(models.Model):
     )
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True, default="")
-    category = models.CharField(max_length=80, blank=True, default="", help_text=_("KRA category"))
+    # one or more KRA categories, separated by CATEGORY_SEPARATOR; read them through ``categories``
+    category = models.CharField(max_length=500, blank=True, default="", help_text=_("KRA categories"))
     weightage = models.PositiveSmallIntegerField(
         default=10, validators=[MinValueValidator(1), MaxValueValidator(100)],
         help_text=_("Share of the whole, in percent. Active goals of one person in one cycle add up to at most 100."),
@@ -1843,6 +1853,13 @@ class Goal(models.Model):
 
         return reverse("vertex-goal-delete", args=[self.pk])
 
+    @property
+    def categories(self):
+        return [name.strip() for name in self.category.split(self.CATEGORY_SEPARATOR.strip()) if name.strip()]
+
+    def get_categories_display(self):
+        return conditional_escape(", ".join(self.categories)) or "-"
+
     def get_employee_name(self):
         return _person(self.employee)
 
@@ -1869,6 +1886,15 @@ class AllGoals(Goal):
         proxy = True
         verbose_name = _("Goals (all)")
         verbose_name_plural = _("Goals (all)")
+
+
+class SelfGoal(Goal):
+    """Permission switch only: ``add_selfgoal`` sets goals for yourself, ``change_`` / ``delete_`` correct those."""
+
+    class Meta:
+        proxy = True
+        verbose_name = _("Own goal")
+        verbose_name_plural = _("Own goals")
 
 
 # ---------------------------------------------------------------------------
@@ -1920,6 +1946,10 @@ class Promotion(models.Model):
         "base.JobPosition", on_delete=models.PROTECT, related_name="+", verbose_name=_("Proposed designation"),
         null=True, blank=True,
     )
+    hike_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True, verbose_name=_("Salary hike (%)")
+    )
+    # amounts of recommendations made before the hike was asked for as a percentage
     current_salary = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     proposed_salary = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     justification = models.TextField()
@@ -1950,6 +1980,15 @@ class Promotion(models.Model):
     @property
     def is_open(self):
         return self.stage in OPEN_PROMOTION_STAGES
+
+    @property
+    def hike(self):
+        """The hike in percent; for an older recommendation worked out from its two salaries, None if unknown."""
+        from vertex.analytics import increment_percent
+
+        if self.hike_percent is not None:
+            return self.hike_percent
+        return increment_percent(self.current_salary, self.proposed_salary)
 
     def get_absolute_url(self):
         from django.urls import reverse

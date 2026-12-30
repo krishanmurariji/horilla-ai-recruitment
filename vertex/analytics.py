@@ -213,7 +213,9 @@ def payroll_csv():
     writer = csv.writer(buffer)
     writer.writerow(PAYROLL_HEADER)
     for promotion in promotions:
-        percent = increment_percent(promotion.current_salary, promotion.proposed_salary)
+        percent, revised = promotion.hike, promotion.proposed_salary
+        if revised is None and percent is not None and promotion.current_salary:
+            revised = (promotion.current_salary * (100 + percent) / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         writer.writerow(
             [
                 promotion.employee.badge_id or promotion.employee_id,
@@ -221,7 +223,7 @@ def payroll_csv():
                 promotion.get_recommendation_type_display(),
                 _safe_cell(promotion.proposed_position.job_position if promotion.proposed_position_id else ""),
                 "" if promotion.current_salary is None else promotion.current_salary,
-                "" if promotion.proposed_salary is None else promotion.proposed_salary,
+                "" if revised is None else revised,
                 "" if percent is None else percent,
                 promotion.completed_at.date().isoformat() if promotion.completed_at else "",
             ]

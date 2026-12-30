@@ -16,6 +16,7 @@ from django.utils.translation import gettext_lazy as _
 from vertex import access
 from vertex.templatetags.vertex_extras import out_of_five  # the same x.x / 5 as My Summary
 from vertex.models import (
+    HEALTH_HINT,
     AppraisalStage,
     Feedback,
     FeedbackStatus,
@@ -256,7 +257,7 @@ def short_code(code):
 def health_rows(projects, missing):
     rows = [
         {
-            "code": p.code, "short_code": short_code(p.code), "name": p.name, "health": p.health, "health_label": p.get_health_display(), "status": p.status, "status_label": p.get_status_display(),
+            "code": p.code, "short_code": short_code(p.code), "name": p.name, "health": p.health, "health_label": p.get_health_display(), "health_hint": HEALTH_HINT, "status": p.status, "status_label": p.get_status_display(),
             "missing": missing.get(p.pk, 0),
         }
         for p in projects

@@ -40,7 +40,11 @@
     <div class="vx-card vx-card--pad">
       <h2 class="vx-section-title">{% trans "Why" %}</h2>
       <p class="vx-text">{{ promotion.justification }}</p>
-      {% if show_salary and promotion.proposed_salary %}
+      {% if show_salary and promotion.hike is not None %}
+        <hr class="vx-divider">
+        <div class="vx-label">{% trans "Salary hike" %}</div>
+        <p class="vx-big" style="font-size:1.5rem">{{ promotion.hike|floatformat:"-2" }}%</p>
+      {% elif show_salary and promotion.proposed_salary %}
         <hr class="vx-divider">
         <div class="vx-label">{% trans "Proposed salary" %}</div>
         <p class="vx-big" style="font-size:1.5rem">&#8377;{{ promotion.proposed_salary|floatformat:"-2g" }}</p>

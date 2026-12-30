@@ -178,6 +178,7 @@ class ScreenAccessTests(RoleMatrixBase):
         )
         # HR may assign to anyone; the PM only to people who report to them (the demo reporting lines)
         self.check_matrix("assign goal", reverse("vertex-goal-new"), {"hr", "pm"}, hx=True, marker="vm__head")
+        self.check_matrix("own goal", reverse("vertex-my-goal-new"), {"dev", "dev2"}, hx=True, marker="vm__head")
 
     def test_promotions_and_learning(self):
         self.check_matrix("promotion list", reverse("vertex-promotion-list"), {"hr", "pm", "boss", "ceo"}, hx=True)

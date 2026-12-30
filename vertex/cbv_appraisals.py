@@ -472,7 +472,7 @@ class GoalsList(HorillaListView):
         return [
             (_("Employee"), "get_employee_name"),
             (_("Goal"), "title"),
-            (_("Category"), "category"),
+            (_("Category"), "get_categories_display"),
             (_("Cycle"), "get_cycle_name"),
             (_("Weight"), "get_weight_display"),
             (_("Progress"), "get_progress_display"),

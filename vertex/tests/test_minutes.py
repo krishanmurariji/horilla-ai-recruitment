@@ -97,6 +97,50 @@ class MinutesWorkflowTests(VertexTestBase):
         self.assertEqual(minute.attendees, "ann@example.com, outsider@example.org")
         self.assertEqual(minute.minutes_text, "")
 
+    def test_attendees_can_be_picked_and_typed_together(self):
+        minute = self.create(attendees=["ann@example.com", "guest@example.org"])
+        self.assertEqual(minute.attendees, "ann@example.com, guest@example.org")
+
+    def test_a_wrong_address_is_refused_and_the_rest_stays_in_the_form(self):
+        data = {"title": "T", "meeting_date": "2026-11-05T10:30", "raw_notes": "n",
+                "attendees": ["guest@example.org", "not-an-email"]}
+        page = self.client_owner.post(reverse("vertex-minute-new"), data, **HX)
+        self.assertFalse(MeetingMinute.objects.exists())
+        self.assertContains(page, "not-an-email is not a valid email address")
+        self.assertRegex(page.content.decode(), r'value="guest@example\.org"\s+selected')
+
+    def test_the_form_offers_the_people_of_the_application_by_name_and_both_addresses(self):
+        from employee.models import EmployeeWorkInformation
+
+        EmployeeWorkInformation.objects.filter(employee_id=self.ann).update(email="Ann.Work@example.com")
+        page = self.client_owner.get(reverse("vertex-minute-new"), **HX)
+        self.assertContains(page, 'data-email="ann.work@example.com ann@example.com"')
+        self.assertContains(page, "data-vm-emails")
+        # minutes written with the other address, and with something that is no address, still open and save
+        minute = self.create(attendees="ann@example.com")
+        MeetingMinute.objects.filter(pk=minute.pk).update(attendees="ann@example.com, meeting room")
+        page = self.client_owner.get(reverse("vertex-minute-edit", args=[minute.pk]), **HX).content.decode()
+        self.assertRegex(page, r'value="ann\.work@example\.com"[^>]*\sselected')
+        self.assertRegex(page, r'value="meeting room"\s+selected')
+        self.client_owner.post(
+            reverse("vertex-minute-edit", args=[minute.pk]),
+            {"title": "New", "meeting_date": "2026-11-05T10:30", "raw_notes": "n",
+             "attendees": ["ann.work@example.com", "meeting room"]}, **HX,
+        )
+        minute.refresh_from_db()
+        self.assertEqual((minute.title, minute.attendees), ("New", "ann.work@example.com, meeting room"))
+
+    def test_an_attendee_with_a_work_address_gets_the_bell_too(self):
+        from employee.models import EmployeeWorkInformation
+
+        EmployeeWorkInformation.objects.filter(employee_id=self.ann).update(email="Ann.Work@example.com")
+        minute = self.create(attendees="ann.work@example.com")
+        self.act("vertex-minute-generate", minute)
+        self.act("vertex-minute-approve", minute)
+        with mock.patch("vertex.views_minutes.send_plain_email", return_value=1):
+            self.act("vertex-minute-send", minute)
+        self.assertEqual(Notification.objects.filter(recipient=self.ann.employee_user_id).count(), 1)
+
     def test_notes_are_required(self):
         self.create(raw_notes="")
         self.assertFalse(MeetingMinute.objects.exists())

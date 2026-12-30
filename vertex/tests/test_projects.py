@@ -540,3 +540,19 @@ class WorkspaceTests(VertexTestBase):
         self.assertEqual(client.get(reverse("vertex-project-nav"), **HX).status_code, 200)
         listing = client.get(reverse("vertex-project-list"), {"health": "red"}, **HX)
         self.assertNotContains(listing, "WORK")
+
+
+class HealthTooltipTests(VertexTestBase):
+    def test_the_colours_are_explained_wherever_health_is_shown(self):
+        admin = make_employee("Admin", "adm@example.com", "9000000091")
+        user = admin.employee_user_id
+        user.is_superuser = True
+        user.save()
+        project = make_project("HEALTH")
+        client = self.login(admin)
+        for url in (
+            reverse("vertex-project-list"), reverse("vertex-project-card"), project.get_absolute_url(),
+            reverse("vertex-overview"), reverse("vertex-reports"),
+        ):
+            self.assertContains(client.get(url, **HX), 'title="Green: on track. Amber: some risk', msg_prefix=url)
+        self.assertContains(client.get(reverse("vertex-project-new"), **HX), "Green: on track. Amber: some risk")

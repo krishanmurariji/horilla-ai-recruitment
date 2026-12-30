@@ -13,6 +13,12 @@
   .rv-go { background: var(--vx-primary); border-color: var(--vx-primary); color: #fff; font-weight: 600; padding: 0 1.3rem; cursor: pointer; }
   .rv-go:hover { filter: brightness(.93); }
   @media (max-width: 640px) { .rv-search, .rv-select { width: 100%; } .rv-go { width: 100%; } }
+  .rv-pager { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .8rem; margin-top: 1rem; color: var(--vx-muted); font-size: .84rem; }
+  .rv-pager nav, .rv-pager form { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: 0; }
+  .rv-pager .rv-control { height: 36px; }
+  .rv-pager a { display: inline-flex; align-items: center; text-decoration: none; }
+  .rv-pager a:hover { border-color: var(--vx-primary); color: var(--vx-primary); }
+  .rv-pager input[type=number] { width: 68px; }
   .rv-row { display: grid; grid-template-columns: minmax(220px, 1fr) 190px 150px; gap: 1.25rem; align-items: center; padding: .9rem 1.15rem; }
   .rv-row + .rv-row { border-top: 1px solid var(--vx-border); }
   .rv-who { display: flex; gap: .8rem; align-items: center; min-width: 0; }
@@ -70,6 +76,28 @@
       <div class="vx-empty" style="border:0"><ion-icon name="people-outline"></ion-icon>{% trans "No people to show." %}</div>
     {% endfor %}
   </div>
+  {% if rows.paginator.num_pages > 1 %}
+  <div class="rv-pager">
+    <span>{% blocktrans with a=rows.start_index b=rows.end_index n=rows.paginator.count %}Showing {{ a }} to {{ b }} of {{ n }} people{% endblocktrans %}</span>
+    <nav aria-label="{% trans 'Pages' %}">
+      {% if rows.has_previous %}
+      <a class="rv-control" href="?{{ filters }}&amp;page=1">{% trans "First" %}</a>
+      <a class="rv-control" href="?{{ filters }}&amp;page={{ rows.previous_page_number }}">{% trans "Previous" %}</a>
+      {% endif %}
+      <form method="get">
+        <input type="hidden" name="search" value="{{ search }}">
+        <input type="hidden" name="availability" value="{{ availability }}">
+        {% trans "Page" %}
+        <input type="number" class="rv-control" name="page" value="{{ rows.number }}" min="1" max="{{ rows.paginator.num_pages }}" aria-label="{% trans 'Page' %}" onchange="this.form.requestSubmit()">
+        {% trans "of" %} {{ rows.paginator.num_pages }}
+      </form>
+      {% if rows.has_next %}
+      <a class="rv-control" href="?{{ filters }}&amp;page={{ rows.next_page_number }}">{% trans "Next" %}</a>
+      <a class="rv-control" href="?{{ filters }}&amp;page={{ rows.paginator.num_pages }}">{% trans "Last" %}</a>
+      {% endif %}
+    </nav>
+  </div>
+  {% endif %}
 </div>
 </div>
 {% endblock content %}

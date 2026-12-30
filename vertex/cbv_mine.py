@@ -17,17 +17,21 @@ from django.utils.translation import gettext_lazy as _
 
 from horilla.decorators import login_required as login_required_fn
 from horilla.decorators import permission_required as permission_required_fn
+from horilla.methods import handle_no_permission
 from horilla_views.cbv_methods import login_required, permission_required
 from vertex import access
 from vertex.cbv_appraisals import (
     AppraisalsList,
     AppraisalsNavView,
     AppraisalsView,
+    GoalFormView,
     GoalsList,
     GoalsNavView,
     GoalsView,
+    _create_attrs,
 )
 from vertex.cbv_promotions import TrainingList, TrainingNavView, TrainingView
+from vertex.forms_appraisals import MyGoalForm
 
 
 class _MinePage:
@@ -109,12 +113,31 @@ class MyGoalsNavView(_MineNav, GoalsNavView):
     nav_title = _("My Goals")
     list_name = "vertex-my-goal-list"
     group_by_fields = ["status", "cycle", "category"]
+    create_label = _("Assign goal to myself")
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        if access.can_set_own_goal(self.request.user):
+            self.create_attrs = _create_attrs("vertex-my-goal-new")
 
 
 @method_decorator(login_required, name="dispatch")
 @method_decorator(permission_required("vertex.view_goal"), name="dispatch")
 class MyGoalsList(_MineList, GoalsList):
     list_name = "vertex-my-goal-list"
+
+
+@method_decorator(login_required, name="dispatch")
+class MyGoalFormView(GoalFormView):
+    """A goal for yourself. Editing it later uses the ordinary goal form (``access.can_edit_goal``)."""
+
+    form_class = MyGoalForm
+    new_display_title = _("Assign goal to myself")
+
+    def dispatch(self, request, *args, **kwargs):
+        if not access.can_set_own_goal(request.user):
+            return handle_no_permission(request)
+        return super(GoalFormView, self).dispatch(request, *args, **kwargs)
 
 
 # ---- My Learning ----------------------------------------------------------

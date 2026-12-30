@@ -102,7 +102,7 @@
       {% for g in goals %}
         <div class="vx-item vx-item--block" style="margin-bottom:.6rem">
           <div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap">
-            <div style="font-weight:600">{{ g.title }}{% if g.category %} <span class="vx-item__sub">&middot; {{ g.category }}</span>{% endif %}</div>
+            <div style="font-weight:600">{{ g.title }}{% if g.category %} <span class="vx-item__sub">&middot; {{ g.get_categories_display }}</span>{% endif %}</div>
             <div class="vx-chips" style="margin-top:0"><span class="vx-chip">{{ g.get_status_html }}</span></div>
           </div>
           <div class="vx-bar-head" style="margin-top:.4rem"><span>{% trans "Weight" %} {{ g.weightage }}%</span><b>{{ g.progress }}%</b></div>

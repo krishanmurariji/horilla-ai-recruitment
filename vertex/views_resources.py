@@ -5,11 +5,14 @@ Resource request detail (status flow + comment thread) and the Resource Visibili
 (ArielVertex ResourceRequestsController and ResourcesController).
 """
 
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.utils.translation import gettext_lazy as _
 
+from base.methods import paginator_qry
 from horilla.decorators import login_required, permission_required
 from horilla.methods import handle_no_permission
 from horilla.post_only import post_only
@@ -121,7 +124,8 @@ def resource_visibility(request):
         request,
         "vertex/resource_visibility.html",
         {
-            "rows": rows,
+            "rows": paginator_qry(rows, request.GET.get("page")),
+            "filters": urlencode({"search": search, "availability": availability}),
             "buckets": buckets,
             "search": search,
             "availability": availability,

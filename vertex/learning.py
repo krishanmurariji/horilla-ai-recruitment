@@ -14,7 +14,6 @@ weak KRA goal categories (average progress under 60 percent) become suggested tr
 
 import json
 
-from django.db.models import Avg
 from django.utils.translation import gettext as _t
 
 from vertex.models import (
@@ -69,14 +68,14 @@ def find_gaps(employee):
     """[(skill gap text, training, months)] for one employee, from goals and the latest published report."""
     table = mapping()
     gaps = []
-    goals = (
-        Goal.objects.filter(employee=employee).exclude(status=GoalStatus.CANCELLED).exclude(category="")
-        .values("category").annotate(average=Avg("progress")).order_by("category")
-    )
-    for row in goals:
-        if row["average"] is not None and row["average"] < THRESHOLD:
-            training, months = table["goal"].get(row["category"], FALLBACK)
-            gaps.append((_t("%(what)s - goal progress below %(n)s%%") % {"what": row["category"], "n": THRESHOLD}, training, months))
+    progress = {}  # a goal with several categories counts in each of them
+    for goal in Goal.objects.filter(employee=employee).exclude(status=GoalStatus.CANCELLED).exclude(category=""):
+        for category in goal.categories:
+            progress.setdefault(category, []).append(goal.progress)
+    for category, values in sorted(progress.items()):
+        if sum(values) / len(values) < THRESHOLD:
+            training, months = table["goal"].get(category, FALLBACK)
+            gaps.append((_t("%(what)s - goal progress below %(n)s%%") % {"what": category, "n": THRESHOLD}, training, months))
 
     report = (
         PerformanceReport.objects.filter(subject=employee, is_published=True).order_by("period").last()

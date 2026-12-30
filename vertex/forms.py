@@ -12,6 +12,7 @@ from django.utils.translation import gettext_lazy as _
 from base.forms import ModelForm as AppModelForm
 from employee.models import Employee
 from vertex.models import (
+    HEALTH_HINT,
     Project,
     ProjectCall,
     ProjectComment,
@@ -79,6 +80,7 @@ class ProjectForm(ModelForm):
         super().__init__(*args, **kwargs)
         cap_text(self, "description", DESCRIPTION_LIMIT)
         cap_text(self, "notes", NOTES_LIMIT)
+        self.fields["health"].help_text = HEALTH_HINT
         if self.instance.pk:
             # the project code is its identity, as in ArielVertex (update does not change it)
             self.fields["code"].disabled = True
