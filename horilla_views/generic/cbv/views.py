@@ -2249,6 +2249,13 @@ class HorillaFormView(FormView):
             self.get_form().__class__.__module__ + "." + self.form.__class__.__name__
         )
 
+        if (
+            self.dynamic_create_fields
+            and isinstance(self.form, forms.BaseForm)
+            and self.form.is_bound
+            and self.form.errors
+        ):
+            self._offer_dynamic_create(self.form)
         context["dynamic_create_fields"] = self.dynamic_create_fields
         context["form_class_path"] = self.form_class_path
         context["view_id"] = self.view_id
@@ -2286,6 +2293,107 @@ class HorillaFormView(FormView):
         pk = self.kwargs.get("pk")
         return self.model.objects.filter(pk=pk).first()
 
+    def _offer_dynamic_create(self, form):
+        """
+        Give each field of dynamic_create_fields its "Dynamic create" choice, which opens a pop-up to add
+        an option. Done when the form is opened, and again when a refused save shows it once more - only
+        after validation then, because the fields no longer check their options against the database.
+        """
+        dynamic_fields = [
+            dynamic_tuple
+            for dynamic_tuple in self.dynamic_create_fields
+            if not form.is_bound or hasattr(form.fields.get(dynamic_tuple[0]), "queryset")
+        ]
+        for dynamic_tuple in dynamic_fields:
+            view = dynamic_tuple[1]
+            view.display_title = "Dynamic create"
+            field = dynamic_tuple[0]
+            additional_data_fields = []
+            if len(dynamic_tuple) == 3:
+                additional_data_fields = dynamic_tuple[2]
+            key = self.request.session.session_key + "cbv" + field
+            field_instance = form.instance._meta.get_field(field)
+            value = form.initial.get(field, [])
+
+            form_field = forms.ChoiceField
+            if isinstance(field_instance, models.models.ManyToManyField):
+                form_field = forms.MultipleChoiceField
+                if form.instance.pk is not None:
+                    value = list(
+                        getattr(form.instance, field).values_list(
+                            "id", flat=True
+                        )
+                    )
+            else:
+                value = getattr(getattribute(form.instance, field), "pk", value)
+            if form.is_bound:
+                # a refused save: what was just chosen, not what is stored
+                posted = form.fields[field].widget.value_from_datadict(
+                    form.data, form.files, form.add_prefix(field)
+                )
+                posted = posted if isinstance(posted, (list, tuple)) else [posted]
+                chosen = [int(pk) for pk in posted if str(pk).isdecimal()]
+                value = chosen if form_field is forms.MultipleChoiceField else next(iter(chosen), "")
+            CACHE.set(
+                key,
+                {
+                    "dynamic_field": field,
+                    "value": value,
+                    "model": form._meta.model,
+                },
+            )
+
+            # the pop-up is the fixed dynamic-create route, served by any
+            # process: it opens the form view kept here for the session
+            CACHE.set(
+                dynamic_create_cache_key(session_key_of(self.request), field),
+                class_path(view),
+                timeout=FOLLOW_UP_TIMEOUT,
+            )
+            queryset = form.fields[field].queryset
+            choices = [(instance.id, instance) for instance in queryset]
+            choices.insert(0, ("", "Select option"))
+            choices.append(("dynamic_create", "Dynamic create"))
+            attrs = form.fields[field].widget.attrs
+            for data_field in additional_data_fields:
+
+                data_field_attr = form.fields[data_field].widget.attrs
+                if (
+                    f"$('#modalButton{field}Form [name={data_field}]').val(this.value);"
+                    not in data_field_attr.get("onchange", "")
+                ):
+                    data_field_attr["onchange"] = (
+                        data_field_attr.get("onchange", "")
+                        + f"""
+                        if(this.value != 'dynamic_create'){{
+                        $('#modalButton{field}Form [name={data_field}]').val(this.value);
+                        }}
+                    """
+                    )
+
+            form.fields[field] = form_field(
+                choices=choices,
+                label=form.fields[field].label,
+                required=form.fields[field].required,
+            )
+            form.fields[field].widget.option_template_name = (
+                "horilla_widgets/select_option.html",
+            )
+            form.fields[field].widget.attrs = attrs
+            form._bound_fields_cache.pop(field, None)  # validation kept the field as it was
+            form.initial[field] = value
+        for dynamic_tuple in dynamic_fields:
+            field = dynamic_tuple[0]
+            onchange = form.fields[field].widget.attrs.get("onchange", "")
+            if onchange:
+                CACHE.set(
+                    self.request.session.session_key
+                    + "cbv"
+                    + field
+                    + "onchange",
+                    onchange,
+                )
+
     def get_form(self, form_class=None):
 
         pk = self.kwargs.get("pk")
@@ -2307,92 +2415,7 @@ class HorillaFormView(FormView):
                 form.save = MethodType(save, form)
 
             if self.request.method == "GET":
-                [
-                    (
-                        "employee_id",
-                        FormView,
-                    )
-                ]
-                for dynamic_tuple in self.dynamic_create_fields:
-                    view = dynamic_tuple[1]
-                    view.display_title = "Dynamic create"
-                    field = dynamic_tuple[0]
-                    additional_data_fields = []
-                    if len(dynamic_tuple) == 3:
-                        additional_data_fields = dynamic_tuple[2]
-                    key = self.request.session.session_key + "cbv" + field
-                    field_instance = form.instance._meta.get_field(field)
-                    value = form.initial.get(field, [])
-
-                    form_field = forms.ChoiceField
-                    if isinstance(field_instance, models.models.ManyToManyField):
-                        form_field = forms.MultipleChoiceField
-                        if form.instance.pk is not None:
-                            value = list(
-                                getattr(form.instance, field).values_list(
-                                    "id", flat=True
-                                )
-                            )
-                    else:
-                        value = getattr(getattribute(form.instance, field), "pk", value)
-                    CACHE.set(
-                        key,
-                        {
-                            "dynamic_field": field,
-                            "value": value,
-                            "model": form._meta.model,
-                        },
-                    )
-
-                    # the pop-up is the fixed dynamic-create route, served by any
-                    # process: it opens the form view kept here for the session
-                    CACHE.set(
-                        dynamic_create_cache_key(session_key_of(self.request), field),
-                        class_path(view),
-                        timeout=FOLLOW_UP_TIMEOUT,
-                    )
-                    queryset = form.fields[field].queryset
-                    choices = [(instance.id, instance) for instance in queryset]
-                    choices.insert(0, ("", "Select option"))
-                    choices.append(("dynamic_create", "Dynamic create"))
-                    attrs = form.fields[field].widget.attrs
-                    for data_field in additional_data_fields:
-
-                        data_field_attr = form.fields[data_field].widget.attrs
-                        if (
-                            f"$('#modalButton{field}Form [name={data_field}]').val(this.value);"
-                            not in data_field_attr.get("onchange", "")
-                        ):
-                            data_field_attr["onchange"] = (
-                                data_field_attr.get("onchange", "")
-                                + f"""
-                                if(this.value != 'dynamic_create'){{
-                                $('#modalButton{field}Form [name={data_field}]').val(this.value);
-                                }}
-                            """
-                            )
-
-                    form.fields[field] = form_field(
-                        choices=choices,
-                        label=form.fields[field].label,
-                        required=form.fields[field].required,
-                    )
-                    form.fields[field].widget.option_template_name = (
-                        "horilla_widgets/select_option.html",
-                    )
-                    form.fields[field].widget.attrs = attrs
-                    form.initial[field] = value
-                for dynamic_tuple in self.dynamic_create_fields:
-                    field = dynamic_tuple[0]
-                    onchange = form.fields[field].widget.attrs.get("onchange", "")
-                    if onchange:
-                        CACHE.set(
-                            self.request.session.session_key
-                            + "cbv"
-                            + field
-                            + "onchange",
-                            onchange,
-                        )
+                self._offer_dynamic_create(form)
 
             if pk:
                 form.instance = instance
