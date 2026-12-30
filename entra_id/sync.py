@@ -7,7 +7,9 @@ account IT created for them.
 How an account is matched to an employee:
 1. an account already linked to an employee (by its Microsoft user ID) stays with that employee;
 2. otherwise, one of the account's "Other emails" equals the employee's personal email (the one the
-   candidate applied with), ignoring case.
+   candidate applied with), ignoring case;
+3. otherwise, the account's own address is already the Work Email of exactly one employee who has no account
+   yet (people who joined before the sync was used). Sign in with Microsoft matches the same way.
 
 Rules: an empty Work Email is filled in; an equal one is left; a different one is never overwritten,
 only reported. Anything ambiguous (one personal email on two employees, two accounts for one employee,
@@ -155,18 +157,15 @@ def plan(microsoft_users, employees):
             pending.append(account)
 
     # 2. the rest are matched on Other emails
+    unmatched = []  # (account, why Other emails did not help)
     wanted = defaultdict(list)  # employee id -> accounts asking for it
     for account in pending:
         if not account["others"]:
-            result["not_matched"].append(
-                {"account": account["address"], "name": account["name"], "reason": _("No Other emails set in Microsoft")}
-            )
+            unmatched.append((account, _("No Other emails set in Microsoft, and no employee has this Work Email")))
             continue
         matches = sorted({emp_id for other in account["others"] for emp_id in by_personal.get(other, [])})
         if not matches:
-            result["not_matched"].append(
-                {"account": account["address"], "name": account["name"], "reason": _("No employee has this personal email")}
-            )
+            unmatched.append((account, _("No employee has this personal email or Work Email")))
         elif len(matches) > 1:
             names = ", ".join(employees[m]["name"] for m in matches)
             conflict(account, _("Its Other emails match several employees: %(names)s") % {"names": names})
@@ -187,7 +186,25 @@ def plan(microsoft_users, employees):
         else:
             claimed[emp_id] = asking[0]
 
-    # 3. what happens to each matched employee's Work Email
+    # 3. people who already have the account's address as their Work Email; two employees with it are not guessed at
+    for account, reason in unmatched:
+        owners = work_owner.get(account["address"], set())
+        emp_id = next(iter(owners)) if len(owners) == 1 else None
+        if len(owners) > 1:
+            names = ", ".join(employees[m]["name"] for m in sorted(owners))
+            conflict(account, _("It is the Work Email of several employees: %(names)s") % {"names": names})
+        elif emp_id is None:
+            result["not_matched"].append({"account": account["address"], "name": account["name"], "reason": reason})
+        elif emp_id in claimed:
+            conflict(
+                account,
+                _("%(name)s is already linked to %(other)s")
+                % {"name": employees[emp_id]["name"], "other": claimed[emp_id]["address"]},
+            )
+        else:
+            claimed[emp_id] = account
+
+    # 4. what happens to each matched employee's Work Email
     for emp_id, account in claimed.items():
         emp = employees[emp_id]
         address = account["address"]

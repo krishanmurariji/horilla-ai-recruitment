@@ -125,6 +125,23 @@ class PlanTests(IsolatedTestCase):
         self.assertEqual(result["updates"], {})
         self.assertIn("Other", result["conflicts"][0]["reason"])
 
+    def test_an_employee_who_already_has_the_address_as_work_email_is_linked(self):
+        people = {1: emp("G", "g@gmail.com", work="g@co.in"), 2: emp("H", "h@co.in", work="h@co.in")}
+        accounts = [ms_user("o1", "G@co.in"), ms_user("o2", "h@co.in", ["unknown@gmail.com"]), ms_user("o3", "x@co.in")]
+        result = sync.plan(accounts, people)
+        self.assertEqual({emp_id: a["id"] for emp_id, a in result["links"].items()}, {1: "o1", 2: "o2"})
+        self.assertEqual((result["updates"], result["already_set"]), ({}, 2))
+        self.assertEqual([n["account"] for n in result["not_matched"]], ["x@co.in"])
+
+    def test_a_work_email_match_is_never_guessed(self):
+        two = {1: emp("A", "a@gmail.com", work="s@co.in"), 2: emp("B", "b@gmail.com", work="s@co.in")}
+        result = sync.plan([ms_user("o1", "s@co.in")], two)
+        self.assertEqual((result["links"], len(result["conflicts"])), ({}, 1))
+        # Other emails win; the account with the same address is reported
+        one = {1: emp("A", "a@gmail.com", work="a@co.in")}
+        result = sync.plan([ms_user("o1", "a@co.in"), ms_user("o2", "new@co.in", ["a@gmail.com"])], one)
+        self.assertEqual((result["links"][1]["id"], len(result["conflicts"])), ("o2", 1))
+
     def test_a_linked_account_keeps_its_employee_and_beats_other_emails(self):
         employees = {1: emp("G", "changed@gmail.com", link="o1"), 2: emp("H", "h@gmail.com")}
         result = sync.plan(
@@ -670,7 +687,7 @@ class ConnectionMessageTests(IsolatedTestCase):
     def test_nobody_with_other_emails_is_a_warning(self):
         from entra_id.views import connection_message
 
-        self.assertIn("can't match anyone", connection_message({"users": 3, "more": False, "with_other_emails": 0}))
+        self.assertIn("can't match new employees", connection_message({"users": 3, "more": False, "with_other_emails": 0}))
 
 
 @override_settings(ENTRA_SYNC_IN_BACKGROUND=False)

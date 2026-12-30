@@ -59,7 +59,7 @@ def connection_message(result):
     ) % {"count": users}
     if users and not others:
         return text + " " + _(
-            "None has Other emails yet, so the sync can't match anyone: add each new employee's personal email "
+            "None has Other emails yet, so the sync can't match new employees: add each one's personal email "
             "to their Microsoft account under Other emails."
         )
     if others:

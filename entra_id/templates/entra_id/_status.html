@@ -51,7 +51,7 @@
       <div class="ex-tile"><b>{{ latest.not_matched }}</b><span>{% trans "No matching employee" %}</span></div>
     </div>
     {% if not latest.updated and not latest.already_set and latest.microsoft_users %}
-      <div class="ez-alert ez-alert--warn ex-status__hint"><ion-icon name="bulb-outline"></ion-icon><span>{% trans "No Microsoft account matched an employee. HRMS matches an account's Other emails to the employee's personal email, so check that IT added it under Other emails." %}</span></div>
+      <div class="ez-alert ez-alert--warn ex-status__hint"><ion-icon name="bulb-outline"></ion-icon><span>{% trans "No Microsoft account matched an employee. HRMS matches an account's address to the Work Email, or its Other emails to the personal email, so check that one of them is filled in." %}</span></div>
     {% endif %}
   {% endif %}
 </section>

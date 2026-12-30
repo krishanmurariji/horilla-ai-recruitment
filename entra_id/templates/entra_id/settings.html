@@ -183,7 +183,7 @@
             {% if f.non_field_errors %}<span class="ez-error">{{ f.non_field_errors|join:" " }}</span>{% endif %}
           </div>
         </form>
-        <p class="ez-note"><ion-icon name="information-circle-outline"></ion-icon>{% trans "Matches on Other emails: IT adds the employee's personal email there." %}</p>
+        <p class="ez-note"><ion-icon name="information-circle-outline"></ion-icon>{% trans "Matches on the employee's Work Email if they already have one. For new employees, IT adds their personal email under Other emails." %}</p>
       {% endif %}
     </section>
     {% endwith %}
