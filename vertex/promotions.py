@@ -150,5 +150,6 @@ def reject(promotion_id, actor, note):
         _t("The promotion of %(name)s was not approved: %(note)s")
         % {"name": promotion.employee.get_full_name(), "note": note.strip()},
         promotion.get_absolute_url(), icon="trending-up-outline",
+        teams=_t("There is a decision on a promotion you recommended."),
     )
     return promotion

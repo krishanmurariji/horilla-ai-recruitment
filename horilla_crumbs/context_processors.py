@@ -87,6 +87,7 @@ BREADCRUMB_URL_NAMES = {
     "feedback-settings": "Quarterly Feedback",
     "status-update-forms": "Status Update Forms",
     "scheduled-notices": "Scheduled Notices",
+    "teams-notifications": "Teams Notifications",
     "bill-alert-settings": "Bill Alerts",
 }
 

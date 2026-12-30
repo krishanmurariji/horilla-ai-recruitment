@@ -403,6 +403,7 @@ class ReleaseAppraisalFormView(_AppraisalStageForm):
             str(_("Your appraisal for '%(cycle)s' is released. Final rating: %(rating)s / 5."))
             % {"cycle": appraisal.cycle.name, "rating": appraisal.final_rating},
             appraisal.get_absolute_url(), icon="ribbon-outline",
+            teams=_("Your appraisal for '%(cycle)s' is released.") % {"cycle": appraisal.cycle.name},
         )
         messages.success(self.request, _("Final rating released."))
         return self.HttpResponse(RELOAD_PAGE)

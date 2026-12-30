@@ -5,7 +5,8 @@ Vertex on Ariel HR's audit trail. Ariel HR records who created, changed or delet
 django-auditlog (the same log the Employee models use). Vertex models are registered here, always,
 so the trail does not depend on the "tracked models" list an administrator edits in Settings.
 
-* what is not tracked: the job claim rows (VertexSetting), which only hold "last run" dates, and the
+* what is not tracked: the job claim rows (VertexSetting), which only hold "last run" dates, the queue
+  of notices for Teams (TeamsNotice), and the
   auto-maintained "updated at" stamps, which would make every save look like a change.
 * the Teams webhook address of the expense settings is masked, because anyone who knows it can post
   to the channel.
@@ -54,6 +55,7 @@ TRACKED = {
     "Expense": [],
     "ExpenseSetting": [],
     "ScheduledNotice": [],
+    "TeamsNoticeSetting": ["last_error"],
     # the reading's progress and the alert bookkeeping are machinery, not changes to the bill
     "Bill": ["updated_at", "reading", "reading_started_at", "reading_error", "filled_fields", "last_alert"],
 }

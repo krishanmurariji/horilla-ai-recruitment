@@ -31,7 +31,7 @@ class VertexMenuLayoutTests(TestCase):
         self.assertEqual(str(section.title), "Vertex")
         expected = [
             "Appraisal Forms", "Quarterly Feedback", "Status Update Forms", "Vertex Expense", "Bill Alerts",
-            "Scheduled Notices",
+            "Scheduled Notices", "Teams Notifications",
         ]
         self.assertEqual([str(i["label"]) for i in section.items], expected)
         user = get_user_model().objects.create_superuser("menu_admin", "menu@x.example", "pw-Menu-1234")

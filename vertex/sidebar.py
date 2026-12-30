@@ -272,11 +272,16 @@ def bill_alert_settings_accessibility(request, submenu, user_perms, *args, **kwa
     return user.has_perm("vertex.change_billalertsetting") or user.has_perm("vertex.change_billalertsend")
 
 
+def teams_notices_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_teamsnoticesetting")
+
+
 @settings_menu.register
 class VertexSettings:
     """
     Settings > Vertex: the appraisal form templates, the quarterly feedback (self feedback switches and role forms),
-    the status update forms of the departments, the expense settings, scheduled notices and bill alerts.
+    the status update forms of the departments, the expense settings, scheduled notices, bill alerts and
+    the notifications in Teams.
     """
 
     title = _("Vertex")
@@ -312,5 +317,10 @@ class VertexSettings:
             "label": _("Scheduled Notices"),
             "url": reverse_lazy("vertex-scheduled-notices"),
             "accessibility": scheduled_notices_accessibility,
+        },
+        {
+            "label": _("Teams Notifications"),
+            "url": reverse_lazy("vertex-teams-notices"),
+            "accessibility": teams_notices_accessibility,
         },
     ]

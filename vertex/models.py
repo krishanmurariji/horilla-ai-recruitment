@@ -2635,6 +2635,71 @@ class BillAlertSetting(Bill):
 
 
 # ---------------------------------------------------------------------------
+# Vertex notices in Microsoft Teams (Settings > Vertex > Teams Notifications)
+#
+# * view_teamsnoticesetting     the page and the app package for IT
+# * change_teamsnoticesetting   who gets the notices (nobody, a few people, everyone) and the Teams app ID
+# * add_teamsnotice             send yourself a test notification
+# Getting the notices needs no permission.
+# ---------------------------------------------------------------------------
+
+
+class TeamsNoticeMode(models.TextChoices):
+    OFF = "off", _("Off")
+    TRIAL = "trial", _("Trial: only the people chosen below")
+    EVERYONE = "everyone", _("Everyone with a linked Microsoft account")
+
+
+class TeamsNoticeSetting(models.Model):
+    """The one set-up of Vertex notices in Teams (always the row with id 1)."""
+
+    mode = models.CharField(
+        max_length=10, choices=TeamsNoticeMode.choices, default=TeamsNoticeMode.OFF, verbose_name=_("Send to")
+    )
+    people = models.ManyToManyField("employee.Employee", blank=True, related_name="+", verbose_name=_("People in the trial"))
+    app_id = models.CharField(max_length=36, blank=True, default="", verbose_name=_("Teams app ID"))
+    last_error = models.CharField(max_length=500, blank=True, default="", editable=False)
+
+    class Meta:
+        verbose_name = _("Teams notifications")
+        verbose_name_plural = _("Teams notifications")
+        default_permissions = ("view", "change")
+
+    def __str__(self):
+        return str(_("Teams notifications"))
+
+    @classmethod
+    def current(cls):
+        setting, _created = cls.objects.get_or_create(pk=1)
+        return setting
+
+
+class TeamsNotice(models.Model):
+    """One notice on its way to one person's Teams activity feed. Kept for 30 days."""
+
+    PENDING, SENT, FAILED = "pending", "sent", "failed"
+    STATES = ((PENDING, _("Waiting")), (SENT, _("Sent")), (FAILED, _("Not sent")))
+
+    employee = models.ForeignKey("employee.Employee", on_delete=models.CASCADE, related_name="+")
+    text = models.CharField(max_length=150)
+    link = models.CharField(max_length=500, blank=True, default="")
+    state = models.CharField(max_length=10, choices=STATES, default=PENDING)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    next_try_at = models.DateTimeField(null=True, blank=True)
+    error = models.CharField(max_length=500, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = _("Teams test notification")
+        default_permissions = ("add",)
+        indexes = [models.Index(fields=["state", "next_try_at"], name="vertex_teams_notice_due")]
+
+    def __str__(self):
+        return f"{self.employee_id} - {self.state}"
+
+
+# ---------------------------------------------------------------------------
 # Dashboard and talent analytics: permission switches only
 # ---------------------------------------------------------------------------
 

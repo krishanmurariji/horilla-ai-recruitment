@@ -1,7 +1,7 @@
 """
 vertex/notify.py
 
-In-app notifications (the bell) and e-mail for Vertex events. Both are best-effort:
+In-app notifications (the bell), e-mail and Microsoft Teams for Vertex events. All are best-effort:
 a notification or mail problem never breaks the action that caused it.
 """
 
@@ -53,13 +53,17 @@ def _mail_notifications(items):
             logger.exception("Vertex notification mail to %s failed", address)
 
 
-def notify_employees(sender, recipients, verb, redirect="", icon="people-outline", email=True):
+def notify_employees(sender, recipients, verb, redirect="", icon="people-outline", email=True, teams=""):
     """Bell notification to each employee, and the same notice by e-mail (``sender`` is an Employee; None for an
-    automatic job's reminder). ``email=False`` for events that already send their own, fuller mail."""
+    automatic job's reminder). ``email=False`` for events that already send their own, fuller mail.
+
+    The notice also goes to Teams, for those who get Teams notifications. ``teams`` is the shorter text for a notice
+    that holds a reason, a note or a rating (Teams shows it on locked phones); ``teams=None`` keeps it out of Teams."""
     from django.conf import settings
 
     sent = 0
     mails = []
+    told = []
     link = site_link(redirect) if email and getattr(settings, "VERTEX_EMAIL_NOTIFICATIONS", True) else None
     for employee in {e.pk: e for e in recipients if e is not None}.values():
         user = getattr(employee, "employee_user_id", None)
@@ -72,6 +76,7 @@ def notify_employees(sender, recipients, verb, redirect="", icon="people-outline
                 sender or employee, recipient=user, verb=verb, icon=icon, redirect=redirect or "/", **extra
             )
             sent += 1
+            told.append(employee)
         except Exception:
             logger.exception("Vertex notification failed for %s", employee)
             continue
@@ -85,6 +90,10 @@ def notify_employees(sender, recipients, verb, redirect="", icon="people-outline
             run_in_background(_mail_notifications, mails)
         else:
             _mail_notifications(mails)
+    if told and teams is not None:
+        from vertex import teams_notices
+
+        teams_notices.queue(told, teams or verb, redirect)
     return sent
 
 

@@ -834,7 +834,7 @@ class Command(BaseCommand):
             ("vx.lead", "vx.pm", "You are the reviewer for a code review on Dev Kumar.", "/vertex/reviews/", "people-outline"),
         ]
         for recipient, sender, verb, link, icon in rows:
-            notify_employees(p(sender), [p(recipient)], verb, link, icon=icon, email=False)
+            notify_employees(p(sender), [p(recipient)], verb, link, icon=icon, email=False, teams=None)
 
     # ---------------------------------------------------------------- summary
     def summary(self, password):

@@ -179,6 +179,7 @@ def feedback_request_revision(request, pk):
         str(_("Feedback revision requested for %(who)s: %(reason)s"))
         % {"who": feedback.subject.get_full_name(), "reason": feedback.revision_reason},
         feedback.get_absolute_url(),
+        teams=_("Feedback you wrote was sent back for revision."),
     )
     messages.success(request, _("Sent back to the author for revision."))
     return redirect(feedback.get_absolute_url())

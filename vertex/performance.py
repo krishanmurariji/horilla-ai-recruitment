@@ -436,8 +436,15 @@ def evaluate_and_trigger_pip(subject, score, period, actor):
     subject_line = _("Performance Improvement Plan: %(name)s") % {"name": subject.get_full_name()}
     message = f"{subject_line}. {pip.reason}"
     others = [e for e in hr if e != subject]
-    notify_employees(actor, others, message, reverse("vertex-pip"), icon="alert-circle-outline", email=False)  # mailed below
-    notify_employees(actor, [subject], message, reverse("vertex-my-pip"), icon="alert-circle-outline", email=False)
+    # mailed below; Teams gets it without the name, the score and the reason
+    notify_employees(
+        actor, others, message, reverse("vertex-pip"), icon="alert-circle-outline", email=False,
+        teams=_("An improvement plan was started automatically."),
+    )
+    notify_employees(
+        actor, [subject], message, reverse("vertex-my-pip"), icon="alert-circle-outline", email=False,
+        teams=_("There is an update in My Improvement Plans."),
+    )
     emails = [e.email for e in recipients if e.email]
     if emails:
         send_plain_email(emails, subject_line, pip.reason, tag=_("Improvement plan"))

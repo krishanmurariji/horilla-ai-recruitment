@@ -1,0 +1,49 @@
+{% load i18n %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ariel HR</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: "Segoe UI", system-ui, sans-serif; }
+    main { max-width: 22rem; padding: 1.5rem; text-align: center; }
+    h1 { font-size: 1.25rem; margin: 0 0 .5rem; }
+    p { margin: 0 0 1.25rem; line-height: 1.5; }
+    a { display: inline-block; padding: .65rem 1.25rem; border-radius: 6px; background: #1f4e8c; color: #fff; font-weight: 600; text-decoration: none; }
+    a:focus-visible { outline: 3px solid #7aa7e0; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Ariel HR</h1>
+  <p>{% trans "Your notification opens in your browser, where you sign in as usual." %}</p>
+  <a id="open" href="/" target="_blank" rel="noopener">{% trans "Open Ariel HR" %}</a>
+</main>
+<script src="https://res.cdn.office.net/teams-js/2.59.0/js/MicrosoftTeams.min.js" integrity="sha384-uF/e/QuPrfS8PQH8Tn/GHTrmwnGuEB7wAGqVCVj8Y39Fgwsz86rr5w4sZ1EN1ewZ" crossorigin="anonymous"></script>
+<script>
+  // The page a notice is about comes from the link, so only a page of this site is accepted.
+  function pageOf(path) {
+    try {
+      var url = new URL(path || "/", location.origin);
+      return url.origin === location.origin ? url.href : location.origin + "/";
+    } catch (error) {
+      return location.origin + "/";
+    }
+  }
+  if (window.microsoftTeams) {
+    microsoftTeams.app.initialize().then(function () {
+      return microsoftTeams.app.getContext();
+    }).then(function (context) {
+      microsoftTeams.app.notifySuccess();
+      var path = context.page && context.page.subPageId;
+      if (!path) return;
+      var link = document.getElementById("open");
+      link.href = pageOf(path);
+      // straight on when Teams allows it; the button stays for when it does not
+      microsoftTeams.app.openLink(link.href).catch(function () {});
+    }).catch(function () {});
+  }
+</script>
+</body>
+</html>

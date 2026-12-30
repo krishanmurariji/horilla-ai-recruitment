@@ -34,11 +34,12 @@ class SweepTests(RoleMatrixBase):
     def test_anonymous_never_gets_a_page_or_500(self):
         bad = []
         client = Client()
+        public = {"vertex-teams-open"}  # the page Teams opens: no data, only a button to Ariel HR
         for name, conv in _names():
             url = self._url(name, conv, self.project.pk)
             for hx in (False, True):
                 r = client.get(url, **(HX if hx else {}))
-                if r.status_code >= 500 or r.status_code == 200:
+                if r.status_code >= 500 or (r.status_code == 200 and name not in public):
                     bad.append((name, url, hx, r.status_code))
         self.assertEqual(bad, [], f"anonymous reachable/500: {bad}")
 

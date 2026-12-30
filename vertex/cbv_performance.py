@@ -447,6 +447,7 @@ class PipFormView(VertexModal, HorillaFormView):
                 me, [pip.subject],
                 str(_("A Performance Improvement Plan was created for you: %(reason)s")) % {"reason": pip.reason},
                 reverse("vertex-my-pip"), icon="trending-up-outline",
+                teams=_("There is an update in My Improvement Plans."),
             )
             messages.success(self.request, _("Improvement plan created."))
         else:

@@ -27,6 +27,7 @@ from vertex import (
     views_reviews,
     views_self_feedback,
     views_status_forms,
+    views_teams_notices,
 )
 
 urlpatterns = [
@@ -139,6 +140,10 @@ urlpatterns = [
     # appraisal cycles
     path("scheduled-notices/", views_notices.scheduled_notices_page, name="vertex-scheduled-notices"),
     path("scheduled-notices/<int:pk>/cancel/", views_notices.scheduled_notice_cancel, name="vertex-scheduled-notice-cancel"),
+    path("teams-notifications/", views_teams_notices.teams_notices_page, name="vertex-teams-notices"),
+    path("teams-notifications/test/", views_teams_notices.teams_notice_test, name="vertex-teams-notice-test"),
+    path("teams-notifications/app-package/", views_teams_notices.teams_app_package, name="vertex-teams-app-package"),
+    path("teams-notifications/open/", views_teams_notices.open_page, name="vertex-teams-open"),  # the tab inside Teams
     path("appraisal-forms/", views_appraisals.appraisal_forms_page, name="vertex-appraisal-forms"),
     path("status-update-forms/", views_status_forms.status_forms_page, name="vertex-status-forms"),
     path("appraisal-cycles/", cbv_appraisals.CyclesView.as_view(), name="vertex-cycles"),

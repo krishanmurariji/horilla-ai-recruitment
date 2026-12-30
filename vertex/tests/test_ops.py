@@ -103,11 +103,11 @@ class AuditTests(OpsBase):
     def entries(self, model, **extra):
         return LogEntry.objects.filter(content_type__model=model.__name__.lower(), **extra)
 
-    def test_every_vertex_model_is_on_the_trail_except_the_job_claims(self):
+    def test_every_vertex_model_is_on_the_trail_except_the_machinery(self):
         models = {
             m.__name__ for m in apps.get_app_config("vertex").get_models() if not m._meta.proxy
         }
-        self.assertEqual(models - set(audit.TRACKED), {"VertexSetting"})
+        self.assertEqual(models - set(audit.TRACKED), {"VertexSetting", "TeamsNotice"})
         for name in audit.TRACKED:
             self.assertTrue(auditlog.contains(apps.get_model("vertex", name)), name)
 

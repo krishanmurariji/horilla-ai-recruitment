@@ -126,6 +126,7 @@ def self_feedback_send_back(request, pk):
         % {"period": self_feedback.period, "reason": self_feedback.revision_reason},
         self_feedback.get_absolute_url(),
         icon="person-circle-outline",
+        teams=_("Your self feedback for %(period)s was sent back for revision.") % {"period": self_feedback.period},
     )
     messages.success(request, _("Sent back to the employee."))
     return redirect(self_feedback.get_absolute_url())

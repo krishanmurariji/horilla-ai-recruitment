@@ -1,0 +1,104 @@
+{% extends "settings.html" %}
+{% load i18n %}
+{% block settings %}
+{% include "vertex/_vx.html" %}
+<style>
+  .tn-steps { margin: 0; padding-left: 1.2rem; list-style: decimal; line-height: 1.6; } .tn-steps li { margin-bottom: .4rem; }
+  .tn-radios > div { display: flex; flex-direction: column; gap: .5rem; } .tn-radios label { display: flex; gap: .5rem; align-items: center; margin: 0; }
+  .tn-error { color: var(--vx-bad); margin: .3rem 0 0; } body.dark .tn-error { color: #fca5a5; }
+  .tn-card { margin-bottom: 1rem; } .tn-field { margin-top: 1rem; }
+</style>
+<div class="oh-wrapper">
+<div class="vx-page" style="max-width:1000px">
+  <h1 class="vx-title">{% trans "Teams Notifications" %}</h1>
+  <p class="vx-meta">{% trans "Every Vertex notification can also appear in the person's own Teams activity feed. Only that person sees it. The bell and e-mail go on as before." %}</p>
+
+  {% if setting.last_error %}
+  <div class="vx-card vx-card--pad tn-card" role="alert"><h2 class="vx-section-title">{% trans "Notifications do not reach Teams" %}</h2><p class="tn-error">{{ setting.last_error }}</p><p class="vx-meta" style="margin:.4rem 0 0">{% trans "Ariel HR tries again every 15 minutes." %}</p></div>
+  {% endif %}
+  {% if not entra_ready %}
+  <div class="vx-card vx-card--pad tn-card"><h2 class="vx-section-title">{% trans "Set up Microsoft Entra ID first" %}</h2>
+    <p class="vx-meta">{% trans "Teams notifications use the same Microsoft connection, and its sync says which Microsoft account belongs to whom." %}</p>
+    {% if can_open_entra %}<a class="oh-btn oh-btn--light" href="{% url 'entra-settings' %}">{% trans "Open Microsoft Entra ID" %}</a>{% endif %}</div>
+  {% endif %}
+
+  <div class="vx-card vx-card--pad tn-card">
+    <h2 class="vx-section-title">{% trans "Who gets them" %}</h2>
+    {% if can_change %}
+    <form method="post" data-settings-native="true" action="{% url 'vertex-teams-notices' %}">
+      {% csrf_token %}
+      <div class="tn-radios" role="radiogroup" aria-label="{% trans 'Send to' %}">{{ form.mode }}</div>
+      {% for error in form.mode.errors %}<p class="tn-error">{{ error }}</p>{% endfor %}
+      <div class="tn-field" id="tn-people"><label class="vx-label" for="{{ form.people.id_for_label }}">{{ form.people.label }}</label>{{ form.people }}
+        {% for error in form.people.errors %}<p class="tn-error">{{ error }}</p>{% endfor %}</div>
+      <div class="tn-field"><label class="vx-label" for="{{ form.app_id.id_for_label }}">{{ form.app_id.label }}</label>{{ form.app_id }}
+        <p class="vx-meta" style="margin:.3rem 0 0">{% trans "Shown in the Teams admin center after IT uploads the app. Without it a notification may arrive but not open Ariel HR." %}</p>
+        {% for error in form.app_id.errors %}<p class="tn-error">{{ error }}</p>{% endfor %}</div>
+      <div class="vx-btnrow" style="margin-top:1rem"><button type="submit" class="oh-btn oh-btn--secondary">{% trans "Save" %}</button></div>
+    </form>
+    {% else %}<p>{{ setting.get_mode_display }}</p>{% endif %}
+  </div>
+
+  <div class="vx-card vx-card--pad tn-card">
+    <h2 class="vx-section-title">{% trans "For your IT team" %}</h2>
+    <ol class="tn-steps">
+      <li>{% trans "Download the Ariel HR app package below." %}</li>
+      <li>{% trans "In the Teams admin center, open Teams apps > Manage apps and upload it." %}</li>
+      <li>{% trans "Open the app there, review its permissions and give consent, so it may send notifications." %}</li>
+      <li>{% trans "Install it for the people who should get notifications, with an app setup policy." %}</li>
+      <li>{% trans "Copy the app ID shown in the admin center into Teams app ID above." %}</li>
+    </ol>
+    <div class="vx-btnrow" style="margin-top:.75rem">
+      {% if entra_ready and https %}<a class="oh-btn oh-btn--secondary" href="{% url 'vertex-teams-app-package' %}" download>{% trans "Download app package" %}</a>
+      {% elif entra_ready %}<span class="vx-meta">{% trans "The package can be downloaded from the live site only: Teams needs an https address." %}</span>
+      {% else %}<span class="vx-meta">{% trans "The package can be downloaded once Microsoft Entra ID is set up." %}</span>{% endif %}
+      {% if can_test and entra_ready %}<form method="post" data-settings-native="true" action="{% url 'vertex-teams-notice-test' %}" style="margin:0">{% csrf_token %}<button type="submit" class="oh-btn oh-btn--light">{% trans "Send me a test" %}</button></form>{% endif %}
+    </div>
+  </div>
+
+  <div class="vx-card vx-card--pad tn-card">
+    <h2 class="vx-section-title">{% trans "How it is going" %}</h2>
+    <p>{% blocktrans %}{{ linked }} of {{ active }} active employees have a linked Microsoft account.{% endblocktrans %}</p>
+    {% if missing %}<p class="vx-meta">{% trans "Not linked yet:" %} {% for person in missing %}{{ person.get_full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if missing_more %} {% blocktrans %}and {{ missing_more }} more{% endblocktrans %}{% endif %}</p>{% endif %}
+    <p>{% blocktrans %}Last 7 days: {{ sent }} sent, {{ waiting }} waiting, {{ failed }} not sent.{% endblocktrans %}</p>
+    {% if failures %}
+    <div style="overflow-x:auto"><table class="vx-table" style="width:100%">
+      <thead><tr><th>{% trans "Person" %}</th><th>{% trans "When" %}</th><th>{% trans "Why it was not sent" %}</th></tr></thead>
+      <tbody>{% for n in failures %}<tr><td>{{ n.employee.get_full_name }}</td><td style="white-space:nowrap">{{ n.created_at|date:"d M Y, H:i" }}</td><td>{{ n.error }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+  </div>
+</div>
+</div>
+{% if can_change %}
+<script>
+  (function () {
+    var people = document.getElementById("tn-people");
+    function show() {
+      var picked = document.querySelector('input[name="mode"]:checked');
+      people.style.display = picked && picked.value === "trial" ? "" : "none";
+    }
+    document.querySelectorAll('input[name="mode"]').forEach(function (radio) { radio.addEventListener("change", show); });
+    show();
+
+    // the search matches the name, badge id or e-mail (each option's data-email), as in the bill alert settings
+    function chips() {
+      var select = $(people).find("select");
+      select.select2({
+        width: "100%",
+        placeholder: select.attr("data-placeholder"),
+        closeOnSelect: false,
+        matcher: function (params, data) {
+          var term = String(params.term || "").trim().toLowerCase();
+          var text = (data.text + " " + ($(data.element).attr("data-email") || "")).toLowerCase();
+          return term.split(/\s+/).every(function (word) { return text.indexOf(word) > -1; }) ? data : null;
+        },
+      });
+    }
+    // select2 is loaded at the end of the page; a page opened from the settings menu has it already
+    if (window.jQuery && $.fn.select2) chips();
+    else window.addEventListener("load", chips);
+  })();
+</script>
+{% endif %}
+{% endblock settings %}

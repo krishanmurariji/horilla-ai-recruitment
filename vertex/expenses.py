@@ -114,6 +114,7 @@ def reject(expense_id, actor, note):
         actor, [expense.raised_by],
         _t("'%(title)s' was rejected: %(note)s") % {"title": expense.title, "note": note.strip()},
         expense.get_absolute_url(), icon="wallet-outline",
+        teams=_t("'%(title)s' was rejected.") % {"title": expense.title},
     )
     return expense
 
