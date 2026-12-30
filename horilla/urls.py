@@ -47,5 +47,7 @@ urlpatterns = [
     path("health/", health_check),
 ]
 
+handler400 = "horilla.error_views.bad_request"
+
 # if settings.DEBUG:
 #     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

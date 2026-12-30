@@ -1,5 +1,5 @@
 <!doctype html>
-{% load i18n %}
+{% load i18n vertex_extras %}
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -20,7 +20,6 @@
   .sub { color: #64748b; font-size: 14px; margin: 0 0 24px; }
   .scorewrap { display: flex; gap: 28px; align-items: center; border: 1px solid #eef2f7; border-radius: 14px; padding: 20px 24px; margin-bottom: 8px; }
   .score { font-size: 54px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-  .of { font-size: 18px; color: #94a3b8; font-weight: 600; }
   .chip { display: inline-block; padding: 5px 14px; border-radius: 999px; color: #fff; font-weight: 700; font-size: 13px; }
   .prose { white-space: pre-wrap; font-size: 14px; line-height: 1.65; color: #1e293b; margin: 0; }
   h2 { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #475569; margin: 26px 0 10px; }
@@ -49,7 +48,7 @@
     <p class="sub">{{ report.subject.get_full_name }} &middot; {{ report.get_period_type_display }} &middot; {{ report.period }} &middot; {% if report.is_published %}{% trans "Published" %} {{ report.published_at|date:"j M Y" }}{% else %}{% trans "Draft (not yet published)" %}{% endif %}</p>
 
     <div class="scorewrap">
-      <div class="score">{{ report.overall_score }}<span class="of"> / 100</span></div>
+      <div class="score">{{ report.overall_score|out_of_five }}</div>
       <div>
         <span class="chip" style="background:#E54F38">{{ report.get_rating_display }}</span>
         <p class="prose" style="margin-top:10px;font-size:13px;color:#64748b">{% trans "Scores are indicators built from operational evidence and approved by HR. They support development conversations and are not an automatic final rating." %}</p>
@@ -64,7 +63,7 @@
           <tr>
             <td>{{ r.name }}</td>
             <td>{% if r.not_applicable %}<span class="na">{% trans "Not applicable" %}</span>{% else %}<div class="bar"><span style="width:{{ r.score }}%;background:{{ r.colour }}"></span></div>{% endif %}</td>
-            <td class="num">{% if r.not_applicable %}-{% else %}{{ r.score }}{% endif %}</td>
+            <td class="num">{% if r.not_applicable %}-{% else %}{{ r.score|out_of_five }}{% endif %}</td>
             <td class="num">{% if r.weight %}{{ r.weight }}%{% else %}-{% endif %}</td>
           </tr>
         {% endfor %}

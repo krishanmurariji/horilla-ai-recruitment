@@ -3,8 +3,9 @@ horilla/upload_handler.py
 
 One safety check for every file anyone uploads (forms, the API, imports),
 run while the file is still arriving - before it is stored or looked at by
-any view. Rejecting is done by raising MultiPartParserError, which Django
-answers with a plain "400 Bad Request" and a log entry.
+any view. Rejecting is done by raising UploadRefused (a MultiPartParserError),
+which Django answers with "400 Bad Request" and a log entry; the person is told
+the reason by horilla/error_views.py.
 
 What is refused:
   * executable / script / web-page file types (.exe .php .js .html ...), also
@@ -151,6 +152,10 @@ def content_problem(extension, head):
     return None
 
 
+class UploadRefused(MultiPartParserError):
+    """A file that failed the check. Its text is written for the person who sent the file."""
+
+
 class SafeUploadHandler(FileUploadHandler):
     def _reject(self, reason):
         user = getattr(getattr(self.request, "user", None), "pk", None)
@@ -161,7 +166,7 @@ class SafeUploadHandler(FileUploadHandler):
             user,
             getattr(self.request, "path", ""),
         )
-        raise MultiPartParserError(f"This file was not accepted: {reason}.")
+        raise UploadRefused(f"This file was not accepted: {reason}.")
 
     def new_file(self, field_name, file_name, content_type, content_length, *args, **kwargs):
         super().new_file(field_name, file_name, content_type, content_length, *args, **kwargs)

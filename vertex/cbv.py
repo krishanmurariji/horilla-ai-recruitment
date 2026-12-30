@@ -468,7 +468,7 @@ class ProjectCallFormView(_ProjectChildFormView):
 
 
 # ---------------------------------------------------------------------------
-# Status updates page: my updates, with a modal to submit a new one
+# Status updates page: my updates and those of the projects I follow, with a modal to submit a new one
 # ---------------------------------------------------------------------------
 
 
@@ -523,7 +523,8 @@ class StatusUpdatesNavView(HorillaNavView):
 @method_decorator(login_required, name="dispatch")
 @method_decorator(permission_required("vertex.view_statusupdate"), name="dispatch")
 class StatusUpdatesList(HorillaListView):
-    """The signed-in person's own updates (ArielVertex ``status-updates/mine``)."""
+    """The signed-in person's own updates (ArielVertex ``status-updates/mine``), and for HR, leadership and
+    business people, who report none themselves, the updates of the projects they follow."""
 
     model = StatusUpdate
     filter_class = StatusUpdateFilter
@@ -531,11 +532,8 @@ class StatusUpdatesList(HorillaListView):
     quick_export = False
 
     def get_queryset(self):
-        employee = access.employee_of(self.request.user)
         queryset = super().get_queryset()
-        if employee is None:
-            return queryset.none()
-        return queryset.filter(employee=employee).select_related("project")
+        return access.listed_status_updates(self.request.user, queryset).select_related("project", "employee")
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -544,14 +542,17 @@ class StatusUpdatesList(HorillaListView):
     @cached_property
     def columns(self):
         get_field = self.model()._meta.get_field
-        return [
+        columns = [
             (get_field("update_date").verbose_name, "update_date"),
             (_("Project"), "get_project_code"),
             (_("Status"), "get_status_html"),
-            (_("Hours (billable / non-billable)"), "get_hours_display"),
-            (get_field("work_completed").verbose_name, "work_completed"),
-            (_("Blockers"), "blockers"),
+            (_("Hours (billable / non-billable)"), "get_listed_hours"),
+            (get_field("work_completed").verbose_name, "listed_work"),
+            (_("Blockers"), "listed_blockers"),
         ]
+        if access.reads_others_status(self.request.user):
+            columns.insert(1, (_("Employee"), "get_employee_name"))
+        return columns
 
     @cached_property
     def sortby_mapping(self):
@@ -668,7 +669,7 @@ class ResourceRequestsList(HorillaListView):
             (_("Priority"), "get_priority_display"),
             (_("Status"), "get_status_html"),
             (_("Requested by"), "get_requested_by_name"),
-            (_("Expected start"), "expected_start_date"),
+            (_("Expected start"), "get_expected_start"),
             (_("Raised on"), "get_raised_on"),
         ]
 
@@ -812,7 +813,7 @@ class ReviewsList(HorillaListView):
             (_("Reviewer"), "get_reviewer_name"),
             (_("Status"), "get_status_html"),
             (_("Meeting"), "get_meeting_time"),
-            (_("Due"), "due_date"),
+            (_("Due"), "get_due_date"),
         ]
 
     @cached_property

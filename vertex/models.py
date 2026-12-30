@@ -33,6 +33,11 @@ def _person(employee, missing="-"):
     return conditional_escape(employee.get_full_name()) if employee else missing
 
 
+def _day(value):
+    """A date for a list column, '-' when empty. The page puts it in the company's own date format."""
+    return value or "-"
+
+
 class ProjectStatus(models.TextChoices):
     PLANNING = "planning", _("Planning")
     ACTIVE = "active", _("Active")
@@ -417,6 +422,9 @@ class ReviewRequest(models.Model):
     def get_reviewer_name(self):
         return _person(self.assigned_to)
 
+    def get_due_date(self):
+        return _day(self.due_date)
+
     def get_meeting_time(self):
         meeting = getattr(self, "meeting", None)
         return _when(meeting.scheduled_at) if meeting else "-"
@@ -670,6 +678,24 @@ class StatusUpdate(models.Model):
     def get_hours_display(self):
         return f"{self.hours_spent}h ({self.billable_hours}b / {self.non_billable_hours}nb)"
 
+    # cells of the Status Updates page, where ``summary_only`` (set by access.listed_status_updates) marks an
+    # update the reader may see only as its client summary
+    def get_employee_name(self):
+        return _person(self.employee)
+
+    def get_listed_hours(self):
+        return "-" if getattr(self, "summary_only", False) else self.get_hours_display()
+
+    @property
+    def listed_work(self):
+        if getattr(self, "summary_only", False):
+            return self.client_shareable_summary or _("(No client summary provided.)")
+        return self.work_completed
+
+    @property
+    def listed_blockers(self):
+        return "-" if getattr(self, "summary_only", False) else self.blockers
+
     def get_status_html(self):
         from django.utils.html import format_html
 
@@ -897,6 +923,9 @@ class ResourceRequest(models.Model):
 
     def get_raised_on(self):
         return _when(self.created_at)
+
+    def get_expected_start(self):
+        return _day(self.expected_start_date)
 
     def get_status_html(self):
         from django.utils.html import format_html

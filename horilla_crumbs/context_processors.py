@@ -82,6 +82,12 @@ BREADCRUMB_URL_NAMES = {
     "appraisal-forms": "Appraisal Forms",
     "talent-analytics": "Talent Analytics",
     "reports": "Project Reports",
+    "self-feedback": "Self Feedback",
+    "my-self-feedback": "My Self Feedback",
+    "feedback-settings": "Quarterly Feedback",
+    "status-update-forms": "Status Update Forms",
+    "scheduled-notices": "Scheduled Notices",
+    "bill-alert-settings": "Bill Alerts",
 }
 
 sidebar_urls = [
@@ -395,9 +401,9 @@ def breadcrumbs(request):
             last_path = parts[-1]
             if (
                 last_path in sidebar_urls
-                # a Vertex detail page (/vertex/projects/19/) belongs to its own screen, so the trail
-                # restarts there instead of piling up every Vertex page visited before it
-                or (parts[0] == "vertex" and parts[1] in sidebar_urls)
+                # every Vertex page belongs to the screen its address starts with (/vertex/projects/19/), so the
+                # trail restarts there instead of piling up every Vertex page visited before it
+                or parts[0] == "vertex"
                 or tuple(parts[-2:]) in SEPARATE_PAGES
                 or parts[-2] == "employee-view"
                 or parts[-2] == "candidate-view"

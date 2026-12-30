@@ -1,0 +1,27 @@
+{% load i18n %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% trans "File not accepted" %}</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f8fafc; color: #1e293b; font-family: "Poppins", "Segoe UI", sans-serif; }
+    main { max-width: 480px; margin: 16px; padding: 32px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; }
+    h1 { margin: 0 0 12px; font-size: 22px; }
+    p { margin: 0 0 12px; line-height: 1.6; }
+    button { margin-top: 12px; padding: 10px 22px; border: 0; border-radius: 8px; background: #e54f38; color: #fff; font: inherit; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>{% trans "File not accepted" %}</h1>
+    <p>{{ message }}</p>
+    <p>{% trans "Nothing was saved. Go back to the form and choose another file." %}</p>
+    <button type="button" onclick="history.back()">{% trans "Back to the form" %}</button>
+  </main>
+  <script>
+    // a form that keeps what was typed (vertex/bill_form.html) puts it back when it sees this
+    try { sessionStorage.setItem("uploadRefused", "1"); } catch (_) {}
+  </script>
+</body>
+</html>

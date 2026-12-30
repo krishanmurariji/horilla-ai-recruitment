@@ -71,7 +71,7 @@
       </div>
     {% endif %}
     <div class="vx-card vx-card--pad">
-      <form method="post" enctype="multipart/form-data" action="{% if bill %}{{ bill.get_edit_url }}{% else %}{% url 'vertex-bill-new' %}{% endif %}">
+      <form id="bill-form" method="post" enctype="multipart/form-data" action="{% if bill %}{{ bill.get_edit_url }}{% else %}{% url 'vertex-bill-new' %}{% endif %}">
         {% csrf_token %}
         {% if form.non_field_errors %}<div class="vx-banner bill-banner bill-banner--bad">{{ form.non_field_errors }}</div>{% endif %}
         <div class="row">
@@ -102,4 +102,36 @@
   </div>
 </div>
 </div>
+<script>
+    // A refused file answers with a page of its own. Coming back from it, what was typed is put back; the file
+    // itself has to be chosen again. Kept in this tab only, and only until the next time the form opens.
+    (function () {
+        var form = document.getElementById("bill-form");
+        var key = "billForm:" + location.pathname;
+        function typed() {
+            return Array.from(form.elements).filter(function (field) {
+                return field.name && field.type !== "file" && field.type !== "hidden";
+            });
+        }
+        try {
+            var kept = sessionStorage.getItem(key);
+            var refused = sessionStorage.getItem("uploadRefused");
+            sessionStorage.removeItem(key);
+            sessionStorage.removeItem("uploadRefused");
+            if (kept && refused) {
+                kept = JSON.parse(kept);
+                typed().forEach(function (field) {
+                    if (!(field.name in kept)) return;
+                    field.value = kept[field.name];
+                    field.dispatchEvent(new Event("change", { bubbles: true }));
+                });
+            }
+            form.addEventListener("submit", function () {
+                var values = {};
+                typed().forEach(function (field) { values[field.name] = field.value; });
+                sessionStorage.setItem(key, JSON.stringify(values));
+            });
+        } catch (_) {} // no storage in this browser: the form works as before
+    })();
+</script>
 {% endblock content %}

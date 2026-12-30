@@ -435,6 +435,7 @@ class ReportTests(OpsBase):
 
     def test_a_performance_report_prints_for_those_who_may_see_it_only(self):
         from vertex import performance
+        from vertex.templatetags.vertex_extras import out_of_five
 
         report = performance.generate_report(self.dev, PerformancePeriodType.MONTHLY, "2027-01")
         url = reverse("vertex-performance-report-print", args=[report.pk])
@@ -444,6 +445,8 @@ class ReportTests(OpsBase):
         self.assertContains(page, self.dev.get_full_name())
         self.assertContains(page, "Draft (not yet published)")
         self.assertContains(page, "Save as PDF")
+        self.assertContains(page, out_of_five(report.overall_score))  # the same score as the page itself
+        self.assertNotContains(page, "/ 100")
         self.assertEqual(self.login(self.outsider).get(url).status_code, 302)  # no report permission
         grant(self.outsider, "view_performancereport")
         self.assertEqual(self.login(self.outsider).get(url).status_code, 404)  # a report that is not theirs to see

@@ -14,7 +14,7 @@ Rules, ported from ArielVertex ProjectAccessService:
 * business people on a project never see Internal documents
 """
 
-from django.db.models import Q
+from django.db.models import BooleanField, Case, Q, Value, When
 
 from vertex.models import Project, ProjectMember, ProjectRole, Visibility
 
@@ -176,6 +176,50 @@ def visible_status_updates(user, project):
 def business_view(user, project):
     """True when status updates must be shown stripped (no internal note, blockers or detail)."""
     return is_business_only(user, project) and not can_see_internal_status(user, project)
+
+
+def client_summary_projects(user):
+    """Ids of the projects whose updates the person may read only as the client summary (``business_view``)."""
+    if user.has_perm("vertex.view_allstatusupdates") or sees_all_projects(user):
+        return set()
+    if user.has_perm("vertex.change_allprojects"):
+        return set()
+    return set(
+        ProjectMember.objects.filter(
+            employee=employee_of(user), is_active=True, role_on_project=ProjectRole.BUSINESS_PERSON
+        ).values_list("project_id", flat=True)
+    )
+
+
+def reads_others_status(user):
+    """True when the Status Updates page also lists colleagues' updates: people who follow projects rather
+    than report on them (see-all holders, and business people for their own projects)."""
+    return (
+        user.has_perm("vertex.view_allstatusupdates")
+        or sees_all_projects(user)
+        or bool(client_summary_projects(user))
+    )
+
+
+def listed_status_updates(user, updates):
+    """
+    The updates on the Status Updates page: the person's own, and those of the projects they follow. The same
+    updates open on the project's Status tab. A row carries ``summary_only`` when only its client summary may show.
+    """
+    employee = employee_of(user)
+    client_only = client_summary_projects(user)
+    if user.has_perm("vertex.view_allstatusupdates") or sees_all_projects(user):
+        followed = visible_projects(user)
+    else:
+        followed = visible_projects(user).filter(pk__in=client_only)
+    mine = Q(employee=employee) if employee else Q(pk__in=[])
+    return updates.filter(mine | Q(project__in=followed.values("pk"))).annotate(
+        summary_only=Case(
+            When(~mine & Q(project__in=client_only), then=Value(True)),
+            default=Value(False),
+            output_field=BooleanField(),
+        )
+    )
 
 
 def consolidated_summary(project, days=7):

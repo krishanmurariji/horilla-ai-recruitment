@@ -899,7 +899,40 @@ $(document).on('click', '.oh-kanban__card-body-collapse', function (e) {
 });
 
 
+// Tell the person why a form was not saved (over the form, which stays open).
+function showRequestProblem(message) {
+    if (window.Swal) {
+        Swal.fire({ text: message, icon: "error", confirmButtonText: "OK" });
+    } else {
+        alert(message);
+    }
+}
+
 $(document).on("htmx:beforeRequest", function (event, data) {
+    var xhr = event.detail.xhr;
+    var sender = event.detail.elt;
+    var sendsData = event.detail.requestConfig?.verb && event.detail.requestConfig.verb !== "get";
+    var formBox = null; // the element the loading placeholder replaces, when the sent form is inside it
+    var formNodes = [];
+    if (sendsData) {
+        // On the request itself: once the placeholder is in place the form is off the page, and
+        // htmx's own events no longer reach the document.
+        xhr.addEventListener("loadend", function () {
+            var failed = xhr.status === 0 || xhr.status >= 400;
+            if (!failed) return;
+            if (formBox && formBox.isConnected && formBox.querySelector(":scope > .animated-background")) {
+                // the same nodes go back, so everything typed is still there
+                formBox.replaceChildren(...formNodes);
+            } else {
+                formBox = null;
+            }
+            if (xhr.getResponseHeader("X-Upload-Refused")) {
+                showRequestProblem(xhr.responseText);
+            } else if (formBox) {
+                showRequestProblem("This could not be saved. What you typed is still here, please try again.");
+            }
+        });
+    }
     if (
         !Array.from(event.target.getAttributeNames()).some((attr) =>
             attr.startsWith("hx-on")
@@ -920,6 +953,11 @@ $(document).on("htmx:beforeRequest", function (event, data) {
             !avoid_target_ids.includes(target.attr("id")) &&
             !avoid_target_class.some((cls) => target.hasClass(cls))
         ) {
+            if (sendsData && sender.tagName === "FORM" && target[0]?.contains(sender)) {
+                formBox = target[0];
+                formNodes = Array.from(formBox.childNodes);
+                formBox.replaceChildren(); // taken out, not destroyed as .html() would
+            }
             target.html(`<div class="animated-background"></div>`);
         }
     }

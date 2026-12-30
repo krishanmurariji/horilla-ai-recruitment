@@ -6,6 +6,7 @@ a notification or mail problem never breaks the action that caused it.
 """
 
 import logging
+import re
 
 from django.utils.html import escape
 
@@ -100,12 +101,60 @@ def text_to_html(text):
     )
 
 
+HEADING_STYLE = "margin:20px 0 8px;font-size:{size}px;font-weight:600;color:#1f2937;line-height:1.4;"
+LIST_STYLE = "margin:0 0 16px;padding-left:20px;font-size:14px;color:#444444;line-height:1.7;"
+_BOLD = re.compile(r"\*\*(.+?)\*\*")
+
+
+def minutes_to_html(text):
+    """Generated minutes (# / ## headings, **bold**, - bullets) for the letterhead. Mail programs ignore style
+    sheets, so the styles are on the tags; the text is escaped first, so notes can never become markup."""
+
+    def close_list():
+        if items:
+            out.append(f'<ul style="{LIST_STYLE}">{"".join(items)}</ul>')
+            items.clear()
+
+    def close_paragraph():
+        if lines:
+            out.append(f'<p style="{PARAGRAPH_STYLE}">{"<br>".join(lines)}</p>')
+            lines.clear()
+
+    out, items, lines = [], [], []
+    for raw in (text or "").splitlines():
+        line = _BOLD.sub(r"<b>\1</b>", escape(raw.strip()))
+        if line.startswith("- "):
+            close_paragraph()
+            items.append(f"<li>{line[2:]}</li>")
+            continue
+        close_list()
+        if line.startswith(("# ", "## ")):
+            close_paragraph()
+            marks, heading = line.split(" ", 1)
+            out.append(f'<p style="{HEADING_STYLE.format(size=18 if marks == "#" else 15)}">{heading}</p>')
+        elif line:
+            lines.append(line)
+        else:
+            close_paragraph()
+    close_paragraph()
+    close_list()
+    return "".join(out)
+
+
+def minutes_to_text(text):
+    """Generated minutes for people whose mail program shows plain text: the same words without the marks."""
+    return "\n".join(
+        _BOLD.sub(r"\1", re.sub(r"^\s*#{1,2} ", "", line)) for line in (text or "").splitlines()
+    )
+
+
 MAIL_TEMPLATE = "vertex/mail/letterhead.html"
 
 
-def build_mail(subject, body, email, tag="", team="Ariel Vertex", sender=None):
+def build_mail(subject, body, email, tag="", team="Ariel Vertex", sender=None, minutes=False):
     """One Vertex mail on Ariel HR's company letterhead (the same one payslips and leave mails use): logo,
-    watermark, a small tag at the top right and the team signature in the footer."""
+    watermark, a small tag at the top right and the team signature in the footer. ``minutes`` is for a body
+    holding generated minutes, whose headings, bold and bullets are shown as such."""
     from django.core.mail import EmailMultiAlternatives
     from django.template.loader import render_to_string
 
@@ -116,10 +165,13 @@ def build_mail(subject, body, email, tag="", team="Ariel Vertex", sender=None):
         resolve_letterhead_company,
     )
 
+    content = minutes_to_html(body) if minutes else text_to_html(body)
+    if minutes:
+        body = minutes_to_text(body)
     company = resolve_letterhead_company()
     has_logo = logo_available(company)
     context = letterhead_context(
-        company, tag_label=tag, team_label=team, has_logo=has_logo, has_watermark=has_logo, content=text_to_html(body)
+        company, tag_label=tag, team_label=team, has_logo=has_logo, has_watermark=has_logo, content=content
     )
     message = EmailMultiAlternatives(subject, body, sender, [email])
     message.attach_alternative(render_to_string(MAIL_TEMPLATE, context), "text/html")
@@ -132,16 +184,16 @@ def build_mail(subject, body, email, tag="", team="Ariel Vertex", sender=None):
     return message
 
 
-def send_plain_email(emails, subject, body, tag="", team="Ariel Vertex"):
+def send_plain_email(emails, subject, body, tag="", team="Ariel Vertex", minutes=False):
     """Mail ``body`` to each address on the company letterhead; returns how many went out.
-    ``tag`` is the small label at the top right."""
+    ``tag`` is the small label at the top right, ``minutes`` says the body holds generated minutes."""
     from base.backends import ConfiguredEmailBackend
 
     sender = ConfiguredEmailBackend().dynamic_from_email_with_display_name
     sent = 0
     for email in emails:
         try:
-            build_mail(subject, body, email, tag=tag, team=team, sender=sender).send()
+            build_mail(subject, body, email, tag=tag, team=team, sender=sender, minutes=minutes).send()
             sent += 1
         except Exception:
             logger.exception("Vertex mail to %s failed", email)

@@ -79,9 +79,18 @@ class StatusUpdateFilter(HorillaFilterSet):
     )
 
     def filter_search(self, queryset, name, value):
+        from vertex import access
+
+        # a business person searches what they can read: a match must not give away the hidden detail
+        user = getattr(self.request, "user", None)
+        hidden = Q(pk__in=[])
+        if user is not None:
+            hidden = Q(project__in=access.client_summary_projects(user)) & ~Q(employee=access.employee_of(user))
         return queryset.filter(
-            Q(work_completed__icontains=value)
-            | Q(blockers__icontains=value)
+            (~hidden & (Q(work_completed__icontains=value) | Q(blockers__icontains=value)))
+            | Q(client_shareable_summary__icontains=value)
+            | Q(employee__employee_first_name__icontains=value)
+            | Q(employee__employee_last_name__icontains=value)
             | Q(project__name__icontains=value)
             | Q(project__code__icontains=value)
         )
