@@ -42,6 +42,7 @@ from recruitment.models import (
     Stage,
 )
 from recruitment.views.linkedin import delete_post, post_recruitment_in_linkedin
+from recruitment.widgets import LinkedInPostWidget
 
 
 class DynamicLinkForm(Form):
@@ -333,6 +334,7 @@ class RecruitmentCreationFormExtended(RecruitmentCreationForm):
         "closed": 4,
         "optional_profile_image": 4,
         "optional_resume": 4,
+        "linkedin_post_text": 12,
     }
 
     class Meta:
@@ -359,12 +361,14 @@ class RecruitmentCreationFormExtended(RecruitmentCreationForm):
             "optional_resume",
             "publish_in_linkedin",
             "linkedin_accounts",
+            "linkedin_post_text",
         ]
         exclude = ["is_active"]
         widgets = {
             "start_date": forms.DateInput(attrs={"type": "date"}),
             "end_date": forms.DateInput(attrs={"type": "date"}),
             "description": forms.Textarea(attrs={"data-summernote": ""}),
+            "linkedin_post_text": LinkedInPostWidget(),
         }
         labels = {
             "description": _("Description"),
@@ -377,7 +381,7 @@ class RecruitmentCreationFormExtended(RecruitmentCreationForm):
             "open_positions": _("Job Position"),
             "recruitment_managers": _("Interviewers"),
             "recruitment_heads": _("Recruitment Heads"),
-            "optional_profile_image": _("Optional Profile Image?"),
+            "optional_profile_image": _("Photo Required?"),
             "optional_resume": _("Optional Resume?"),
             "linkedin_accounts": _("LinkedIn Accounts"),
         }
@@ -390,6 +394,7 @@ class RecruitmentCreationFormExtended(RecruitmentCreationForm):
             self.fields["publish_in_linkedin"].initial = False
             self.fields["publish_in_linkedin"].widget = forms.HiddenInput()
             self.fields["linkedin_accounts"].widget = forms.MultipleHiddenInput()
+            del self.fields["linkedin_post_text"]
 
 
 @method_decorator(login_required, name="dispatch")
@@ -480,7 +485,7 @@ class RecruitmentForm(HorillaFormView):
         """
         A cheap fingerprint of everything that actually shows up in a
         LinkedIn post for this recruitment (title, description, company,
-        vacancy count, skills). Used to tell a save that changed one of
+        vacancy count, skills, the post's own text). Used to tell a save that changed one of
         these from a save that didn't, so editing something unrelated
         (interviewers, dates, ...) while "Post on LinkedIn" is on doesn't
         burn a delete+publish round trip against LinkedIn's API on every
@@ -488,7 +493,7 @@ class RecruitmentForm(HorillaFormView):
         limiting (a 429) on frequently-edited jobs.
         """
         row = Recruitment.objects.filter(pk=pk).values(
-            "title", "description", "company_id", "vacancy"
+            "title", "description", "company_id", "vacancy", "linkedin_post_text"
         ).first()
         if not row:
             return None
@@ -502,6 +507,7 @@ class RecruitmentForm(HorillaFormView):
             row["description"],
             row["company_id"],
             row["vacancy"],
+            row["linkedin_post_text"],
             skill_ids,
         )
 

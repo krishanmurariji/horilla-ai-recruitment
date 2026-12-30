@@ -18,6 +18,17 @@
       <div style="width:56px;height:56px;border-radius:50%;background:#fef2f2;color:#b91c1c;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;font-size:28px;">&#10005;</div>
       <h2 style="margin:0 0 8px;font-size:20px;color:#b91c1c;">{% trans "You've declined the offer" %}</h2>
       <p style="margin:0;font-size:14px;color:#666;">{% trans "Thank you for letting us know - your response has been recorded." %}</p>
+    {% elif loi_response.status == "pending" and action %}
+      <h2 style="margin:0 0 8px;font-size:20px;color:#1a1a1a;">{% if action == "accept" %}{% trans "Accept this offer?" %}{% else %}{% trans "Decline this offer?" %}{% endif %}</h2>
+      <p style="margin:0 0 24px;font-size:14px;color:#555;">
+        {% blocktrans with name=loi_response.candidate_id.name %}Hi {{ name }}, please confirm your answer to the Letter of Intent{% endblocktrans %}{% if company %} {% blocktrans with company=company.company %}from {{ company }}{% endblocktrans %}{% endif %}.
+        {% trans "You can answer only once." %}
+      </p>
+      <form method="post">
+        {% csrf_token %}
+        <button type="submit" style="width:100%;border:0;border-radius:6px;padding:12px 24px;font-size:15px;font-weight:600;cursor:pointer;color:#ffffff;background:{% if action == 'accept' %}#166534{% else %}#b91c1c{% endif %};">{% if action == "accept" %}{% trans "Yes, accept the offer" %}{% else %}{% trans "Yes, decline the offer" %}{% endif %}</button>
+      </form>
+      <p style="margin:16px 0 0;font-size:13px;color:#666;">{% trans "Not ready to answer? Just close this page." %}</p>
     {% else %}
       <h2 style="margin:0 0 8px;font-size:20px;color:#333;">{% trans "Something went wrong" %}</h2>
       <p style="margin:0;font-size:14px;color:#666;">{% trans "This link couldn't be processed. Please contact HR directly." %}</p>

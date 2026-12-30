@@ -1,0 +1,155 @@
+{% load i18n %}
+{# The LinkedIn post of a job opening: the text on the left, how it will look on LinkedIn on the right. #}
+<style>
+    .rec-li { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .rec-li textarea { min-height: 320px; width: 100%; resize: vertical; }
+    .rec-li__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 12px; color: #555; }
+    .rec-li__note { margin: 6px 0 0; font-size: 12px; color: #555; }
+    .rec-li__note--warn { color: #8a4b00; }
+    .rec-li__card { border: 1px solid #dfdeda; border-radius: 8px; background: #fff; overflow: hidden; }
+    .rec-li__head { display: flex; gap: 10px; align-items: center; padding: 12px 14px 8px; }
+    .rec-li__avatar { width: 40px; height: 40px; border-radius: 50%; background: #0a66c2; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; flex: none; }
+    .rec-li__name { font-weight: 600; font-size: 14px; color: #1a1a1a; }
+    .rec-li__meta { font-size: 12px; color: #666; }
+    .rec-li__text { padding: 4px 14px 12px; font-size: 14px; line-height: 1.45; color: #1a1a1a; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow-y: auto; }
+    .rec-li__text--empty { color: #666; }
+    .rec-li__text b { color: #0a66c2; font-weight: 600; }
+    .rec-li__link { background: #edf3f8; padding: 10px 14px; }
+    .rec-li__link strong { display: block; font-size: 14px; color: #1a1a1a; }
+    @media (max-width: 800px) { .rec-li { grid-template-columns: 1fr; } }
+</style>
+<div class="rec-li" id="linkedinPostBox" data-url="{% url 'linkedin-post-draft' %}">
+    <div>
+        <div class="rec-li__bar">
+            <span><span data-li-count>0</span> / 3000 {% trans "characters" %}</span>
+            <button type="button" class="oh-btn oh-btn--light-bkg" style="font-size:12px;padding:3px 10px;" data-li-draft>
+                <ion-icon name="sparkles-outline"></ion-icon> <span>{% trans "Write post" %}</span>
+            </button>
+        </div>
+        {{ textarea }}
+        <p class="rec-li__note rec-li__note--warn" data-li-stale hidden>{% trans "The job details have changed since this was written. Check the text, or write it again." %}</p>
+    </div>
+    <div>
+        <div class="rec-li__bar"><span>{% trans "This is what will be posted" %}</span></div>
+        <div class="rec-li__card" aria-live="polite">
+            <div class="rec-li__head">
+                <div class="rec-li__avatar" data-li-initial>in</div>
+                <div>
+                    <div class="rec-li__name" data-li-account></div>
+                    <div class="rec-li__meta">{% trans "Now" %} · {% trans "Public" %}</div>
+                </div>
+            </div>
+            <div class="rec-li__text" data-li-text></div>
+            <div class="rec-li__link">
+                <strong data-li-title></strong>
+                <span class="rec-li__meta">{{ host }} · {% trans "opens the application form" %}</span>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    var box = document.getElementById("linkedinPostBox");
+    if (!box) { return; }
+    var $form = $(box).closest("form");
+    var area = box.querySelector("textarea");
+    var part = function (name) { return box.querySelector("[data-li-" + name + "]"); };
+    var field = function (name) { return $form.find("[name='" + name + "']"); };
+    var stale = part("stale");
+    var emptyText = "{% trans 'Nothing written yet. Press Write post to see a draft you can edit. If you leave it empty, the text is written for you when you save.' as empty_text %}{{ empty_text|escapejs }}";
+
+    function descriptionHtml() {
+        var $description = field("description");
+        return $description.next(".note-editor").length ? $description.summernote("code") : $description.val() || "";
+    }
+    function show() {
+        var text = area.value.trim();
+        var target = part("text");
+        part("count").textContent = area.value.length;
+        target.classList.toggle("rec-li__text--empty", !text);
+        target.textContent = "";
+        if (text) {
+            // built from text nodes, so what is typed is never read as HTML; hashtags in blue as on LinkedIn
+            text.split(/(#[\p{L}\p{N}_]+)/u).forEach(function (piece, index) {
+                var node = index % 2 ? document.createElement("b") : document.createTextNode("");
+                node.textContent = piece;
+                target.appendChild(node);
+            });
+        } else {
+            target.textContent = emptyText;
+        }
+        var accounts = field("linkedin_accounts").find("option:selected").map(function () {
+            return this.value ? $(this).text().trim() : null;
+        }).get();
+        part("account").textContent = accounts.join(", ") || "{% trans 'No LinkedIn account chosen' as no_account %}{{ no_account|escapejs }}";
+        part("initial").textContent = accounts.length ? accounts[0].charAt(0).toUpperCase() : "in";
+        part("title").textContent = field("title").val() || "{% trans 'Job title' as job_title %}{{ job_title|escapejs }}";
+    }
+    function toggle() {
+        var $holder = $(box).closest("[id$='_parent_div']");
+        ($holder.length ? $holder : $(box)).toggle(field("publish_in_linkedin").is(":checked"));
+    }
+    function detailsChanged() {
+        stale.hidden = !area.value.trim();
+        show();
+    }
+
+    area.addEventListener("input", show);
+    field("title").on("input", detailsChanged);
+    field("description").on("summernote.change", detailsChanged);
+    field("linkedin_accounts").on("change", show);
+    field("publish_in_linkedin").on("change", toggle);
+
+    part("draft").addEventListener("click", function () {
+        var button = this;
+        var label = button.querySelector("span");
+        function write() {
+            var before = label.textContent;
+            button.disabled = true;
+            label.textContent = "{% trans 'Writing...' as writing %}{{ writing|escapejs }}";
+            $.ajax({
+                type: "POST",
+                url: box.dataset.url,
+                traditional: true,
+                data: {
+                    title: field("title").val(),
+                    description: descriptionHtml(),
+                    company_id: field("company_id").val() || "",
+                    vacancy: field("vacancy").val() || "",
+                    skills: field("skills").val() || [],
+                    recruitment_id: (($form.attr("hx-post") || "").match(/recruitment-update[^/]*\/(\d+)/) || [])[1] || "",
+                    csrfmiddlewaretoken: getCookie("csrftoken"),
+                },
+                success: function (response) {
+                    area.value = response.text;
+                    stale.hidden = true;
+                    show();
+                },
+                error: function (xhr) {
+                    Swal.fire({
+                        icon: "error",
+                        title: gettext("Failed"),
+                        text: (xhr.responseJSON && xhr.responseJSON.error) || gettext("Something went wrong. Please try again."),
+                    });
+                },
+                complete: function () {
+                    button.disabled = false;
+                    label.textContent = before;
+                },
+            });
+        }
+        if (!area.value.trim()) { write(); return; }
+        Swal.fire({
+            icon: "warning",
+            title: gettext("Replace the post?"),
+            text: gettext("This will replace the text you already have."),
+            showCancelButton: true,
+            confirmButtonText: gettext("Replace"),
+            cancelButtonText: gettext("Cancel"),
+        }).then(function (result) { if (result.isConfirmed) { write(); } });
+    });
+
+    toggle();
+    show();
+})();
+</script>

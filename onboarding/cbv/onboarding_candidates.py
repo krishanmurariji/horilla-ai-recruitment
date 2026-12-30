@@ -9,7 +9,7 @@ from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
 
-from base.models import HorillaMailTemplate
+from base.models import HorillaMailTemplate, JobRole
 from horilla_views.cbv_methods import login_required, permission_required
 from horilla_views.generic.cbv.views import (
     HorillaCardView,
@@ -201,7 +201,14 @@ class OnboardingCandidateCard(HorillaCardView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        for candidate in context["queryset"]:
+        candidates = list(context["queryset"])
+        # a job role only counts as missing where the job position has roles to choose from
+        positions_with_roles = set(
+            JobRole.objects.filter(
+                job_position_id__in={c.job_position_id_id for c in candidates if c.job_position_id_id}
+            ).values_list("job_position_id", flat=True)
+        )
+        for candidate in candidates:
             tasks = list(candidate.checklist_tasks.all())
             total = len(tasks)
             done = len(
@@ -223,13 +230,14 @@ class OnboardingCandidateCard(HorillaCardView):
             if detail:
                 basic_fields += [
                     detail.department_id_id,
-                    detail.job_role_id_id,
                     detail.reporting_manager_id_id,
                     detail.buddy_id_id,
                     detail.shift_id_id,
                     detail.work_type_id_id,
                     detail.employee_type_id_id,
                 ]
+                if detail.job_role_id_id or candidate.job_position_id_id in positions_with_roles:
+                    basic_fields.append(detail.job_role_id_id)
             basic_filled = len([f for f in basic_fields if f])
             candidate.basic_details_pct = (
                 int(basic_filled / len(basic_fields) * 100) if basic_fields else 0

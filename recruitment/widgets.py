@@ -6,6 +6,7 @@ This page is used to write custom form widget or override some functionalities.
 """
 
 from django import forms
+from django.template.loader import render_to_string
 from django.utils.safestring import mark_safe
 
 from horilla import settings
@@ -39,3 +40,27 @@ class RecruitmentAjaxWidget(forms.Widget):
         # form's own source, never user input) - no request-supplied data
         # flows into this markup.
         return mark_safe(rendered_script + additional_script)  # nosec B703 B308
+
+
+class LinkedInPostWidget(forms.Textarea):
+    """
+    The LinkedIn post of a job opening, next to a preview of how it will look on LinkedIn, with a button
+    that drafts it from what is typed in the form (views/linkedin.py: linkedin_post_draft).
+    """
+
+    def render(self, name, value, attrs=None, renderer=None):
+        from horilla.horilla_middlewares import _thread_locals
+
+        request = getattr(_thread_locals, "request", None)
+        return render_to_string(
+            "recruitment/linkedin_post_widget.html",
+            {
+                "textarea": super().render(name, value, attrs, renderer),
+                "host": request.get_host() if request else "",
+            },
+        )
+
+    def value_from_datadict(self, data, files, name):
+        value = super().value_from_datadict(data, files, name)
+        # browsers send line breaks as two characters, which would count twice towards the limit
+        return value.replace("\r\n", "\n") if isinstance(value, str) else value

@@ -5,7 +5,9 @@ This module is used to write custom template filters.
 
 """
 
+import html
 import json
+import re
 import uuid
 
 from django import template
@@ -13,6 +15,7 @@ from django.apps import apps
 from django.template.defaultfilters import register
 from django.utils import timezone
 from django.utils.formats import date_format
+from django.utils.html import strip_tags
 from django.utils.translation import gettext as _
 
 from horilla.config import once_per_menu
@@ -21,6 +24,16 @@ from horilla_auth.models import HorillaUser
 # from django.forms.boundfield
 
 register = template.Library()
+
+
+@register.filter(name="plain_text")
+def plain_text(value):
+    """
+    Rich text as one run of plain text: a space between blocks and "&amp;" back to "&", which striptags
+    leaves as they are. The result is ordinary text, so the template still escapes it.
+    """
+    text = re.sub(r"<br\s*/?>|</(?:p|div|li|h[1-6]|tr|td|th|blockquote|pre)\s*>", " ", str(value or ""), flags=re.IGNORECASE)
+    return " ".join(html.unescape(strip_tags(text)).split())
 
 
 @register.filter(name="is_stagemanager")

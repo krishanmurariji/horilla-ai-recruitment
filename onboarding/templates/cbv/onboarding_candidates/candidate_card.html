@@ -9,7 +9,8 @@
       hx-swap="innerHTML"
       hx-push-url="{{ candidate.get_individual_url }}">
 
-      <div class="absolute right-3 top-3" onclick="event.stopPropagation()">
+      {# hx-push-url: the menu's actions open windows here, they must not take over the card's own address #}
+      <div class="absolute right-3 top-3" onclick="event.stopPropagation()" hx-push-url="false">
         <button type="button" class="w-7 h-7 flex items-center justify-center rounded-md text-[#565E6C] hover:bg-[#f6f6f6] hover:text-primary-600 transition duration-300" data-cand-dropdown-toggle title="{% trans 'Actions' %}">
           <i class="fa-solid fa-ellipsis-vertical"></i>
         </button>

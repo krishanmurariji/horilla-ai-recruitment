@@ -20,6 +20,7 @@ left column (step list) persists across navigation, and any step can be
 jumped to directly, up to the furthest one actually reached.
 """
 
+import re
 import secrets
 from datetime import timedelta
 
@@ -54,6 +55,7 @@ from onboarding.mailers import (
     notify_onboarding_buddy_assigned,
     notify_reporting_manager_assigned,
     notify_reporting_manager_removed,
+    notify_tasks_assigned,
 )
 from onboarding.models import (
     CandidateChecklistTask,
@@ -205,22 +207,74 @@ def _document_context(candidate):
     }
 
 
-def _last_saved_welcome_message():
+_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+# "4 January", "4th of Jan", "January 4", "04/01/2027", "2027-01-04"
+_WRITTEN_DATE = re.compile(
+    rf"\b\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{_MONTH}\b|\b{_MONTH}\s+\d{{1,2}}\b|\b\d{{1,4}}[/.-]\d{{1,2}}[/.-]\d{{2,4}}\b",
+    re.IGNORECASE,
+)
+
+
+def _mentions(text, name):
+    return bool(name) and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE) is not None
+
+
+def _swap_name(text, old, new):
+    return re.sub(rf"(?<!\w){re.escape(old)}(?!\w)", lambda _match: new, text) if old else text
+
+
+def _last_saved_welcome_message(candidate):
     """
     Fallback prefill for a candidate who doesn't have their own welcome
     message yet - HR usually writes near-identical welcome notes for
     every new hire, so starting from whatever was last actually saved
-    (for any candidate) saves re-typing it each time. Only ever used as
+    in the same company saves re-typing it each time. Only ever used as
     the form's initial value, never written to the candidate's own row
     unless they actually save it themselves.
+
+    The note was written to somebody else, so their name is replaced by this
+    candidate's. When it still names another new hire after that (it was
+    copied on without being corrected), or gives a date (their joining date,
+    most likely), nothing is suggested at all.
     """
-    row = (
+    saved = (
         OnboardingCandidateDetail.objects.exclude(welcome_message="")
         .exclude(welcome_message__isnull=True)
-        .order_by("-welcome_message_updated_at")
-        .first()
+        .exclude(candidate_id=candidate)
+        .filter(candidate_id__recruitment_id__company_id=candidate.recruitment_id.company_id_id)
     )
-    return row.welcome_message if row else ""
+    row = saved.select_related("candidate_id").order_by("-welcome_message_updated_at").first()
+    if row is None or _WRITTEN_DATE.search(row.welcome_message):
+        return ""
+    old_name = " ".join((row.candidate_id.name or "").split())
+    new_name = " ".join((candidate.name or "").split())
+    message = _swap_name(row.welcome_message, old_name, new_name)
+    if old_name and new_name:
+        message = _swap_name(message, old_name.split()[0], new_name.split()[0])
+
+    own_words = {word.lower() for word in new_name.split()}
+    for name in saved.values_list("candidate_id__name", flat=True):
+        words = (name or "").split()
+        if words and words[0].lower() not in own_words and _mentions(message, words[0]):
+            return ""
+    return message
+
+
+def _default_due_date(candidate, phase, days):
+    """
+    When a task of a group is due unless HR picks another day: that many days after the
+    joining date. A Pre-Joining task has to be done before the person joins, so there the
+    days count from today and never run past the joining date.
+    """
+    if not days:
+        return None
+    today = timezone.localdate()
+    if phase == "pre_joining":
+        due_date = today + timedelta(days=days)
+        if candidate.joining_date:
+            due_date = max(min(due_date, candidate.joining_date), today)
+        return due_date
+    return (candidate.joining_date or today) + timedelta(days=days)
 
 
 def _task_groups(candidate, phase, template_ids):
@@ -259,16 +313,8 @@ def _task_groups(candidate, phase, template_ids):
         existing_row = existing.get(task.id)
         if existing_row and existing_row.due_date:
             due_date = existing_row.due_date
-        elif template.default_due_offset:
-            # Pre-Joining Checklist tasks are configured before Job
-            # Profile (where joining_date actually gets set), so there's
-            # often no joining date yet at this point - fall back to
-            # today rather than leaving the field blank just because the
-            # candidate hasn't been given a joining date yet.
-            reference_date = candidate.joining_date or timezone.now().date()
-            due_date = reference_date + timedelta(days=template.default_due_offset)
         else:
-            due_date = None
+            due_date = _default_due_date(candidate, phase, template.default_due_offset)
         group["rows"].append(
             {
                 "task": task,
@@ -365,7 +411,7 @@ def _render_step(request, candidate, detail, step_key, extra=None):
                 instance=detail,
                 initial={
                     "welcome_message": detail.welcome_message
-                    or _last_saved_welcome_message()
+                    or _last_saved_welcome_message(candidate)
                 },
             ),
         )
@@ -439,6 +485,13 @@ def finalize_onboarding(request, pk):
         if is_first_finalize:
             notify_reporting_manager_assigned(candidate, detail.reporting_manager_id)
             notify_onboarding_buddy_assigned(candidate, detail.buddy_id)
+            notify_tasks_assigned(
+                candidate,
+                candidate.checklist_tasks.exclude(phase__in=CANDIDATE_ASSIGNED_PHASES)
+                .exclude(status="done")
+                .select_related("assignee_id")
+                .order_by("due_date", "id"),
+            )
         # the candidate's chats with their Reporting Manager and Buddy (idempotent; see chat/onboarding.py)
         sync_onboarding_chats_safely(Candidate.objects.get(pk=candidate.pk))
         try:
@@ -659,6 +712,7 @@ def _save_checklist_tasks(request, candidate, phase):
     )
 
     unassigned = []
+    newly_assigned = []
     for task_id in task_ids:
         template_task = template_tasks.get(task_id)
         if not template_task:
@@ -685,12 +739,7 @@ def _save_checklist_tasks(request, candidate, phase):
         # the field came through empty/unparseable (e.g. JS disabled).
         due_date = parse_date(request.POST.get(f"due_date_{task_id}") or "")
         if due_date is None:
-            due_offset = template_task.template_id.default_due_offset
-            if due_offset:
-                reference_date = candidate.joining_date or timezone.now().date()
-                due_date = reference_date + timedelta(days=due_offset)
-            else:
-                due_date = None
+            due_date = _default_due_date(candidate, phase, template_task.template_id.default_due_offset)
         # Not update_or_create(): it wraps get_or_create() in
         # select_for_update(), and CandidateChecklistTask's manager
         # (HorillaCompanyManager) adds a DISTINCT to every queryset once a
@@ -702,6 +751,7 @@ def _save_checklist_tasks(request, candidate, phase):
         existing_task = CandidateChecklistTask.objects.filter(
             candidate_id=candidate, template_task_id=template_task, phase=phase
         ).first()
+        previous_assignee = existing_task.assignee_id_id if existing_task else None
         if existing_task:
             existing_task.title = template_task.title
             existing_task.assignee_id = assignee
@@ -721,10 +771,17 @@ def _save_checklist_tasks(request, candidate, phase):
         if created:
             _task_obj.status_updated_at = timezone.now()
             _task_obj.save(update_fields=["status_updated_at"])
+        if assignee and assignee.pk != previous_assignee and _task_obj.status != "done":
+            newly_assigned.append(_task_obj)
     submitted_ids = [int(task_id) for task_id in task_ids if task_id.isdigit()]
     candidate.checklist_tasks.filter(phase=phase).exclude(
         template_task_id__in=submitted_ids
     ).delete()
+
+    # Finishing the configuration tells everyone about their tasks; after that,
+    # only whoever is given a task by a later change is told.
+    if newly_assigned and not candidate_assigned and _get_detail(candidate).configuration_finalized_at:
+        notify_tasks_assigned(candidate, newly_assigned)
 
     if unassigned:
         return _("Choosing an assignee is required for every task: %(tasks)s") % {

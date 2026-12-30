@@ -35,6 +35,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import escapejs
 from django.utils.translation import gettext as __
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_http_methods, require_POST
@@ -118,12 +119,12 @@ def _probation_setup_context(request, candidate):
     exact review dates this cycle would generate.
     """
     from onboarding.stepper import _assignable_employees
-    from pms.models import QuestionTemplate
+    from pms.models import ProbationFeedbackCycle, QuestionTemplate
 
     detail = getattr(candidate, "onboarding_detail", None)
     total_months = candidate.get_probation_months()
     cycle_dates = (
-        [candidate.joining_date + relativedelta(months=i) for i in range(total_months)]
+        ProbationFeedbackCycle(start_date=candidate.joining_date, total_months=total_months).cycle_dates()
         if total_months and candidate.joining_date
         else []
     )
@@ -252,13 +253,16 @@ def probation_feedback_setup(request, pk):
     # actions.html (list view) has no search_url/view_id in its context (its
     # rows render from Candidate.actions() with just {"instance": self}), so
     # it refreshes via the page's #applyFilter button instead - candidate_card.html
-    # DOES have both, so it gets the more targeted htmx refresh. $('#applyFilter')
-    # is a harmless no-op when it isn't on the page.
+    # DOES have both, so it gets the more targeted htmx refresh. Only ever one of the
+    # two: the first refresh replaces the list, and htmx puts the second one's answer
+    # over the whole page when the element it was aimed at is gone.
     refresh_js = "$('#applyFilter').click();"
     if context["search_url"] and context["view_id"]:
-        refresh_js += (
-            f"htmx.ajax('GET', '{context['search_url']}', "
-            f"{{target: '#{context['view_id']}', swap: 'outerHTML'}});"
+        search_url, view_id = escapejs(context["search_url"]), escapejs(context["view_id"])
+        refresh_js = (
+            f"if (document.getElementById('{view_id}')) {{"
+            f"htmx.ajax('GET', '{search_url}', {{target: document.getElementById('{view_id}'), swap: 'outerHTML'}});"
+            f"}} else {{ {refresh_js} }}"
         )
     return HttpResponse(
         "<script>"
@@ -1706,7 +1710,9 @@ def document_upload(request, token):
     # only count rows that carry a real uploaded file.
     submitted_docs_by_request = {}
     placeholder_by_request = {}
-    for doc in CandidateDocument.objects.filter(candidate_id=candidate, document_request_id__isnull=False):
+    for doc in CandidateDocument.objects.filter(
+        candidate_id=candidate, document_request_id__isnull=False
+    ).select_related("document_request_id"):
         if doc.document:
             submitted_docs_by_request[doc.document_request_id_id] = doc
         else:
@@ -1773,6 +1779,9 @@ def document_upload(request, token):
             onboarding_portal.count = 4
             onboarding_portal.save()
             return redirect("employee-creation", token)
+    for doc in submitted_docs_by_request.values():
+        # stored files get a random name, so show what was asked for with the file's type
+        doc.shown_name = f"{doc.document_request_id.title}{os.path.splitext(doc.document.name)[1].lower()}"
     document_rows = [
         (doc_request, submitted_docs_by_request.get(doc_request.pk))
         for doc_request in document_requests
@@ -2091,11 +2100,20 @@ def employee_experience(request, token):
                 is_current_job=False
             )
 
+            # the link can be opened again later (a new document request renews it); HR is told once
+            first_time = candidate.converted_employee_id_id is None
             candidate.converted_employee_id = employee
             candidate.save()
             onboarding_portal.count = 7
             onboarding_portal.used = True
             onboarding_portal.save()
+            if first_time:
+                from onboarding.mailers import notify_portal_completed
+
+                notify_portal_completed(
+                    candidate,
+                    request.build_absolute_uri(reverse("employee-view-individual", args=[employee.pk])),
+                )
             messages.success(request, _("Onboarding completed successfully.."))
             return redirect(welcome_aboard)
     return render(

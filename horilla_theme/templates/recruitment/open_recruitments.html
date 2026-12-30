@@ -247,7 +247,7 @@
                                 href="{% url 'application-form' %}?recruitmentId={{ recruitment.id }}"
                                 target="_blank"
                                 data-dept="{{ recruitment.department_name }}"
-                                data-text="{{ recruitment.title }} {{ recruitment.description|default_if_none:''|striptags }} {{ recruitment.department_name }} {% for skill in recruitment.skills.all %}{{ skill.title }} {% endfor %}"
+                                data-text="{{ recruitment.title }} {{ recruitment.description|plain_text }} {{ recruitment.department_name }} {% for skill in recruitment.skills.all %}{{ skill.title }} {% endfor %}"
                             >
                                 <div class="oj-role__band">
                                     <span class="oj-role__dept">{{ recruitment.department_name|default:_("Open role") }}</span>
@@ -256,7 +256,7 @@
                                 <div class="oj-role__body">
                                     <h3 class="oj-role__title">{{ recruitment.title }}</h3>
                                     {% if recruitment.description %}
-                                        <p class="oj-role__desc">{{ recruitment.description|striptags }}</p>
+                                        <p class="oj-role__desc">{{ recruitment.description|plain_text }}</p>
                                     {% endif %}
                                     {% if recruitment.skills.all %}
                                         <div class="oj-skills">

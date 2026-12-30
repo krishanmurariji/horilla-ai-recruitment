@@ -10,9 +10,11 @@ one gets the same assignment mail as on first finalize.
 """
 
 import logging
+from urllib.parse import urlsplit
 
 from django.utils.html import escape
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 
 from base.backends import ConfiguredEmailBackend
 from base.mail_letterhead import build_letterhead_email
@@ -57,6 +59,18 @@ DOCUMENT_REMINDER_CONTENT = """<p style="margin:0 0 16px;font-size:15px;color:#2
 <p style="margin:0;font-size:13px;color:#888888;">If you've already sent this across or have any trouble uploading it, please reach out to us and we'll be happy to help.</p>"""
 
 
+TASKS_ASSIGNED_CONTENT = """<p style="margin:0 0 16px;font-size:15px;color:#2d2d2d;">Hi <strong>%(recipient)s</strong>,</p>
+<p style="margin:0 0 16px;font-size:14px;color:#444444;line-height:1.7;">You have been given these onboarding tasks for <strong>%(candidate)s</strong>:</p>
+<div style="margin:24px 0;padding:8px 20px;background:#f8f9fb;border-left:4px solid #0a5dc2;border-radius:8px;">%(rows)s</div>
+<p style="margin:0;font-size:14px;color:#444444;line-height:1.7;">Open <strong>Onboarding &gt; My Tasks</strong> to see the details and update them as you go.</p>"""
+
+_TASK_ROW = """<p style="margin:12px 0;font-size:14px;color:#2d2d2d;"><strong>%(title)s</strong><br><span style="font-size:13px;color:#555555;">%(due)s</span></p>"""
+
+PORTAL_COMPLETED_CONTENT = """<p style="margin:0 0 16px;font-size:15px;color:#2d2d2d;">Hi <strong>%(recipient)s</strong>,</p>
+<p style="margin:0 0 16px;font-size:14px;color:#444444;line-height:1.7;"><strong>%(candidate)s</strong> (%(designation)s) has completed every step of the onboarding portal, and their employee record is ready for you to review.</p>
+<p style="margin:0;"><a href="%(link)s" style="background:#0a5dc2;color:#ffffff;padding:11px 24px;border-radius:6px;text-decoration:none;display:inline-block;font-weight:600;">Open the employee</a></p>"""
+
+
 def _send(subject, content_html, to_email, company):
     if not to_email:
         logger.warning("Onboarding notification '%s' not sent: the person has no email address.", subject)
@@ -79,10 +93,11 @@ def _send(subject, content_html, to_email, company):
         logger.error("Onboarding notification mail not sent to %s: %s", to_email, e)
 
 
-def _bell(employee, verb, icon="people-circle"):
+def _bell(employee, verb, icon="people-circle", redirect=None, label=None):
     """
-    The bell notification that goes with an assignment mail, so the person sees it in the app too. Sent "from"
-    whoever is making the change (the logged-in HR user), else from the employee themself.
+    The bell notification that goes with an onboarding mail, so the person sees it in the app too. Sent "from"
+    whoever is making the change (the logged-in HR user), else from the employee themself; `label` is the name
+    shown instead, for something the candidate did.
     """
     user = getattr(employee, "employee_user_id", None)
     if user is None:
@@ -97,7 +112,14 @@ def _bell(employee, verb, icon="people-circle"):
     sender = getattr(getattr(request, "user", None), "employee_get", None) or employee
     try:
         with transaction.atomic():
-            notify.send(sender, recipient=user, verb=str(verb), icon=icon, redirect=reverse("my-checklist-tasks"))
+            notify.send(
+                sender,
+                recipient=user,
+                verb=str(verb),
+                icon=icon,
+                redirect=redirect or reverse("my-checklist-tasks"),
+                **({"label": label} if label else {}),
+            )
     except Exception as e:
         logger.error("Onboarding bell notification not sent to %s: %s", employee, e)
 
@@ -110,6 +132,91 @@ def _candidate_designation(candidate):
 
 def _candidate_company(candidate):
     return getattr(candidate.recruitment_id, "company_id", None)
+
+
+def notify_tasks_assigned(candidate, tasks):
+    """
+    Tells each assignee about the onboarding tasks they have just been given for `candidate`: one bell and
+    one mail per person, listing all of their tasks. Self-service tasks (Employee Checklist) belong to the
+    candidate and are left out by the caller.
+    """
+    tasks_by_person = {}
+    for task in tasks:
+        if task.assignee_id_id:
+            tasks_by_person.setdefault(task.assignee_id, []).append(task)
+    for employee, own_tasks in tasks_by_person.items():
+        count = len(own_tasks)
+        verb = ngettext(
+            "You have %(count)s onboarding task for %(candidate)s",
+            "You have %(count)s onboarding tasks for %(candidate)s",
+            count,
+        ) % {"count": count, "candidate": candidate.name}
+        _bell(employee, verb, icon="checkbox-outline")
+        rows = "".join(
+            _TASK_ROW
+            % {
+                "title": escape(task.title),
+                "due": escape(
+                    _("Due %(date)s") % {"date": task.due_date.strftime("%b %d, %Y")}
+                    if task.due_date
+                    else _("No due date")
+                ),
+            }
+            for task in own_tasks
+        )
+        _send(
+            subject=verb,
+            content_html=TASKS_ASSIGNED_CONTENT
+            % {
+                "recipient": escape(employee.get_full_name()),
+                "candidate": escape(candidate.name),
+                "rows": rows,
+            },
+            to_email=employee.get_mail(),
+            company=_candidate_company(candidate),
+        )
+
+
+def _onboarding_contacts(candidate):
+    """
+    The HR people looking after this candidate's onboarding: whoever set it up, and the
+    recruitment heads of the job opening.
+    """
+    contacts = []
+    detail = getattr(candidate, "onboarding_detail", None)
+    creator = getattr(getattr(detail, "created_by", None), "employee_get", None)
+    if creator is not None:
+        contacts.append(creator)
+    if candidate.recruitment_id_id:
+        contacts += list(candidate.recruitment_id.recruitment_heads.all())
+    unique = {employee.pk: employee for employee in contacts if employee.is_active}
+    unique.pop(candidate.converted_employee_id_id, None)  # never the new hire themself
+    return list(unique.values())
+
+
+def notify_portal_completed(candidate, open_link):
+    """Tells the HR people looking after `candidate` that they have finished the onboarding portal."""
+    for employee in _onboarding_contacts(candidate):
+        verb = _("%(candidate)s has completed the onboarding portal") % {"candidate": candidate.name}
+        _bell(
+            employee,
+            verb,
+            icon="checkmark-circle-outline",
+            redirect=urlsplit(open_link).path,
+            label=candidate.name,
+        )
+        _send(
+            subject=verb,
+            content_html=PORTAL_COMPLETED_CONTENT
+            % {
+                "recipient": escape(employee.get_full_name()),
+                "candidate": escape(candidate.name),
+                "designation": escape(_candidate_designation(candidate)),
+                "link": escape(open_link),
+            },
+            to_email=employee.get_mail(),
+            company=_candidate_company(candidate),
+        )
 
 
 def notify_reporting_manager_assigned(candidate, employee):

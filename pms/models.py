@@ -1229,6 +1229,12 @@ class Feedback(HorillaModel):
             employees.add(self.employee_id)
         return list(employees)
 
+    def is_fully_answered(self):
+        """True once everyone asked (requested_employees) has sent in their answers."""
+        asked = {employee.pk for employee in self.requested_employees()}
+        answered = set(self.feedback_answer.values_list("employee_id", flat=True))
+        return bool(asked) and asked <= answered
+
     def question_answer(self):
         """
         Returns all the values list of question inside the template
@@ -1338,15 +1344,17 @@ class ProbationFeedbackCycle(HorillaModel):
 
     def cycle_dates(self):
         """
-        One date per month of the cycle - month 1 is start_date itself,
-        each later month is one calendar month after the previous one.
-        Used both for the setup preview (before any row exists) and for
-        showing the schedule on an already-running cycle.
+        One date per month of the cycle: the day each review is sent out,
+        at the end of the month it covers - month 1 is one month after
+        start_date. Used for the setup preview (on an unsaved cycle), the
+        schedule email, an already-running cycle, and by the daily job that
+        creates the reviews (pms/scheduler.py), so they always agree.
         """
-        return [
-            self.start_date + relativedelta(months=i)
-            for i in range(self.total_months)
-        ]
+        return [self.review_date(month) for month in range(1, self.total_months + 1)]
+
+    def review_date(self, month):
+        """The day the review of the given month (1, 2, ...) is sent out."""
+        return self.start_date + relativedelta(months=month)
 
 
 class AnonymousFeedback(models.Model):

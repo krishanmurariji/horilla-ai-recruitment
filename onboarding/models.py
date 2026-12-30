@@ -373,6 +373,8 @@ class TaskTemplate(HorillaModel):
         help_text=_(
             "Days after the candidate's joining date that each task in this "
             "group is due by default - any number, not just a fixed list. "
+            "For a Pre-Joining group the days count from today instead, and "
+            "never go past the joining date. "
             "Pre-fills each task's due date once the group is picked in the "
             "Configure Onboarding stepper, where it's shown as a real date "
             "picker and can still be adjusted per task."

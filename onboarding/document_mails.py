@@ -13,6 +13,8 @@ need the request are worked out by the caller and passed in.
 """
 
 import logging
+from urllib.parse import urlsplit
+
 from django.utils.html import escape
 from django.utils.translation import gettext as _
 
@@ -141,6 +143,16 @@ def notify_document_submitted(document, open_link, button_label=None):
     if doc_request is None or candidate is None:
         return False
     employee, email = request_creator_email(doc_request)
+    if employee is not None:
+        from onboarding.mailers import _bell
+
+        _bell(
+            employee,
+            _("%(name)s has submitted %(title)s") % {"name": candidate.name, "title": doc_request.title},
+            icon="document-attach-outline",
+            redirect=urlsplit(open_link).path,
+            label=candidate.name,
+        )
     if not email:
         logger.info("Document %s submitted; the request has no creator with an email.", document.pk)
         return False

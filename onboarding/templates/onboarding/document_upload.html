@@ -164,7 +164,9 @@
                                 {% endif %}
                             </div>
                             {% if submitted_doc.status == "approved" %}
-                            <div class="oh-dropzone oh-dropzone--done" style="cursor:default; justify-content:flex-end;">
+                            <div class="oh-dropzone oh-dropzone--done" style="cursor:default;">
+                                <ion-icon name="document-outline" class="oh-dropzone__icon"></ion-icon>
+                                <span class="oh-dropzone__text"><span class="oh-dropzone__filename">{{ submitted_doc.shown_name }}</span></span>
                                 <a href="{{ submitted_doc.document.url }}" target="_blank" class="oh-dropzone__view">{% trans "View" %}</a>
                             </div>
                             {% else %}
@@ -173,10 +175,10 @@
                                 <ion-icon name="cloud-upload-outline" class="oh-dropzone__icon"></ion-icon>
                                 <span class="oh-dropzone__text">
                                     <span class="oh-dropzone__filename" data-dropzone-filename>
-                                        {% if submitted_doc %}{% trans "Replace file" %}{% else %}{% trans "Click to upload or drag & drop" %}{% endif %}
+                                        {% if submitted_doc %}{{ submitted_doc.shown_name }}{% else %}{% trans "Click to upload or drag & drop" %}{% endif %}
                                     </span>
                                     <div class="oh-dropzone__hint" data-dropzone-hint>
-                                        {% if not submitted_doc %}{% trans "PDF, image, or document file" %}{% endif %}
+                                        {% if submitted_doc %}{% trans "Click or drop a file to replace it" %}{% else %}{% trans "PDF, image, or document file" %}{% endif %}
                                     </div>
                                 </span>
                                 {% if submitted_doc %}

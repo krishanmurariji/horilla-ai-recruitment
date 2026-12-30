@@ -297,6 +297,16 @@ class Recruitment(HorillaModel):
             "published on that account for this recruitment."
         ),
     )
+    linkedin_post_text = models.TextField(
+        blank=True,
+        default="",
+        max_length=3000,
+        verbose_name=_("LinkedIn Post"),
+        help_text=_(
+            "Exactly the text that is posted on LinkedIn. When empty, it is "
+            "written automatically from the job details at posting time."
+        ),
+    )
     publish_in_linkedin = models.BooleanField(
         default=True,
         help_text=_(
@@ -310,11 +320,10 @@ class Recruitment(HorillaModel):
     optional_profile_image = models.BooleanField(
         default=False,
         help_text=_(
-            "If off, the profile image upload is hidden on the application "
-            "form and never required. If on, applicants must upload a "
-            "profile image."
+            "If on, applicants must upload a photo of themselves. If off, "
+            "the application form does not ask for one."
         ),
-        verbose_name=_("Optional Profile Image?"),
+        verbose_name=_("Photo Required?"),
     )
     optional_resume = models.BooleanField(
         default=False,

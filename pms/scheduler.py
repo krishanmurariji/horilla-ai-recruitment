@@ -75,7 +75,7 @@ def probation_feedback_creation():
         "employee_question_template_id",
     )
     for cycle in cycles:
-        due_date = cycle.start_date + relativedelta(months=cycle.months_completed + 1)
+        due_date = cycle.review_date(cycle.months_completed + 1)
         if today < due_date or cycle.months_completed >= cycle.total_months:
             continue
 

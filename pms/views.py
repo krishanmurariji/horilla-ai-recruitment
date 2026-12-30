@@ -2247,15 +2247,6 @@ def feedback_answer_get(request, id, **kwargs):
     questions = question_template.question.all() if question_template else []
     options = QuestionOptions.objects.all()
 
-    # Employee does not have an answer object
-    for employee in feedback_employees:
-        has_answer = Answer.objects.filter(
-            employee_id=employee, feedback_id=feedback
-        ).exists()
-    if has_answer:
-        feedback.status = "Closed"
-        feedback.save()
-
     # Check if the feedback has already been answered
     if answer:
         messages.info(request, _("Feedback already answered"))
@@ -2316,6 +2307,9 @@ def feedback_answer_post(request, id):
                     feedback_id=feedback,
                     employee_id=request.user.employee_get,
                 )
+        if feedback.is_fully_answered():
+            feedback.status = "Closed"
+            feedback.save()
         messages.success(
             request,
             _("Feedback %(review_cycle)s has been answered successfully!.")

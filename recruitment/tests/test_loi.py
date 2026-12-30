@@ -70,6 +70,36 @@ class LOITests(AccessTestCase):
         self.send()
         token = CandidateLOIResponse.objects.get(candidate_id=self.candidate).token
         self.client.logout()
-        self.client.get(reverse("loi-response", kwargs={"token": token, "action": "accept"}))
+        self.client.post(reverse("loi-response", kwargs={"token": token, "action": "accept"}))
         note = Notification.objects.filter(recipient=self.hr_user).latest("timestamp")
         self.assertIn("Jane Doe accepted", note.verb)
+        self.assertEqual(note.data["label"], "Jane Doe")
+
+    def test_opening_the_link_only_asks(self):
+        self.send()
+        token = CandidateLOIResponse.objects.get(candidate_id=self.candidate).token
+        sent = len(mail.outbox)
+        self.client.logout()
+        for action in ("accept", "decline"):
+            url = reverse("loi-response", kwargs={"token": token, "action": action})
+            page = self.client.get(url)
+            self.assertContains(page, '<form method="post">')
+            self.client.head(url)
+        answer = CandidateLOIResponse.objects.get(token=token)
+        self.assertEqual((answer.status, answer.responded_at), ("pending", None))
+        self.assertEqual(len(mail.outbox), sent)
+
+    def test_the_first_answer_stands(self):
+        self.send()
+        token = CandidateLOIResponse.objects.get(candidate_id=self.candidate).token
+        accept, decline = (reverse("loi-response", kwargs={"token": token, "action": a}) for a in ("accept", "decline"))
+        self.client.post(accept)
+        self.client.post(decline)
+        self.assertEqual(CandidateLOIResponse.objects.get(token=token).status, "accepted")
+        self.assertNotContains(self.client.get(decline), "<form")
+        self.assertEqual(self.client.get(accept.replace("/accept/", "/maybe/")).status_code, 404)
+
+    def test_the_window_does_not_ask_for_a_joining_date(self):
+        page = self.client.get(reverse("send-loi-form", kwargs={"cand_id": self.candidate.pk}), HTTP_HX_REQUEST="true")
+        self.assertContains(page, "Dear Jane Doe")
+        self.assertNotContains(page, "joining_date")

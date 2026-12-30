@@ -24,7 +24,7 @@ import secrets
 from django.contrib import messages
 from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -299,6 +299,7 @@ def _bell_sender_of_response(loi_resp, sender):
             recipient=user,
             verb=str(verb),
             icon="checkmark-circle-outline" if accepted else "close-circle-outline",
+            label=candidate.name,  # the candidate answered, not the person who sent the letter
             redirect=str(candidate.get_profile_url()),
         )
 
@@ -321,7 +322,7 @@ def _notify_sender_of_response(request, loi_resp):
     candidate = loi_resp.candidate_id
     accepted = loi_resp.status == "accepted"
     profile_url = request.build_absolute_uri(candidate.get_profile_url())
-    responded_at = loi_resp.last_sent_at or loi_resp.sent_at
+    responded_at = timezone.localtime(loi_resp.responded_at) if loi_resp.responded_at else None
     job_position = getattr(candidate.job_position_id, "job_position", "") or ""
 
     if accepted:
@@ -384,6 +385,10 @@ def loi_response(request, token, action):
     button in their email - deliberately not @login_required, since a
     candidate answering an LOI has no portal account to log into.
 
+    Opening the link only asks the candidate to confirm; the answer is recorded
+    when they press the button there (a POST). Mail security scanners and link
+    previews open every link in an email, and must not answer for the candidate.
+
     A response is recorded at most once - status only ever moves out of
     "pending", never between "accepted" and "declined" or back to
     "pending". Locked with select_for_update so two near-simultaneous
@@ -395,11 +400,23 @@ def loi_response(request, token, action):
     fresh LOI after a decline creates a new token/row, so only that new,
     genuinely pending link can be responded to again.
     """
+    if action not in ("accept", "decline"):
+        raise Http404
+    if request.method != "POST":
+        loi_resp = get_object_or_404(CandidateLOIResponse, token=token)
+        response = render(
+            request,
+            "pipeline/pipeline_components/loi_response_result.html",
+            {"loi_response": loi_resp, "action": action, "company": _loi_company(loi_resp.candidate_id)},
+        )
+        response["Cache-Control"] = "no-store"
+        return response
+
     with transaction.atomic():
         loi_resp = get_object_or_404(
             CandidateLOIResponse.objects.select_for_update(), token=token
         )
-        if loi_resp.status == "pending" and action in ("accept", "decline"):
+        if loi_resp.status == "pending":
             loi_resp.status = "accepted" if action == "accept" else "declined"
             loi_resp.responded_at = timezone.now()
             loi_resp.save(update_fields=["status", "responded_at"])

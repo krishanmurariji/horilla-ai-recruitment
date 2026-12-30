@@ -1,6 +1,7 @@
 from horilla.post_only import post_only
 import ipaddress
 import json
+import re
 import secrets
 import time
 from urllib.parse import quote, urlencode, urlparse
@@ -8,11 +9,13 @@ from urllib.parse import quote, urlencode, urlparse
 import requests
 from bs4 import BeautifulSoup
 from django.contrib import messages
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.http import require_POST
 
+from base.models import Company
 from horilla.config import logger
 from horilla.decorators import login_required, permission_required
 from horilla.http.response import HorillaRedirect
@@ -20,12 +23,13 @@ from recruitment.ai_linkedin_post import (
     LinkedInPostGenerationError,
     generate_linkedin_post_text,
 )
-from recruitment.models import LinkedInAccount
+from recruitment.models import LinkedInAccount, Recruitment, Skill
 
 LINKEDIN_AUTHORIZATION_URL = "https://www.linkedin.com/oauth/v2/authorization"
 LINKEDIN_TOKEN_URL = "https://www.linkedin.com/oauth/v2/accessToken"
 LINKEDIN_USERINFO_URL = "https://api.linkedin.com/v2/userinfo"
 LINKEDIN_SCOPES = "openid profile email w_member_social"
+MAX_POST_LENGTH = 3000
 
 
 def _linkedin_redirect_uri(request):
@@ -292,6 +296,70 @@ def _fallback_commentary(recruitment, description_text, skill_titles):
     return f"{header}\n{description_text}{skills_block}{footer}"
 
 
+def draft_post_text(recruitment, skill_titles):
+    """
+    The post text written from the job details: by the AI, or from the plain template when the AI is
+    unavailable. Never longer than LinkedIn allows.
+    """
+    description_text = html_to_text(recruitment.description)
+    try:
+        text = generate_linkedin_post_text(recruitment, description_text, skill_titles)
+    except LinkedInPostGenerationError as exc:
+        logger.info(
+            "LinkedIn AI post generation failed for recruitment %s (%s); "
+            "using the fallback template instead.",
+            recruitment.id,
+            exc,
+        )
+        text = _fallback_commentary(recruitment, description_text, skill_titles)
+    if len(text) > MAX_POST_LENGTH:
+        text = text[: MAX_POST_LENGTH - 1].rstrip() + "…"
+    return text
+
+
+@login_required
+@require_POST
+def linkedin_post_draft(request):
+    """
+    Drafts the LinkedIn post for the job opening form, from what is typed there (saved or not), so it can
+    be read and edited before anything is published. Open to whoever may save that form.
+    """
+    user = request.user
+    recruitment_id = request.POST.get("recruitment_id", "")
+    allowed = user.has_perm("recruitment.add_recruitment") or user.has_perm("recruitment.change_recruitment")
+    if not allowed and recruitment_id.isdigit() and user.has_perm("recruitment.view_recruitment"):
+        allowed = Recruitment.objects.filter(
+            pk=recruitment_id, recruitment_managers__employee_user_id=user
+        ).exists()
+    if not allowed:
+        return JsonResponse({"error": _("You don't have permission")}, status=403)
+
+    title = request.POST.get("title", "").strip()
+    if not title:
+        return JsonResponse({"error": _("Enter a job title first.")}, status=400)
+    company_id = request.POST.get("company_id", "")
+    vacancy = request.POST.get("vacancy", "")
+    draft = Recruitment(
+        title=title,
+        description=request.POST.get("description", ""),
+        vacancy=int(vacancy) if vacancy.isdecimal() else 1,
+        company_id=Company.objects.filter(pk=company_id).first() if company_id.isdecimal() else None,
+    )
+    skill_ids = [pk for pk in request.POST.getlist("skills") if pk.isdecimal()]
+    skill_titles = list(Skill.objects.filter(pk__in=skill_ids).values_list("title", flat=True))
+    return JsonResponse({"text": draft_post_text(draft, skill_titles)})
+
+
+def _escape_little_text(text):
+    """
+    LinkedIn reads the post text as "little text", where these characters are markup unless a backslash
+    comes first; left alone, brackets and the like can cut the post short. A "#" that starts a hashtag
+    stays, so hashtags remain links.
+    https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/little-text-format
+    """
+    return re.sub(r"[\\|{}@\[\]()<>*_~]|#(?!\w)", lambda match: "\\" + match.group(), text)
+
+
 def _looks_publicly_reachable(site_url):
     """
     False for localhost/loopback/private-network addresses - i.e. exactly
@@ -381,25 +449,12 @@ def post_recruitment_in_linkedin(
     description_text = html_to_text(recruitment.description)
     skill_titles = list(recruitment.skills.values_list("title", flat=True))
 
-    try:
-        commentary = generate_linkedin_post_text(
-            recruitment, description_text, skill_titles
-        )
-    except LinkedInPostGenerationError as exc:
-        logger.info(
-            "LinkedIn AI post generation failed for recruitment %s (%s); "
-            "using the fallback template instead.",
-            recruitment.id,
-            exc,
-        )
-        commentary = _fallback_commentary(recruitment, description_text, skill_titles)
-
-    if len(commentary) > 3000:
-        commentary = commentary[:2999].rstrip() + "…"
+    # what the recruiter wrote or approved in the form is posted as it is
+    commentary = (recruitment.linkedin_post_text or "").strip() or draft_post_text(recruitment, skill_titles)
 
     payload_dict = {
         "author": f"urn:li:person:{linkedin_acc.sub_id}",
-        "commentary": commentary,
+        "commentary": _escape_little_text(commentary),
         "visibility": "PUBLIC",
         "distribution": {
             "feedDistribution": "MAIN_FEED",

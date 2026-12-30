@@ -323,7 +323,7 @@ class RecruitmentCreationForm(BaseModelForm):
 
         model = Recruitment
         fields = "__all__"
-        exclude = ["is_active", "linkedin_post_ids"]
+        exclude = ["is_active", "linkedin_post_ids", "linkedin_post_text"]
         widgets = {
             "start_date": forms.DateInput(attrs={"type": "date"}),
             "end_date": forms.DateInput(attrs={"type": "date"}),

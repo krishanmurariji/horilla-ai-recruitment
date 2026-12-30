@@ -72,6 +72,7 @@ urlpatterns = [
         recruitment_view.RecruitmentForm.as_view(),
         name="recruitment-create",
     ),
+    path("linkedin-post-draft/", linkedin.linkedin_post_draft, name="linkedin-post-draft"),
     path(
         "generate-recruitment-description/",
         views.generate_recruitment_description,
