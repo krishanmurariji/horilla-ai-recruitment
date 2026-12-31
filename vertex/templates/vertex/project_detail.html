@@ -247,6 +247,7 @@
           <div class="pw-row__main">
             <div class="pw-row__title">{{ d.title }}</div>
             <div class="pw-row__meta">{% if d.file_name %}{{ d.file_name }} &middot; {{ d.size_bytes|filesizeformat }}{% else %}{{ d.description|default:d.get_category_display }}{% endif %}{% if d.uploaded_by %} &middot; {% trans "by" %} {{ d.uploaded_by.get_full_name }}{% endif %} &middot; {{ d.created_at|date:"j M Y" }}</div>
+            {% if d.call %}<div class="pw-row__meta">{% trans "Added automatically from the call:" %} {{ d.call.title }}</div>{% endif %}
           </div>
           <div class="pw-row__chips"><span class="vx-chip">{{ d.get_category_display }}</span><span class="vx-chip">{{ d.get_visibility_display }}</span></div>
           <div class="pw-row__end">
@@ -287,6 +288,7 @@
             <div class="pw-row__meta">{{ c.scheduled_at|date:"D, j M Y" }} &middot; {{ c.scheduled_at|date:"H:i" }} &middot; {{ c.duration_minutes }} {% trans "min" %}</div>
             {% if c.agenda %}<div class="pw-row__meta" style="white-space:normal">{{ c.agenda|truncatechars:160 }}</div>{% endif %}
             {% if not c.meeting_url and c.meeting_error %}<div class="pw-row__meta" style="white-space:normal;color:#b45309"><ion-icon name="warning-outline"></ion-icon> {% trans "No meeting link yet:" %} {{ c.meeting_error }}</div>{% endif %}
+            {% if c.collected %}{% include "vertex/_call_collected.html" with got=c.collected %}{% endif %}
           </div>
           <div class="pw-row__chips"><span class="vx-chip">{{ c.get_call_type_display }}</span></div>
           <div class="vx-actions" style="align-items:center">

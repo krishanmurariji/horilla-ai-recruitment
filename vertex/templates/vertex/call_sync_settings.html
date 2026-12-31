@@ -1,0 +1,53 @@
+{% extends "settings.html" %}
+{% load i18n %}
+{% block settings %}
+{% include "vertex/_vx.html" %}
+<style>
+  .cs-card { margin-bottom: 1rem; } .cs-check { display: flex; gap: .6rem; align-items: flex-start; margin: 0 0 .75rem; cursor: pointer; } .cs-check input { margin-top: .2rem; }
+  .cs-box { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; padding: .6rem 0; } .cs-box + .cs-box { border-top: 1px solid var(--vx-border); }
+</style>
+<div class="oh-wrapper">
+<div class="vx-page" style="max-width:1000px">
+  <h1 class="vx-title">{% trans "Call Documents & Minutes" %}</h1>
+  <p class="vx-meta">{% trans "After a project call in Teams, Ariel HR saves its recording and shared files in the project's Documents, and the AI writes its minutes in Meeting Minutes. The minutes wait for approval; nothing is sent by itself." %}</p>
+
+  <div class="vx-card vx-card--pad cs-card">
+    <h2 class="vx-section-title">{% trans "What happens after a call" %}</h2>
+    {% if can_change %}
+    <form method="post" data-settings-native="true" action="{% url 'vertex-call-sync' %}">
+      {% csrf_token %}
+      <label class="cs-check"><input type="checkbox" name="enabled" {% if setting.enabled %}checked{% endif %}><span>{% trans "Collect documents and minutes from Teams calls" %}</span></label>
+      <label class="cs-check"><input type="checkbox" name="record" {% if setting.record %}checked{% endif %}><span>{% trans "Record and transcribe these calls automatically" %}<span class="vx-meta" style="display:block">{% trans "The invitation says so. Without this, somebody has to start the recording and transcription in the call." %}</span></span></label>
+      <button type="submit" class="oh-btn oh-btn--secondary">{% trans "Save" %}</button>
+    </form>
+    {% else %}
+    <p>{% if setting.enabled %}{% trans "On" %}{% else %}{% trans "Off" %}{% endif %}</p>
+    {% endif %}
+    <p class="vx-meta" style="margin:.75rem 0 0">{% trans "The transcript is read by the AI chosen in Settings > AI Models. With an online AI service, it leaves your company." %}</p>
+  </div>
+
+  <div class="vx-card vx-card--pad cs-card">
+    <h2 class="vx-section-title">{% trans "Outlook mailboxes" %}</h2>
+    <p class="vx-meta">{% trans "The mailbox that creates the meetings must be allowed to read their recordings, transcripts and chat files." %}</p>
+    {% for mailbox in mailboxes %}
+    <div class="cs-box"><span>{{ mailbox.name }}</span>
+      {% if mailbox.ready %}<span class="vx-chip">{% trans "Ready" %}</span>
+      {% elif can_grant %}<a class="oh-btn oh-btn--light" href="{% url 'outlook_login' %}?account={{ mailbox.pk }}&amp;calls=1">{% trans "Give permission" %}</a>
+      {% else %}<span class="vx-chip">{% trans "Permission missing" %}</span>{% endif %}
+    </div>
+    {% empty %}<p>{% trans "No Outlook mailbox is connected yet." %}</p>
+    {% endfor %}
+  </div>
+
+  <div class="vx-card vx-card--pad cs-card">
+    <h2 class="vx-section-title">{% trans "For your Microsoft admin" %}</h2>
+    <ol style="margin:0;padding-left:1.2rem;list-style:decimal;line-height:1.7">
+      <li>{% trans "In Azure, add these delegated Microsoft Graph permissions to the Outlook app and give admin consent:" %} {% for scope in scopes %}<code>{{ scope }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}</li>
+      <li>{% trans "In the Teams admin center, allow recording and transcription for the mailbox, and let apps read transcripts." %}</li>
+      <li>{% trans "The mailbox needs a Microsoft 365 licence with Teams." %}</li>
+      <li>{% trans "Then click Give permission above and sign in as the mailbox." %}</li>
+    </ol>
+  </div>
+</div>
+</div>
+{% endblock settings %}

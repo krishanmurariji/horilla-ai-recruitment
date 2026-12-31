@@ -16,7 +16,7 @@ from django.utils.translation import gettext_lazy as _
 from horilla.decorators import login_required, permission_required
 from horilla.methods import handle_no_permission
 from horilla.post_only import post_only
-from vertex import access, audit, meetings
+from vertex import access, audit, call_sync, meetings
 from vertex.forms import CommentForm
 from vertex.models import ProjectMember, ProjectRole
 
@@ -105,7 +105,10 @@ def project_detail(request, pk):
     elif tab == "documents":
         context["documents"] = access.visible_documents(user, project)
     elif tab == "calls":
-        context["calls"] = project.calls.all()
+        context["calls"] = call_sync.describe(
+            user, project.calls.select_related("sync", "minutes"), access.visible_documents(user, project),
+            access.can_manage(user, project),
+        )
     elif tab == "comments":
         context["comments"] = project.comments.select_related("author")
         context["my_employee"] = access.employee_of(user)

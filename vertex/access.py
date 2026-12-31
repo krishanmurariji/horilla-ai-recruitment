@@ -78,7 +78,7 @@ def is_business_only(user, project):
 
 
 def visible_documents(user, project):
-    documents = project.documents.select_related("uploaded_by")
+    documents = project.documents.select_related("uploaded_by", "call")
     if is_business_only(user, project):
         documents = documents.exclude(visibility=Visibility.INTERNAL)
     return documents

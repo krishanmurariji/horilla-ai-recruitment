@@ -276,12 +276,16 @@ def teams_notices_accessibility(request, submenu, user_perms, *args, **kwargs):
     return request.user.has_perm("vertex.view_teamsnoticesetting")
 
 
+def call_sync_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("vertex.view_callsyncsetting")
+
+
 @settings_menu.register
 class VertexSettings:
     """
     Settings > Vertex: the appraisal form templates, the quarterly feedback (self feedback switches and role forms),
-    the status update forms of the departments, the expense settings, scheduled notices, bill alerts and
-    the notifications in Teams.
+    the status update forms of the departments, the expense settings, scheduled notices, bill alerts,
+    the notifications in Teams and what is collected from Teams calls.
     """
 
     title = _("Vertex")
@@ -322,5 +326,10 @@ class VertexSettings:
             "label": _("Teams Notifications"),
             "url": reverse_lazy("vertex-teams-notices"),
             "accessibility": teams_notices_accessibility,
+        },
+        {
+            "label": _("Call Documents & Minutes"),
+            "url": reverse_lazy("vertex-call-sync"),
+            "accessibility": call_sync_accessibility,
         },
     ]

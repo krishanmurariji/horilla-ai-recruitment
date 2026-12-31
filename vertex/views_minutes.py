@@ -17,9 +17,9 @@ from django.utils.translation import gettext_lazy as _
 from employee.models import Employee
 from horilla.decorators import login_required, permission_required
 from horilla.post_only import post_only
-from vertex import access
+from vertex import access, call_sync
 from vertex.minutes import generate_minutes, split_emails
-from vertex.models import MeetingMinute, MinuteStatus
+from vertex.models import CallSync, MeetingMinute, MinuteStatus
 from vertex.notify import notify_employees, send_plain_email
 
 
@@ -41,6 +41,10 @@ def minutes_detail(request, pk):
         "vertex/minutes_detail.html",
         {
             "minute": minute,
+            "call": minute.call,
+            # the link only for someone who may still open the project
+            "call_project": access.visible_projects(user).filter(calls=minute.call_id).first() if minute.call_id else None,
+            "sync": CallSync.objects.filter(call=minute.call_id).first() if minute.call_id else None,
             "attendee_list": split_emails(minute.attendees),
             "can_change": user.has_perm("vertex.change_meetingminute"),
             "can_delete": user.has_perm("vertex.delete_meetingminute"),
@@ -60,6 +64,13 @@ def minutes_generate(request, pk):
             request,
             _("These minutes were already sent. Edit them to make corrections, then re-send."),
         )
+    elif minute.call_id and (sync := CallSync.objects.filter(call=minute.call_id).first()):
+        # approved minutes go back to a preview, as when they are edited: the new text is approved again
+        MeetingMinute.objects.filter(pk=minute.pk, status=MinuteStatus.APPROVED).update(
+            status=MinuteStatus.PREVIEW, approved_by=None, approved_at=None
+        )
+        call_sync.order_minutes(sync)
+        messages.success(request, _("The AI is writing the minutes from the notes. You get a notification when they are ready."))
     else:
         minute.minutes_text = generate_minutes(
             minute.title,

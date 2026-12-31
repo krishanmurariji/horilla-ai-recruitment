@@ -1084,6 +1084,8 @@ class MinutesFormView(VertexModal, HorillaFormView):
             minute.status = MinuteStatus.PREVIEW
             minute.approved_by = None
             minute.approved_at = None
+        elif minute.status == MinuteStatus.DRAFT and minute.minutes_text.strip():
+            minute.status = MinuteStatus.PREVIEW  # a call's minutes typed by hand
         minute.save()
         if creating:
             messages.success(

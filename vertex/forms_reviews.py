@@ -225,7 +225,8 @@ class MinutesForm(ModelForm):
         self.fields["attendees"].widget.offer(_people().select_related("employee_work_info"))
         self.fields["attendees"].help_text = _("Pick people from the list, or type any e-mail address and press Enter.")
         self.fields["minutes_text"].required = False
-        if not (self.instance.pk and self.instance.minutes_text):
+        # a call's minutes can always be typed by hand, also when the AI could not write them
+        if not (self.instance.pk and (self.instance.minutes_text or self.instance.call_id)):
             del self.fields["minutes_text"]  # nothing to correct before the first generate
 
     def clean_attendees(self):

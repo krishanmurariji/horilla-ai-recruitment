@@ -66,7 +66,9 @@ def _via_teams(call, request, data):
         id=reuse, defaults={"employee_id": request.user.employee_get, **data}
     )
     meeting.refresh_from_db()
-    return {"success": True, "created": created, "provider": TEAMS, "object_id": meeting.pk, "url": meeting.join_url}
+    return {
+        "success": True, "created": created, "provider": TEAMS, "object_id": meeting.pk, "url": meeting.join_url, "mailbox": api,
+    }
 
 
 def _via_google(call, request, data):
@@ -120,16 +122,24 @@ def _start(moment):
 
 
 def generate_call_meeting(call, request):
-    """The meeting link of a project call."""
+    """The meeting link of a project call. What a Teams call leaves behind is collected afterwards (vertex/call_sync.py)."""
+    from vertex import call_sync
+
+    description = _description(call)
+    if call_sync.records(_provider(request)):
+        description += "\n\n" + _t("This call is recorded and transcribed.")
     data = {
         "title": call.title,
-        "description": _description(call),
+        "description": description,
         "start_time": _start(call.scheduled_at),
         "duration": call.duration_minutes,
         "attendees": attendee_emails(call),
         "is_online": True,
     }
-    return _generate(call, request, data, "call")
+    result = _generate(call, request, data, "call")
+    if result.get("success") and result.get("mailbox"):
+        call_sync.follow(call, result["mailbox"])
+    return result
 
 
 def generate_review_meeting(meeting, request):

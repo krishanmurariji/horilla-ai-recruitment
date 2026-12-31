@@ -7,6 +7,7 @@ import time
 from datetime import datetime, timedelta
 
 import requests
+from django.apps import apps as django_apps
 from django.contrib import messages
 from django.core.cache import cache
 from django.http import HttpResponseRedirect
@@ -120,6 +121,14 @@ def outlook_login(request):
     if not api:
         messages.info(request, _("Outlook is not configured."))
         return redirect("outlook_view_records")
+    # Reading Teams calls (vertex/call_sync.py) needs more permissions, which a Microsoft admin has to approve. They
+    # are asked for only when its settings page starts the sign-in, or when this mailbox already has them.
+    extra = []
+    if django_apps.is_installed("vertex"):
+        from vertex import call_sync
+
+        if request.GET.get("calls") or call_sync.granted(api):
+            extra = list(call_sync.SCOPES)
     oauth = OAuth2Session(
         api.outlook_client_id,
         redirect_uri=api.outlook_redirect_uri,
@@ -127,7 +136,7 @@ def outlook_login(request):
         # recruitment interview integration, mirrors horilla_meet's Google
         # Meet flow). Existing connected accounts need to re-consent once
         # to pick up this scope - see outlook_login's docs/settings page.
-        scope=["Mail.Send", "Mail.Read", "Calendars.ReadWrite", "offline_access"],
+        scope=["Mail.Send", "Mail.Read", "Calendars.ReadWrite", "offline_access", *extra],
     )
     authorization_url, state = oauth.authorization_url(api.outlook_authorization_url)
 

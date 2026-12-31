@@ -18,6 +18,7 @@ Superusers (admin) always pass every permission check, as in the rest of Ariel H
 """
 
 import os
+from datetime import timedelta
 from decimal import Decimal
 
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -249,7 +250,11 @@ class ProjectDocument(models.Model):
     )
     visibility = models.IntegerField(choices=Visibility.choices, default=Visibility.INTERNAL)
     is_video_link = models.BooleanField(default=False)
-    video_url = models.URLField(blank=True, default="")
+    video_url = models.URLField(max_length=2048, blank=True, default="")
+    # the call HRMS collected it from by itself (vertex/call_sync.py); empty for what a person added
+    call = models.ForeignKey(
+        "vertex.ProjectCall", null=True, blank=True, on_delete=models.SET_NULL, related_name="documents", editable=False
+    )
     file = models.FileField(upload_to=document_path, blank=True, null=True)
     file_name = models.CharField(max_length=255, blank=True, default="")
     size_bytes = models.BigIntegerField(default=0)
@@ -329,6 +334,61 @@ class ProjectCall(models.Model):
         verbose_name = _("Project call")
         verbose_name_plural = _("Project calls")
         ordering = ["-scheduled_at"]
+
+    @property
+    def ends_at(self):
+        return self.scheduled_at + timedelta(minutes=self.duration_minutes)
+
+
+class CallSyncSetting(models.Model):
+    """Settings > Vertex > Call Documents & Minutes (always the row with id 1)."""
+
+    enabled = models.BooleanField(default=False, verbose_name=_("Collect documents and minutes from Teams calls"))
+    record = models.BooleanField(default=True, verbose_name=_("Record and transcribe these calls automatically"))
+
+    class Meta:
+        verbose_name = _("Call documents and minutes")
+        verbose_name_plural = _("Call documents and minutes")
+        default_permissions = ("view", "change")
+
+    def __str__(self):
+        return str(_("Call documents and minutes"))
+
+    @classmethod
+    def current(cls):
+        setting, _created = cls.objects.get_or_create(pk=1)
+        return setting
+
+
+class CallSync(models.Model):
+    """How far HRMS is with collecting one Teams call (vertex/call_sync.py). Machinery: nobody edits it."""
+
+    WAITING, DONE = "waiting", "done"
+    STATES = ((WAITING, _("Waiting")), (DONE, _("Done")))
+    NO_MINUTES, TO_WRITE, WRITTEN, NOT_WRITTEN = "none", "to_write", "written", "failed"
+    MINUTES = ((NO_MINUTES, _("None")), (TO_WRITE, _("To write")), (WRITTEN, _("Written")), (NOT_WRITTEN, _("Not written")))
+
+    call = models.OneToOneField(ProjectCall, on_delete=models.CASCADE, related_name="sync")
+    mailbox_id = models.PositiveIntegerField()  # the Outlook mailbox (outlook_auth.AzureApi) that organised the meeting
+    state = models.CharField(max_length=10, choices=STATES, default=WAITING)
+    next_check_at = models.DateTimeField(null=True, blank=True)
+    online_meeting_id = models.CharField(max_length=500, blank=True, default="")
+    chat_id = models.CharField(max_length=300, blank=True, default="")
+    record_asked = models.BooleanField(default=False)
+    seen = models.JSONField(default=list, blank=True)  # what was already collected, so a removed document stays removed
+    skipped = models.JSONField(default=list, blank=True)  # names of shared files that could not be saved
+    error = models.CharField(max_length=500, blank=True, default="")
+    minutes_state = models.CharField(max_length=10, choices=MINUTES, default=NO_MINUTES)
+    minutes_attempts = models.PositiveSmallIntegerField(default=0)
+    minutes_next_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = _("Call collection")
+        default_permissions = ()
+        indexes = [models.Index(fields=["state", "next_check_at"], name="vertex_call_sync_due")]
+
+    def __str__(self):
+        return f"{self.call_id} - {self.state}"
 
 
 # ---------------------------------------------------------------------------
@@ -564,6 +624,10 @@ class MeetingMinute(models.Model):
     approved_at = models.DateTimeField(null=True, blank=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     sent_count = models.PositiveIntegerField(default=0)
+    # the project call these minutes were written from by themselves (vertex/call_sync.py)
+    call = models.OneToOneField(
+        ProjectCall, null=True, blank=True, on_delete=models.SET_NULL, related_name="minutes", editable=False
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

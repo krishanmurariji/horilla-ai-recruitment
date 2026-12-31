@@ -22,10 +22,14 @@
         {% if minute.sent_at %}<span class="vx-chip">{% trans "Sent" %} {{ minute.sent_at|date:"j M Y H:i" }} ({{ minute.sent_count }}x)</span>{% endif %}
       </div>
 
+      {% if call %}<div class="vx-meta" style="margin-top:.6rem">{% if sync.minutes_state == "written" %}{% trans "Written by AI from the call on" %}{% else %}{% trans "From the call on" %}{% endif %} {% if call_project %}<a href="{{ call_project.get_absolute_url }}?tab=calls">{{ call_project.name }}</a>{% else %}{{ call.project.name }}{% endif %}</div>{% endif %}
+      {% if sync.minutes_state == "to_write" %}<div class="vx-banner" role="status" style="margin-top:.75rem">{% trans "The AI is writing these minutes. You get a notification when they are ready." %}</div>
+      {% elif sync.minutes_state == "failed" %}<div class="vx-banner" role="status" style="margin-top:.75rem">{% trans "The AI could not write these minutes. The transcript is below: try again, or type the minutes with Edit." %}</div>{% endif %}
+
       {% if can_change %}
       <div class="vx-btnrow">
         <button type="button" class="oh-btn oh-btn--light" hx-get="{% url 'vertex-minute-edit' minute.pk %}" hx-target="#genericModalBody" data-toggle="oh-modal-toggle" data-target="#genericModal"><ion-icon name="create-outline" class="me-1"></ion-icon>{% trans "Edit notes / minutes" %}</button>
-        {% if minute.status != "sent" %}
+        {% if minute.status != "sent" and sync.minutes_state != "to_write" %}
           <form method="post" action="{% url 'vertex-minute-generate' minute.pk %}">{% csrf_token %}<button class="oh-btn oh-btn--secondary" type="submit"><ion-icon name="sparkles-outline" class="me-1"></ion-icon>{% if minute.minutes_text %}{% trans "Regenerate from notes" %}{% else %}{% trans "Generate minutes" %}{% endif %}</button></form>
         {% endif %}
         {% if minute.status == "preview" %}

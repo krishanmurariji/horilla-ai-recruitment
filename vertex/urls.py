@@ -29,6 +29,7 @@ from vertex import (
     views_self_feedback,
     views_status_forms,
     views_teams_notices,
+    views_call_sync,
 )
 
 urlpatterns = [
@@ -141,6 +142,7 @@ urlpatterns = [
     # appraisal cycles
     path("scheduled-notices/", views_notices.scheduled_notices_page, name="vertex-scheduled-notices"),
     path("scheduled-notices/<int:pk>/cancel/", views_notices.scheduled_notice_cancel, name="vertex-scheduled-notice-cancel"),
+    path("call-documents/", views_call_sync.call_sync_page, name="vertex-call-sync"),
     path("teams-notifications/", views_teams_notices.teams_notices_page, name="vertex-teams-notices"),
     path("teams-notifications/test/", views_teams_notices.teams_notice_test, name="vertex-teams-notice-test"),
     path("teams-notifications/app-package/", views_teams_notices.teams_app_package, name="vertex-teams-app-package"),

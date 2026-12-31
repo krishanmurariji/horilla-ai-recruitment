@@ -107,7 +107,7 @@ class AuditTests(OpsBase):
         models = {
             m.__name__ for m in apps.get_app_config("vertex").get_models() if not m._meta.proxy
         }
-        self.assertEqual(models - set(audit.TRACKED), {"VertexSetting", "TeamsNotice"})
+        self.assertEqual(models - set(audit.TRACKED), {"VertexSetting", "TeamsNotice", "CallSync"})
         for name in audit.TRACKED:
             self.assertTrue(auditlog.contains(apps.get_model("vertex", name)), name)
 

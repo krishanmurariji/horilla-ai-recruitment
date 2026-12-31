@@ -64,6 +64,26 @@ def teams_notices_tick():
         logger.exception("Vertex Teams notices job failed")
 
 
+@with_db_cleanup
+def call_sync_tick():
+    from vertex import call_sync
+
+    try:
+        call_sync.run_due()
+    except Exception:
+        logger.exception("Vertex call collection job failed")
+
+
+@with_db_cleanup
+def call_minutes_tick():
+    from vertex import call_sync
+
+    try:
+        call_sync.write_due()
+    except Exception:
+        logger.exception("Vertex call minutes job failed")
+
+
 if not any(
     cmd in sys.argv
     for cmd in [
@@ -84,4 +104,6 @@ if not any(
     scheduler.add_job(automatic_jobs_tick, "interval", minutes=15)
     scheduler.add_job(scheduled_notices_tick, "interval", minutes=1)
     scheduler.add_job(teams_notices_tick, "interval", minutes=1)
+    scheduler.add_job(call_sync_tick, "interval", minutes=1)
+    scheduler.add_job(call_minutes_tick, "interval", minutes=1)
     scheduler.start()

@@ -1,0 +1,10 @@
+{% load i18n %}{% comment %}What became of one finished call: vertex.call_sync.describe{% endcomment %}
+<div class="pw-row__meta" style="white-space:normal">
+  {% if got.documents %}{% blocktrans count n=got.documents %}{{ n }} item saved in{% plural %}{{ n }} items saved in{% endblocktrans %} <a href="?tab=documents">{% trans "Documents" %}</a>{% endif %}
+  {% if got.documents and got.minute %}&middot;{% endif %}
+  {% if got.minute %}{% if got.minute.minutes_text %}{% trans "AI summary saved in" %}{% elif got.writing %}{% trans "The AI is writing the summary in" %}{% else %}{% trans "Transcript saved in" %}{% endif %}
+    {% if got.minute_url %}<a href="{{ got.minute_url }}">{% trans "Meeting Minutes" %}</a>{% else %}{% trans "Meeting Minutes" %}{% endif %}{% endif %}
+  {% if not got.documents and not got.minute and not got.error %}{% if got.waiting %}{% trans "Call ended. Collecting the recording and files from Teams." %}{% else %}{% trans "Nothing was recorded or shared in this call." %}{% endif %}{% endif %}
+</div>
+{% if got.skipped %}<div class="pw-row__meta" style="white-space:normal">{% trans "Not saved:" %} {{ got.skipped|join:", " }}</div>{% endif %}
+{% if got.error %}<div class="pw-row__meta" style="white-space:normal;color:#b45309"><ion-icon name="warning-outline"></ion-icon> {% trans "Could not collect everything from Teams:" %} {{ got.error }}</div>{% endif %}
