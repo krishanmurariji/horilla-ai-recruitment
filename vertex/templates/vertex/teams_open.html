@@ -79,6 +79,7 @@
     .note svg { width: 64px; height: 64px; stroke-width: 1; color: var(--brand); }
     .note h3 { margin: 12px 0 4px; font-size: 16px; line-height: 22px; font-weight: 600; }
     .note p { margin: 0 auto 16px; max-width: 30rem; color: var(--soft); overflow-wrap: anywhere; }
+    .note .why { margin: 16px auto 0; font-size: 12px; line-height: 16px; }
     .left .note svg { width: 40px; height: 40px; } .left .note h3 { font-size: 14px; } .left .note p { font-size: 12px; line-height: 16px; }
     .ghost { height: 40px; margin: 12px; border-radius: 4px; background: var(--hover); animation: breathe 1.2s ease-in-out infinite alternate; }
     @keyframes breathe { to { opacity: .4; } }
@@ -134,7 +135,8 @@
     pickTitle: "{% trans 'Select a notification' %}", pick: "{% trans 'What you select on the left opens here.' %}",
     open: "{% trans 'Open in Ariel HR' %}", openAll: "{% trans 'Open Ariel HR' %}", back: "{% trans 'Back to the list' %}",
     noTitle: "{% trans 'Your notifications are in Ariel HR' %}", outside: "{% trans 'Open this page from the Ariel HR app in Teams.' %}",
-    setup: "{% trans 'They cannot be shown here yet, because the Microsoft sign-in of this app is not set up. Select Open Ariel HR to see them in your browser.' %}",
+    setup: "{% trans 'They cannot be shown here yet, because Microsoft did not confirm who you are. Select Open Ariel HR to see them in your browser.' %}",
+    reason: "{% trans 'Reason from Microsoft: %s' %}",
     failed: "{% trans 'Ariel HR could not be reached. Trying again in a minute.' %}"
   };
   var ICONS = {
@@ -181,8 +183,8 @@
   }
 
   function call(url, body) {
-    return microsoftTeams.authentication.getAuthToken().catch(function () {
-      throw { stop: say.setup };
+    return microsoftTeams.authentication.getAuthToken().catch(function (error) {
+      throw { stop: say.setup, why: String((error && (error.message || error.errorCode)) || error || "").slice(0, 300) };
     }).then(function (token) {
       return fetch(url, { method: body ? "POST" : "GET", body: body, credentials: "omit", headers: { Authorization: "Bearer " + token } });
     }).then(function (answer) {
@@ -194,16 +196,17 @@
   function trouble(error) {
     if (error && error.stop) {
       items = []; chosen = null; $("app").className = "alone";
-      $("detail").replaceChildren(note("general", say.noTitle, error.stop, true));
+      $("detail").replaceChildren(note("general", say.noTitle, error.stop, true, error.why));
       return;
     }
     if (!items.length) $("list").replaceChildren();
     $("slip").textContent = say.failed; $("slip").hidden = false;
   }
-  function note(icon, title, text, button) {
+  function note(icon, title, text, button, why) {
     var box = make("div", "note");
     box.append(drawing(ICONS[icon]), make("h3", "", title), make("p", "", text));
     if (button) box.appendChild(link($("open").href, say.openAll));
+    if (why) box.appendChild(make("p", "why", say.reason.replace("%s", function () { return why; })));  // for whoever sets the app up
     return box;
   }
   function link(href, text) {
