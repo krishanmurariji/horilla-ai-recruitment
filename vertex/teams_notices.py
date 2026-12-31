@@ -1,11 +1,12 @@
 """
 vertex/teams_notices.py
 
-Vertex notices in Microsoft Teams: the same notice that goes to the bell and by e-mail, shown privately in the person's
-Teams activity feed by the "Ariel HR" Teams app (Settings > Vertex > Teams Notifications).
+Ariel HR's notices in Microsoft Teams: every notice that goes to the bell, from any part of the system, is also shown
+privately in the person's Teams activity feed by the "Ariel HR" Teams app (Settings > Vertex > Teams Notifications).
 
-* ``vertex.notify.notify_employees`` calls ``queue`` for the people it told, so every Vertex notice comes past here.
-  It only writes a row; the sending happens in the background straight after and, for what is left, every minute
+* Every bell notice is made with ``notify.send``, and ``on_notify`` listens to that. Vertex notices come through
+  ``vertex.notify.notify_employees`` instead, which calls ``queue`` itself because it knows the shorter text for Teams.
+  Both only write a row; the sending happens in the background straight after and, for what is left, every minute
   (``run_due``). Nothing here can stop a page from saving, and the bell and the mail never wait for Teams.
 * The keys are those of Settings > Microsoft Entra ID, and its user sync says which Microsoft account belongs to whom.
   Someone without a linked account simply gets no Teams notice.
@@ -13,13 +14,14 @@ Teams activity feed by the "Ariel HR" Teams app (Settings > Vertex > Teams Notif
   first one instead of showing twice.
 * Teams shows part of a notice on locked phones, so a notice with a reason, a note or a rating in it is sent to Teams in
   a shorter form (``teams=`` in ``notify_employees``); the person reads the rest in Ariel HR.
-* A link in a notice must open something inside Teams. It opens the app's own tab (``open_page`` in
-  vertex/views_teams_notices.py), which holds no data and passes the person on to the Ariel HR page in their browser.
+* A link in a notice must open something inside Teams. It opens the app's own tab (vertex/teams_app.py), which passes
+  the person on to the Ariel HR page in their browser and lists all their notices.
 """
 
 import io
 import json
 import logging
+import threading
 import time
 import uuid
 import zipfile
@@ -27,11 +29,13 @@ from datetime import timedelta
 from urllib.parse import quote, urlsplit
 
 import requests
+from django.contrib.auth.models import Group
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import F, Q, QuerySet
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy as _lazy
 
 from entra_id import graph
 from entra_id.models import EntraConfig
@@ -42,6 +46,12 @@ logger = logging.getLogger(__name__)
 
 APP_NAME = "Ariel HR"
 TAB_ID = "home"
+SCOPE = "access_as_user"  # what Teams asks the Azure application for, on behalf of the person
+# Microsoft's own ids of the Teams programs that may ask without a question to the person
+TEAMS_CLIENTS = (
+    ("1fec8e78-bce4-4aaf-ab1b-5451cc387264", _lazy("Teams on a computer or phone")),
+    ("5e3ce6c0-2b1f-4285-8d4b-75ee78787346", _lazy("Teams in a browser")),
+)
 TEXT_LIMIT = 150  # what Teams shows of a line
 TIMEOUT = (10, 30)
 PAUSE = 0.25  # Microsoft takes 5 notices a second from one company
@@ -51,7 +61,11 @@ MAX_ATTEMPTS = 5
 SETUP_RETRY = timedelta(minutes=15)
 TOO_OLD = timedelta(hours=24)  # a reminder from yesterday helps nobody
 KEEP = timedelta(days=30)
-REPEAT = timedelta(minutes=10)  # as the mails: the same words do not go to the same person twice in a row
+REPEAT = timedelta(minutes=10)  # as the mails: the same notice does not go to the same person twice in a row
+# pages whose notices say too much for a locked phone: Teams only says that there is something to read
+PRIVATE_PATHS = ("/employee/disciplinary-actions",)
+
+_sending = threading.Lock()  # one background sender per server process, however many notices come at once
 
 
 class NotSent(Exception):
@@ -78,35 +92,67 @@ def shorten(text):
     return text if len(text) <= TEXT_LIMIT else text[: TEXT_LIMIT - 1].rstrip() + "…"
 
 
-def queue(employees, text, path):
-    """Note this notice for the people who get Teams notices. Never raises."""
-    from vertex.notify import site_link
+def page_path(path):
+    """The address a notice carries, as a path of this site: some are "#" or miss their first slash."""
+    path = str(path or "").strip()
+    if path.startswith("http"):
+        return path
+    return "/" + path.lstrip("/#")
 
+
+def on_notify(sender, recipient=None, verb="", own_teams_notice=False, **kwargs):
+    """Receives every ``notify.send``. Never raises."""
+    if own_teams_notice:
+        return
     try:
-        with transaction.atomic():  # a failure here must not spoil the save it is part of
-            setting = TeamsNoticeSetting.current()
-            if setting.mode == TeamsNoticeMode.OFF:
-                return 0
-            ids = {employee.pk for employee in employees}
-            if setting.mode == TeamsNoticeMode.TRIAL:
-                ids &= set(setting.people.values_list("pk", flat=True))
-            ids &= set(_linked().values_list("employee_id", flat=True))
-            text = shorten(text)
-            ids -= set(
-                TeamsNotice.objects.filter(
-                    text=text, employee_id__in=ids, created_at__gte=timezone.now() - REPEAT
-                ).values_list("employee_id", flat=True)
-            )
-            if not ids:
-                return 0
-            # the address is that of the site the person is on: the background work does not know it
-            link = site_link(path)[:500]
-            TeamsNotice.objects.bulk_create([TeamsNotice(employee_id=pk, text=text, link=link) for pk in sorted(ids)])
-        _start()
-        return len(ids)
+        with transaction.atomic():
+            if TeamsNoticeSetting.current().mode == TeamsNoticeMode.OFF:
+                return
+            if isinstance(recipient, Group):
+                recipient = recipient.user_set.all()
+            elif not isinstance(recipient, (QuerySet, list, tuple, set)):
+                recipient = [recipient]
+            users = {user.pk for user in recipient if user is not None}
+        path = page_path(kwargs.get("redirect"))
+        if path.startswith(PRIVATE_PATHS):
+            verb = _("You have a private notification in Ariel HR.")
+        _queue(Q(employee__employee_user_id__in=users), verb, path)
+    except Exception:
+        logger.exception("Could not note a notice for Teams")
+
+
+def queue(employees, text, path):
+    """Note this notice for those of ``employees`` who get Teams notices. Never raises."""
+    try:
+        return _queue(Q(employee_id__in={employee.pk for employee in employees}), text, page_path(path))
     except Exception:
         logger.exception("Could not note a Vertex notice for Teams")
         return 0
+
+
+def _queue(people, text, path):
+    from vertex.notify import site_link
+
+    with transaction.atomic():  # a failure here must not spoil the save it is part of
+        setting = TeamsNoticeSetting.current()
+        if setting.mode == TeamsNoticeMode.OFF:
+            return 0
+        ids = set(_linked().filter(people).values_list("employee_id", flat=True))
+        if setting.mode == TeamsNoticeMode.TRIAL:
+            ids &= set(setting.people.values_list("pk", flat=True))
+        text = shorten(text)
+        # the address is that of the site the person is on: the background work does not know it
+        link = site_link(path)[:500]
+        ids -= set(
+            TeamsNotice.objects.filter(
+                text=text, link=link, employee_id__in=ids, created_at__gte=timezone.now() - REPEAT
+            ).values_list("employee_id", flat=True)
+        )
+        if not ids or not text:
+            return 0
+        TeamsNotice.objects.bulk_create([TeamsNotice(employee_id=pk, text=text, link=link) for pk in sorted(ids)])
+    _start()
+    return len(ids)
 
 
 def _linked():
@@ -121,12 +167,18 @@ def _start():
     from base.mail_helpers import run_in_background
 
     if getattr(settings, "VERTEX_EMAIL_BACKGROUND", True):
-        transaction.on_commit(lambda: run_in_background(_send_in_background))
+        transaction.on_commit(lambda: None if _sending.locked() else run_in_background(_send_in_background))
 
 
 @with_db_cleanup
 def _send_in_background():
-    run_due()
+    if not _sending.acquire(blocking=False):
+        return  # the sender at work takes these too, or else the job that runs every minute
+    try:
+        while run_due():  # what came in meanwhile
+            pass
+    finally:
+        _sending.release()
 
 
 # ---------------------------------------------------------------------------
@@ -192,7 +244,7 @@ def _deliver(session, setting, notice):
     except SetupProblem as problem:
         _finish(notice, error=str(problem), next_try_at=now + SETUP_RETRY, attempts=notice.attempts - 1)
         TeamsNoticeSetting.objects.filter(pk=setting.pk).update(last_error=str(problem)[:500])
-        logger.warning("Vertex notices do not reach Teams: %s", problem)
+        logger.warning("Notices do not reach Teams: %s", problem)
         raise
     except RetryLater as problem:
         if notice.attempts >= MAX_ATTEMPTS:
@@ -285,19 +337,24 @@ def manifest_id(config):
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"ariel-hr-teams-app:{config.client_id.lower()}"))
 
 
+def app_uri(config, site):
+    """The "Application ID URI" of the Azure application: with it Teams can tell Ariel HR who opened the app."""
+    return f"api://{urlsplit(site).netloc}/{config.client_id.lower()}"
+
+
 def manifest(config, site):
     """``site`` is the https address of Ariel HR, without a slash at the end."""
     return {
         "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.19/MicrosoftTeams.schema.json",
         "manifestVersion": "1.19",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "id": manifest_id(config),
         "developer": {"name": APP_NAME, "websiteUrl": site, "privacyUrl": site, "termsOfUseUrl": site},
         "name": {"short": APP_NAME, "full": "Ariel HR notifications"},
         "description": {
             "short": "Your Ariel HR notifications in Teams",
             "full": "Shows your own Ariel HR notifications, such as approvals, reviews and reminders, in your Teams "
-            "activity feed. Only you see them. Selecting one opens the page in Ariel HR.",
+            "activity feed, and lists them all in the app. Only you see them. Selecting one opens the page in Ariel HR.",
         },
         "icons": {"color": "color.png", "outline": "outline.png"},
         "accentColor": "#1F4E8C",
@@ -311,7 +368,7 @@ def manifest(config, site):
             }
         ],
         "validDomains": [urlsplit(site).netloc],
-        "webApplicationInfo": {"id": config.client_id, "resource": site},
+        "webApplicationInfo": {"id": config.client_id, "resource": app_uri(config, site)},
         "authorization": {
             "permissions": {"resourceSpecific": [{"name": "TeamsActivity.Send.User", "type": "Application"}]}
         },

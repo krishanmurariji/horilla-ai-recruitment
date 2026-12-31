@@ -13,6 +13,7 @@ from vertex import (
     cbv_performance,
     cbv_promotions,
     cbv_self_feedback,
+    teams_app,
     views,
     views_appraisals,
     views_bills,
@@ -143,7 +144,9 @@ urlpatterns = [
     path("teams-notifications/", views_teams_notices.teams_notices_page, name="vertex-teams-notices"),
     path("teams-notifications/test/", views_teams_notices.teams_notice_test, name="vertex-teams-notice-test"),
     path("teams-notifications/app-package/", views_teams_notices.teams_app_package, name="vertex-teams-app-package"),
-    path("teams-notifications/open/", views_teams_notices.open_page, name="vertex-teams-open"),  # the tab inside Teams
+    path("teams-notifications/open/", teams_app.open_page, name="vertex-teams-open"),  # the tab inside Teams
+    path("teams-notifications/feed/", teams_app.feed, name="vertex-teams-feed"),
+    path("teams-notifications/read/", teams_app.mark_read, name="vertex-teams-read"),
     path("appraisal-forms/", views_appraisals.appraisal_forms_page, name="vertex-appraisal-forms"),
     path("status-update-forms/", views_status_forms.status_forms_page, name="vertex-status-forms"),
     path("appraisal-cycles/", cbv_appraisals.CyclesView.as_view(), name="vertex-cycles"),

@@ -34,7 +34,7 @@ class SweepTests(RoleMatrixBase):
     def test_anonymous_never_gets_a_page_or_500(self):
         bad = []
         client = Client()
-        public = {"vertex-teams-open"}  # the page Teams opens: no data, only a button to Ariel HR
+        public = {"vertex-teams-open"}  # the page Teams opens: its data needs a token from Teams
         for name, conv in _names():
             url = self._url(name, conv, self.project.pk)
             for hx in (False, True):

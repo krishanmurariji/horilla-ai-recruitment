@@ -19,9 +19,11 @@ class VertexConfig(AppConfig):
         from django.urls import include, path
 
         from horilla.urls import urlpatterns
-        from vertex import audit, scheduler  # noqa: F401  scheduler starts the background jobs
+        from notifications.signals import notify
+        from vertex import audit, scheduler, teams_notices  # scheduler starts the background jobs
 
         audit.register_all()
+        notify.connect(teams_notices.on_notify, dispatch_uid="vertex.teams_notices")
 
         settings.APPS.append("vertex")
         urlpatterns.append(path("vertex/", include("vertex.urls")))

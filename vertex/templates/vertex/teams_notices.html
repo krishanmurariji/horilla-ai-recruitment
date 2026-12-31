@@ -6,12 +6,15 @@
   .tn-steps { margin: 0; padding-left: 1.2rem; list-style: decimal; line-height: 1.6; } .tn-steps li { margin-bottom: .4rem; }
   .tn-radios > div { display: flex; flex-direction: column; gap: .5rem; } .tn-radios label { display: flex; gap: .5rem; align-items: center; margin: 0; }
   .tn-error { color: var(--vx-bad); margin: .3rem 0 0; } body.dark .tn-error { color: #fca5a5; }
+  /* the plain list never shows next to the name picker that replaces it */
+  #tn-people select:has(+ .select2-container) { display: none !important; }
+  .tn-code { overflow-wrap: anywhere; user-select: all; font-family: Consolas, monospace; font-size: .92em; }
   .tn-card { margin-bottom: 1rem; } .tn-field { margin-top: 1rem; }
 </style>
 <div class="oh-wrapper">
 <div class="vx-page" style="max-width:1000px">
   <h1 class="vx-title">{% trans "Teams Notifications" %}</h1>
-  <p class="vx-meta">{% trans "Every Vertex notification can also appear in the person's own Teams activity feed. Only that person sees it. The bell and e-mail go on as before." %}</p>
+  <p class="vx-meta">{% trans "Every Ariel HR notification can also appear in the person's own Teams activity feed, and the Ariel HR app in Teams lists them all. Only that person sees them. The bell and e-mail go on as before." %}</p>
 
   {% if setting.last_error %}
   <div class="vx-card vx-card--pad tn-card" role="alert"><h2 class="vx-section-title">{% trans "Notifications do not reach Teams" %}</h2><p class="tn-error">{{ setting.last_error }}</p><p class="vx-meta" style="margin:.4rem 0 0">{% trans "Ariel HR tries again every 15 minutes." %}</p></div>
@@ -55,6 +58,21 @@
       {% if can_test and entra_ready %}<form method="post" data-settings-native="true" action="{% url 'vertex-teams-notice-test' %}" style="margin:0">{% csrf_token %}<button type="submit" class="oh-btn oh-btn--light">{% trans "Send me a test" %}</button></form>{% endif %}
     </div>
   </div>
+
+  {% if entra_ready %}
+  <div class="vx-card vx-card--pad tn-card">
+    <h2 class="vx-section-title">{% trans "Show the notifications inside the Teams app" %}</h2>
+    <p class="vx-meta">{% trans "Done once in the Azure portal, so that Teams can tell Ariel HR who opened the app. Without it the app only has a button that opens Ariel HR." %}</p>
+    <ol class="tn-steps">
+      <li>{% trans "Open App registrations, choose the Ariel HR application, then Expose an API." %}</li>
+      <li>{% trans "Next to Application ID URI select Add, and enter exactly:" %} <code class="tn-code">{{ app_uri }}</code></li>
+      <li>{% trans "Select Add a scope and name it:" %} <code class="tn-code">access_as_user</code> {% trans "Who can consent: Admins and users. Fill in any title and description, and keep it enabled." %}</li>
+      <li>{% trans "Select Add a client application twice, once for each of these, and tick the scope both times:" %}
+        {% for id, name in teams_clients %}<br><code class="tn-code">{{ id }}</code> ({{ name }}){% endfor %}</li>
+      <li>{% trans "Download the app package above again and upload it in the Teams admin center as an update of the Ariel HR app." %}</li>
+    </ol>
+  </div>
+  {% endif %}
 
   <div class="vx-card vx-card--pad tn-card">
     <h2 class="vx-section-title">{% trans "How it is going" %}</h2>

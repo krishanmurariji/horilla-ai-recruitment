@@ -1,15 +1,14 @@
 """
 vertex/views_teams_notices.py
 
-Settings > Vertex > Teams Notifications: who gets the Vertex notices in Microsoft Teams, the app package for IT, a test,
+Settings > Vertex > Teams Notifications: who gets Ariel HR's notices in Microsoft Teams, the app package for IT, a test,
 and how the sending goes. One permission per action:
 
 * see the page, download the app package    view_teamsnoticesetting
 * change who gets them and the app ID       change_teamsnoticesetting
 * send yourself a test notification         add_teamsnotice
 
-``open_page`` is the tab of the Teams app. It is public and shows no data: Teams opens it when a notice is selected, and
-it passes the person on to Ariel HR in their own browser, where the usual sign-in and permissions apply.
+What people see inside Teams is in vertex/teams_app.py.
 """
 
 from django import forms
@@ -18,7 +17,6 @@ from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
-from django.views.decorators.clickjacking import xframe_options_exempt
 
 from employee.models import Employee
 from entra_id.models import GUID, EntraConfig
@@ -30,11 +28,6 @@ from vertex.forms_bills import PeopleSelect
 from vertex.models import TeamsNotice, TeamsNoticeMode, TeamsNoticeSetting
 
 PAGE = "vertex-teams-notices"
-# where Teams may show the tab (Microsoft's list for personal tabs)
-FRAME_ANCESTORS = (
-    "frame-ancestors https://teams.microsoft.com https://*.teams.microsoft.com https://*.cloud.microsoft "
-    "https://*.microsoft365.com https://*.office.com"
-)
 
 
 class TeamsNoticeSettingForm(forms.ModelForm):
@@ -98,6 +91,8 @@ def teams_notices_page(request):
         "can_change": user.has_perm("vertex.change_teamsnoticesetting"),
         "can_test": user.has_perm("vertex.add_teamsnotice"),
         "https": request.is_secure(),
+        "app_uri": teams_notices.app_uri(config, request.build_absolute_uri("/")),
+        "teams_clients": teams_notices.TEAMS_CLIENTS,
         **teams_notices.overview(),
     })
 
@@ -110,7 +105,11 @@ def teams_notice_test(request):
     back = PAGE if request.user.has_perm("vertex.view_teamsnoticesetting") else "vertex-overview"
     me = access.employee_of(request.user)
     if me is None or not teams_notices._linked().filter(employee_id=me.pk).exists():
-        messages.error(request, _("You have no linked Microsoft account yet. Run the Microsoft Entra ID sync first."))
+        messages.error(
+            request,
+            _("You are signed in as %(name)s, who has no linked Microsoft account yet. Run the Microsoft Entra ID sync first.")
+            % {"name": f"{me.get_full_name()} ({me.badge_id})" if me and me.badge_id else me.get_full_name() if me else request.user},
+        )
         return redirect(back)
     notice = teams_notices.send_now(
         TeamsNotice.objects.create(
@@ -140,11 +139,4 @@ def teams_app_package(request):
     site = request.build_absolute_uri("/").rstrip("/")
     response = HttpResponse(teams_notices.app_package(config, site), content_type="application/zip")
     response["Content-Disposition"] = 'attachment; filename="ariel-hr-teams-app.zip"'
-    return response
-
-
-@xframe_options_exempt
-def open_page(request):
-    response = render(request, "vertex/teams_open.html")
-    response["Content-Security-Policy"] = FRAME_ANCESTORS
     return response
